@@ -8,6 +8,10 @@ Lightweight, high-performance, focused, powerful, self-hosted remote computer op
 
 The public HTTPS/WSS single-device vertical slice has been demonstrated with a real Desktop Commander provider. See [accepted evidence, engineering lessons and recovery runbook](docs/hosted-vertical.md). This proves feasibility, not general hosted service readiness.
 
+## Brand assets
+
+[Cloudpiercer identity and application icons](docs/branding/cloudpiercer/README.md).
+
 ## Engineering workflow
 
 Two long-lived branches: `dev` for development and CI; `prod` automatically verifies and deploys to the cloud. See [AGENTS.md](AGENTS.md) for the repository-specific environment exception.

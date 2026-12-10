@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#192B48"/><stop offset=".55" stop-color="#101C30"/><stop offset="1" stop-color="#090F1E"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1=".15" y1="0" x2=".85" y2="1">
+      <stop stop-color="#F5F8FF"/><stop offset=".46" stop-color="#BACBE2"/><stop offset="1" stop-color="#7891B5"/>
+    </linearGradient>
+    <linearGradient id="trajectory" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#9FB6D7"/><stop offset=".48" stop-color="#E0EBFC"/><stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <clipPath id="upper"><path d="M0 0H512V123L0 359Z"/></clipPath>
+    <clipPath id="lower"><path d="M0 452 512 124V512H0Z"/></clipPath>
+    <path id="cloud-mark" fill-rule="evenodd" d="M104 293C104 249 131 214 174 204C184 159 223 126 269 126C318 126 358 160 369 204C409 211 438 245 438 287C438 333 401 370 355 370H184C140 370 104 336 104 293ZM145 293C145 315 162 331 184 331H355C379 331 398 312 398 287C398 262 378 243 354 243H334L331 223C325 190 300 166 269 166C236 166 210 192 207 225L205 241H187C163 241 145 264 145 293Z"/>
+  </defs>  <use href="#cloud-mark" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#cloud-mark" clip-path="url(#upper)" fill="#FFFFFF"/>
+  <use href="#cloud-mark" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#cloud-mark" clip-path="url(#lower)" fill="#FFFFFF"/>
+  <path d="M73 335 444 163 121 365 73 374Z" fill="#FFFFFF"/>
+</svg>
