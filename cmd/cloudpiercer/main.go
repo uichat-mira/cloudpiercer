@@ -25,6 +25,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/uichat-mira/cloudpiercer/internal/dc"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
+	"github.com/uichat-mira/cloudpiercer/internal/mid"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -133,7 +134,8 @@ func server(ctx context.Context, args []string) error {
 	ca := f.String("ca", "", "CA certificate")
 	pin := f.String("device-pin", "", "expected device leaf SHA-256 hex")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
-	registryFile := f.String("registry", "", "explicit multi-device and consumer grant JSON file")
+	registryFile := f.String("registry", "", "explicit standalone multi-device and consumer grant JSON file")
+	midFile := f.String("mid-config", "", "explicit MID resource server configuration")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
 	publicHost := f.String("public-host", "", "expected public HTTPS hostname in proxy mode")
@@ -162,9 +164,25 @@ func server(ctx context.Context, args []string) error {
 		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 	}
-	registry, legacy, err := loadRegistry(*registryFile, *pin, *tokenFile)
-	if err != nil {
-		return err
+	var registry *gateway.Registry
+	var hosted *gateway.MIDRegistry
+	var application *mid.Application
+	var legacy bool
+	var err error
+	if *midFile != "" {
+		if !*proxy || *wan || *registryFile != "" || *pin != "" || *tokenFile != "" {
+			return errors.New("MID mode requires HTTPS proxy and excludes standalone/legacy grants")
+		}
+		hosted, application, err = loadMID(*midFile, "https://"+*publicHost+"/mcp")
+		if err != nil {
+			return err
+		}
+		registry = hosted.Registry()
+	} else {
+		registry, legacy, err = loadRegistry(*registryFile, *pin, *tokenFile)
+		if err != nil {
+			return err
+		}
 	}
 	config, err := loadTLS(*cert, *key, *ca, true)
 	if err != nil {
@@ -193,7 +211,12 @@ func server(ctx context.Context, args []string) error {
 	if *proxy {
 		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))
 	}
-	mux.Handle("/mcp", registry.Handler(srv.Lookup, *proxy, legacy))
+	if hosted != nil {
+		mux.Handle("/mcp", hosted.Handler(srv.Lookup, *proxy))
+		application.Register(mux)
+	} else {
+		mux.Handle("/mcp", registry.Handler(srv.Lookup, *proxy, legacy))
+	}
 	var ingress http.Handler = mux
 	if *proxy {
 		ingress = publicHostHandler(*publicHost, ingress)

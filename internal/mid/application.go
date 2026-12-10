@@ -1,0 +1,251 @@
+package mid
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+const ManifestPath = "/.well-known/mira-application"
+const ProofPath = "/mira/verify-registration"
+const StartPath = "/auth/login"
+const CallbackPath = "/auth/callback"
+const flowCookie = "__Host-cloudpiercer-flow"
+const flowTTL = 5 * time.Minute
+
+var appTokenPattern = regexp.MustCompile(`^mas_v1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$`)
+
+type flow struct {
+	verifier string
+	expires  time.Time
+}
+type Application struct {
+	appID, origin, authOrigin string
+	revision                  int64
+	secret                    [32]byte
+	allowed                   func(string) bool
+	http                      *http.Client
+	mu                        sync.Mutex
+	flows                     map[string]flow
+	proofLimit, loginLimit    *rate.Limiter
+}
+
+func NewApplication(appID, origin, authOrigin, secret string, revision int64, allowed func(string) bool) (*Application, error) {
+	for _, s := range []string{origin, authOrigin} {
+		u, err := url.Parse(s)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(s, " \\*") {
+			return nil, errors.New("invalid HTTPS application or MID origin")
+		}
+	}
+	// Require a locally generated 256-bit registration secret; MID accepts
+	// this base64url shape. It is never used as an OAuth client secret.
+	b, err := base64.RawURLEncoding.Strict().DecodeString(secret)
+	if err != nil || len(b) != 32 || !appIDPattern.MatchString(appID) || revision < 1 || revision > 9007199254740991 || allowed == nil {
+		return nil, errors.New("invalid application registration configuration")
+	}
+	return &Application{appID: appID, origin: origin, authOrigin: authOrigin, revision: revision, secret: sha256.Sum256([]byte(secret)), allowed: allowed,
+		http:  &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		flows: map[string]flow{}, proofLimit: rate.NewLimiter(1, 8), loginLimit: rate.NewLimiter(2, 16)}, nil
+}
+func (a *Application) clientID() string { return a.origin + "/oauth-client" }
+func (a *Application) callback() string { return a.origin + CallbackPath }
+func (a *Application) manifest() map[string]any {
+	resource := a.origin + "/mcp"
+	return map[string]any{"schemaVersion": "1", "appId": a.appID, "projectId": "cloudpiercer", "name": "穿云 Cloudpiercer", "homeUrl": a.origin + "/", "manifestRevision": a.revision,
+		"oauth":                    map[string]any{"clientId": a.clientID(), "redirectUris": []string{a.callback()}},
+		"registrationVerification": map[string]any{"endpoint": a.origin + ProofPath},
+		"services":                 []any{map[string]any{"serviceId": ServiceID, "name": "穿云", "type": "mcp", "protocol": map[string]any{"name": "mcp", "version": "2026-07-28", "endpoint": resource}, "resource": resource, "scopes": []string{Scope}, "targets": []string{"desktop", "mobile"}}}}
+}
+func jsonReply(w http.ResponseWriter, v any, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func randomValue() string {
+	var b [32]byte
+	_, _ = rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+func (a *Application) Register(mux *http.ServeMux) {
+	for _, path := range []string{ManifestPath, ProofPath, StartPath, CallbackPath, "/"} {
+		mux.Handle(path, a)
+	}
+}
+func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+	if r.URL.Path != CallbackPath && (r.URL.RawQuery != "" || r.URL.ForceQuery) {
+		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Path == ProofPath {
+		if r.Method != "POST" {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		if !a.proofLimit.Allow() {
+			http.Error(w, "rate limited", 429)
+			return
+		}
+		if r.Header.Get("Origin") != "" || strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0]) != "application/json" {
+			http.Error(w, "registration rejected", 403)
+			return
+		}
+		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		fields, e := exact(b, "appId", "appSecret")
+		var id, secret string
+		if err != nil || e != nil || json.Unmarshal(fields["appId"], &id) != nil || json.Unmarshal(fields["appSecret"], &secret) != nil {
+			http.Error(w, "registration rejected", 403)
+			return
+		}
+		digest := sha256.Sum256([]byte(secret))
+		if id != a.appID || subtle.ConstantTimeCompare(digest[:], a.secret[:]) != 1 {
+			http.Error(w, "registration rejected", 403)
+			return
+		}
+		jsonReply(w, map[string]any{"ok": true, "appId": a.appID}, 200)
+		return
+	}
+	if r.Method != "GET" {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	switch r.URL.Path {
+	case ManifestPath:
+		jsonReply(w, a.manifest(), 200)
+	case "/":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<!doctype html><html lang=zh-CN><meta charset=utf-8><title>穿云</title><h1>穿云 Cloudpiercer</h1><a href=/auth/login>通过 Mira ID 授权</a></html>")
+	case StartPath:
+		a.start(w, r)
+	case CallbackPath:
+		a.finish(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+func (a *Application) start(w http.ResponseWriter, r *http.Request) {
+	if !a.loginLimit.Allow() {
+		http.Error(w, "rate limited", 429)
+		return
+	}
+	state, verifier := randomValue(), randomValue()
+	now := time.Now()
+	a.mu.Lock()
+	for k, f := range a.flows {
+		if !f.expires.After(now) {
+			delete(a.flows, k)
+		}
+	}
+	if len(a.flows) >= 256 {
+		a.mu.Unlock()
+		http.Error(w, "authorization capacity reached", 503)
+		return
+	}
+	a.flows[state] = flow{verifier: verifier, expires: now.Add(flowTTL)}
+	a.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: state, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
+	challenge := sha256.Sum256([]byte(verifier))
+	query := url.Values{"response_type": {"code"}, "client_id": {a.clientID()}, "redirect_uri": {a.callback()}, "state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}}
+	http.Redirect(w, r, a.authOrigin+"/v1/oauth/authorize?"+query.Encode(), 303)
+}
+
+type appIdentity struct {
+	Issuer    string    `json:"issuer"`
+	Subject   string    `json:"subject"`
+	Audience  string    `json:"audience"`
+	AppID     string    `json:"appId"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+func (a *Application) validIdentity(i appIdentity) bool {
+	return i.Issuer == Issuer && identity(i.Subject) && i.Audience == a.clientID() && i.AppID == a.appID && i.ExpiresAt.After(time.Now()) && i.ExpiresAt.Before(time.Now().Add(3601*time.Second))
+}
+func (a *Application) finish(w http.ResponseWriter, r *http.Request) {
+	fail := func() { http.Error(w, "Mira ID authorization failed", 403) }
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	cookies := r.CookiesNamed(flowCookie)
+	if err != nil || len(q["state"]) != 1 || len(q["code"]) != 1 || len(q) != 2 || len(cookies) != 1 || subtle.ConstantTimeCompare([]byte(cookies[0].Value), []byte(q.Get("state"))) != 1 || len(q.Get("code")) > 4096 || q.Get("code") == "" {
+		fail()
+		return
+	}
+	state := q.Get("state")
+	a.mu.Lock()
+	f, ok := a.flows[state]
+	delete(a.flows, state)
+	a.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: flowCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	if !ok || !f.expires.After(time.Now()) {
+		fail()
+		return
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {a.clientID()}, "redirect_uri": {a.callback()}, "code": {q.Get("code")}, "code_verifier": {f.verifier}}
+	var token struct {
+		appIdentity
+		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+	if a.exchange(r.Context(), "POST", "/v1/oauth/token", form.Encode(), "", &token) != nil || !a.validIdentity(token.appIdentity) || token.TokenType != "Bearer" || token.ExpiresIn < 1 || token.ExpiresIn > 3600 || !appTokenPattern.MatchString(token.AccessToken) {
+		fail()
+		return
+	}
+	var verified appIdentity
+	if a.exchange(r.Context(), "GET", "/v1/oauth/application-session", "", token.AccessToken, &verified) != nil || !a.validIdentity(verified) || verified.Subject != token.Subject || !verified.ExpiresAt.Equal(token.ExpiresAt) || !a.allowed(verified.Subject) {
+		fail()
+		return
+	}
+	// No local management session in this slice. MID owns the service grant;
+	// the temporary app login credential is discarded, never used as MCP auth.
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = io.WriteString(w, "Mira ID 授权已完成。请从 Mira 终端的关联服务连接穿云；设备访问仍受本地授权限制。")
+}
+func (a *Application) exchange(ctx context.Context, method, path, body, bearer string, out any) error {
+	r, err := http.NewRequestWithContext(ctx, method, a.authOrigin+path, strings.NewReader(body))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Accept", "application/json")
+	if method == "POST" {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if bearer != "" {
+		r.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := a.http.Do(r)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return errors.New("MID request failed")
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 16385))
+	if err != nil || len(b) > 16384 {
+		return errors.New("invalid MID response")
+	}
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	if err := d.Decode(out); err != nil {
+		return err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return errors.New("invalid MID response")
+	}
+	return nil
+}

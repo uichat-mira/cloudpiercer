@@ -39,10 +39,10 @@ type Registry struct {
 
 var validID = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
-func NewRegistry(bindings []DeviceBinding, grants []ConsumerGrant) (*Registry, error) {
+func newDeviceRegistry(bindings []DeviceBinding) (*Registry, error) {
 	r := &Registry{devices: make(map[string]transport.Principal), pins: make(map[transport.Principal]bool)}
-	if len(bindings) == 0 || len(grants) == 0 {
-		return nil, errors.New("device bindings and consumer grants required")
+	if len(bindings) == 0 {
+		return nil, errors.New("device bindings required")
 	}
 	for _, b := range bindings {
 		if !validID.MatchString(b.ID) || b.Principal == (transport.Principal{}) {
@@ -54,25 +54,48 @@ func NewRegistry(bindings []DeviceBinding, grants []ConsumerGrant) (*Registry, e
 		r.devices[b.ID] = b.Principal
 		r.pins[b.Principal] = true
 	}
+	return r, nil
+}
+
+func NewRegistry(bindings []DeviceBinding, grants []ConsumerGrant) (*Registry, error) {
+	if len(grants) == 0 {
+		return nil, errors.New("consumer grants required")
+	}
+	r, err := newDeviceRegistry(bindings)
+	if err != nil {
+		return nil, err
+	}
 	tokens := make(map[[32]byte]bool)
 	for _, g := range grants {
 		if g.TokenHash == ([32]byte{}) || tokens[g.TokenHash] || len(g.Devices) == 0 {
 			return nil, errors.New("invalid or duplicate consumer grant")
 		}
 		tokens[g.TokenHash] = true
-		seen := make(map[string]bool)
-		copyGrant := ConsumerGrant{TokenHash: g.TokenHash}
-		for _, id := range g.Devices {
-			if _, ok := r.devices[id]; !ok || seen[id] {
-				return nil, errors.New("unknown or duplicate device in grant")
-			}
-			seen[id] = true
-			copyGrant.Devices = append(copyGrant.Devices, id)
+		devices, err := r.grantedDevices(g.Devices)
+		if err != nil {
+			return nil, err
 		}
-		sort.Strings(copyGrant.Devices)
+		copyGrant := ConsumerGrant{TokenHash: g.TokenHash, Devices: devices}
 		r.grants = append(r.grants, copyGrant)
 	}
 	return r, nil
+}
+
+func (r *Registry) grantedDevices(ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, errors.New("empty device grant")
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := r.devices[id]; !ok || seen[id] {
+			return nil, errors.New("unknown or duplicate device in grant")
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // TransportTLS retains normal mTLS validation, additionally admitting only
