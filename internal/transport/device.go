@@ -38,7 +38,11 @@ func NewDevice(address string, config *tls.Config) (*Device, error) {
 		if cfg.ServerName == "" {
 			cfg.ServerName = u.Hostname()
 		}
-		d.websocketClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		// Do not silently inherit ambient HTTP proxy routing for device tunnels.
+		// Like the MCP smoke client, connect directly to the configured endpoint.
+		base := http.DefaultTransport.(*http.Transport).Clone()
+		base.Proxy = nil
+		d.websocketClient = &http.Client{Transport: base, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	return d, nil
 }

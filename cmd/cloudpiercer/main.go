@@ -1,4 +1,4 @@
-// Command cloudpiercer provides a private, single-device trial, not a hosted service.
+// Command cloudpiercer provides a single-device reverse MCP gateway.
 package main
 
 import (
@@ -97,6 +97,35 @@ func readToken(path string) (string, error) {
 	}
 	return value, nil
 }
+
+// A localhost upstream needs an explicit public Host contract when Caddy
+// terminates HTTPS. Reject all other hosts before invoking the SDK.
+func validatePublicHost(host string) error {
+	if host == "" || strings.ContainsAny(host, ":/?#@[] ") || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+		return errors.New("https-proxy requires a public DNS hostname")
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return errors.New("invalid public hostname")
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return errors.New("invalid public hostname")
+			}
+		}
+	}
+	return nil
+}
+func publicHostHandler(host string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.EqualFold(r.Host, host) && !strings.EqualFold(r.Host, host+":443") {
+			http.Error(w, "invalid public host", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func server(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("server", flag.ContinueOnError)
 	work := f.String("work", "127.0.0.1:18443", "reverse transport listen")
@@ -108,8 +137,16 @@ func server(ctx context.Context, args []string) error {
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
+	publicHost := f.String("public-host", "", "expected public HTTPS hostname in proxy mode")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if *proxy {
+		if err := validatePublicHost(*publicHost); err != nil {
+			return err
+		}
+	} else if *publicHost != "" {
+		return errors.New("public-host requires https-proxy")
 	}
 	if *wan && *proxy {
 		return errors.New("choose one WAN mode")
@@ -214,9 +251,13 @@ func server(ctx context.Context, args []string) error {
 		if r.Method == "POST" {
 			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
 		}
-		mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gs }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}).ServeHTTP(w, r)
+		mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gs }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: *proxy}).ServeHTTP(w, r)
 	}))
-	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
+	var ingress http.Handler = mux
+	if *proxy {
+		ingress = publicHostHandler(*publicHost, ingress)
+	}
+	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(ingress), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
 	httpDone := make(chan error, 1)
 	if *wan {
 		h.TLSConfig = config.Clone()

@@ -121,7 +121,7 @@ jobs:
           User=mira-dc-poc
           Group=mira-dc-poc
           WorkingDirectory=$cfg
-          ExecStart=$binary server -https-proxy -work 127.0.0.1:18443 -http 127.0.0.1:18444 -cert server.pem -key server.key -ca ca.pem -device-pin $pin -token-file token
+          ExecStart=$binary server -https-proxy -public-host cloud-piercer.tomzlab.cn -work 127.0.0.1:18443 -http 127.0.0.1:18444 -cert server.pem -key server.key -ca ca.pem -device-pin $pin -token-file token
           Restart=on-failure
           RestartSec=3
           NoNewPrivileges=true
@@ -136,7 +136,7 @@ jobs:
           systemctl daemon-reload
           systemctl restart cloudpiercer
           for i in $(seq 1 15); do
-            status="$(curl -sS --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:18444/mcp || true)"
+            status="$(curl -sS --max-time 2 -H 'Host: cloud-piercer.tomzlab.cn' -o /dev/null -w '%{http_code}' http://127.0.0.1:18444/mcp || true)"
             [ "$status" = 401 ] && break
             sleep 1
           done
