@@ -32,7 +32,7 @@ func credentials(t *testing.T) (*tls.Config, *tls.Config, transport.Principal) {
 	return s, d[0], p[0]
 }
 
-func multiCredentials(t *testing.T, n int) (*tls.Config, []*tls.Config, []transport.Principal) {
+func multiCredentials(t *testing.T, n int, clientTTL ...time.Duration) (*tls.Config, []*tls.Config, []transport.Principal) {
 	t.Helper()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -56,6 +56,9 @@ func multiCredentials(t *testing.T, n int) (*tls.Config, []*tls.Config, []transp
 			t.Fatal(err)
 		}
 		leaf := &x509.Certificate{SerialNumber: big.NewInt(n), NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{usage}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+		if usage == x509.ExtKeyUsageClientAuth && len(clientTTL) > 0 {
+			leaf.NotAfter = now.Add(clientTTL[0])
+		}
 		b, err := x509.CreateCertificate(rand.Reader, leaf, root, p, key)
 		if err != nil {
 			t.Fatal(err)

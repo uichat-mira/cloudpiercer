@@ -33,7 +33,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) < 2 {
-		log.Fatal("usage: cloudpiercer server|device|smoke [flags]")
+		log.Fatal("usage: cloudpiercer server|device|smoke|pair-request|pair-approve [flags]")
 	}
 	var err error
 	switch os.Args[1] {
@@ -43,6 +43,10 @@ func main() {
 		err = device(ctx, os.Args[2:])
 	case "smoke":
 		err = smoke(ctx, os.Args[2:])
+	case "pair-request":
+		err = pairRequest(os.Args[2:])
+	case "pair-approve":
+		err = pairApprove(os.Args[2:])
 	default:
 		err = errors.New("unknown subcommand")
 	}
@@ -135,6 +139,7 @@ func server(ctx context.Context, args []string) error {
 	pin := f.String("device-pin", "", "expected device leaf SHA-256 hex")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
 	registryFile := f.String("registry", "", "explicit standalone multi-device and consumer grant JSON file")
+	bindingsFile := f.String("device-bindings", "", "operator-managed complete live device pin snapshot (non-legacy)")
 	midFile := f.String("mid-config", "", "explicit MID resource server configuration")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
@@ -184,6 +189,16 @@ func server(ctx context.Context, args []string) error {
 			return err
 		}
 	}
+	var bindings *liveBindings
+	if *bindingsFile != "" {
+		if legacy {
+			return errors.New("live bindings require registry or MID mode")
+		}
+		bindings, err = newLiveBindings(*bindingsFile, registry)
+		if err != nil {
+			return err
+		}
+	}
 	config, err := loadTLS(*cert, *key, *ca, true)
 	if err != nil {
 		return err
@@ -204,6 +219,9 @@ func server(ctx context.Context, args []string) error {
 	defer hl.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if bindings != nil {
+		go bindings.watch(ctx, srv.Disconnect)
+	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, listener) }()
 	log.Printf("reverse transport %s; waiting for registered devices", listener.Addr())

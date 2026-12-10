@@ -21,7 +21,17 @@ func parsePin(value string) (transport.Principal, error) {
 		return p, errors.New("device pin must be SHA-256 hex")
 	}
 	copy(p[:], raw)
+	if p == (transport.Principal{}) {
+		return p, errors.New("zero fingerprint is not a credential")
+	}
 	return p, nil
+}
+
+func parseOptionalPin(value string) (transport.Principal, error) {
+	if value == "" {
+		return transport.Principal{}, nil
+	}
+	return parsePin(value)
 }
 
 func loadRegistry(path, pin, tokenFile string) (*gateway.Registry, bool, error) {
@@ -72,7 +82,7 @@ func loadRegistry(path, pin, tokenFile string) (*gateway.Registry, bool, error) 
 	}
 	var devices []gateway.DeviceBinding
 	for _, d := range cfg.Devices {
-		p, err := parsePin(d.Pin)
+		p, err := parseOptionalPin(d.Pin)
 		if err != nil {
 			return nil, false, err
 		}

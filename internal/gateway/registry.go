@@ -22,7 +22,7 @@ import (
 )
 
 // DeviceBinding maps a stable operator-assigned ID to a verified leaf credential.
-// Issuance, enrollment and rotation are deliberately outside this trial registry.
+// Operator-approved transport credentials are separate from account identity.
 type DeviceBinding struct {
 	ID        string
 	Principal transport.Principal
@@ -32,27 +32,32 @@ type ConsumerGrant struct {
 	Devices   []string
 }
 type Registry struct {
-	devices map[string]transport.Principal
-	grants  []ConsumerGrant
-	pins    map[transport.Principal]bool
+	pinMu      sync.RWMutex
+	pinHistory map[transport.Principal]string
+	devices    map[string]transport.Principal
+	grants     []ConsumerGrant
+	pins       map[transport.Principal]bool
 }
 
 var validID = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
 func newDeviceRegistry(bindings []DeviceBinding) (*Registry, error) {
-	r := &Registry{devices: make(map[string]transport.Principal), pins: make(map[transport.Principal]bool)}
+	r := &Registry{devices: make(map[string]transport.Principal), pins: make(map[transport.Principal]bool), pinHistory: make(map[transport.Principal]string)}
 	if len(bindings) == 0 {
 		return nil, errors.New("device bindings required")
 	}
 	for _, b := range bindings {
-		if !validID.MatchString(b.ID) || b.Principal == (transport.Principal{}) {
+		if !validID.MatchString(b.ID) {
 			return nil, errors.New("invalid device binding")
 		}
 		if _, ok := r.devices[b.ID]; ok || r.pins[b.Principal] {
 			return nil, errors.New("duplicate device ID or credential")
 		}
 		r.devices[b.ID] = b.Principal
-		r.pins[b.Principal] = true
+		if b.Principal != (transport.Principal{}) {
+			r.pins[b.Principal] = true
+			r.pinHistory[b.Principal] = b.ID
+		}
 	}
 	return r, nil
 }
@@ -82,6 +87,8 @@ func NewRegistry(bindings []DeviceBinding, grants []ConsumerGrant) (*Registry, e
 }
 
 func (r *Registry) grantedDevices(ids []string) ([]string, error) {
+	r.pinMu.RLock()
+	defer r.pinMu.RUnlock()
 	if len(ids) == 0 {
 		return nil, errors.New("empty device grant")
 	}
@@ -110,7 +117,7 @@ func (r *Registry) TransportTLS(base *tls.Config) *tls.Config {
 				return err
 			}
 		}
-		if len(state.VerifiedChains) == 0 || len(state.PeerCertificates) == 0 || !r.pins[sha256.Sum256(state.PeerCertificates[0].Raw)] {
+		if len(state.VerifiedChains) == 0 || len(state.PeerCertificates) == 0 || !r.admitted(sha256.Sum256(state.PeerCertificates[0].Raw)) {
 			return errors.New("unregistered device credential")
 		}
 		return nil
@@ -141,7 +148,7 @@ func (r *Registry) Handler(lookup lookupFunc, proxy, legacy bool) http.Handler {
 	for _, g := range r.grants {
 		c := routedConsumer{grant: g}
 		if legacy && len(g.Devices) == 1 {
-			pin := r.devices[g.Devices[0]]
+			pin := r.pin(g.Devices[0])
 			cache := &catalogCache{}
 			c.handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				s, ok := lookup(pin)
@@ -269,7 +276,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 		if !permitted[id] {
 			return nil, errors.New("device not authorized")
 		}
-		session, ok := lookup(r.devices[id])
+		session, ok := lookup(r.pin(id))
 		if !ok {
 			return nil, transport.ErrOffline
 		}
@@ -315,7 +322,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 	s.AddTool(&mcp.Tool{Name: "list_devices", Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(_ context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		list := make([]deviceStatus, 0, len(g.Devices))
 		for _, id := range g.Devices {
-			_, online := lookup(r.devices[id])
+			_, online := lookup(r.pin(id))
 			list = append(list, deviceStatus{id, online})
 		}
 		return jsonResult(list)
@@ -393,4 +400,64 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 		return res.Result, nil
 	})
 	return s
+}
+
+func (r *Registry) pin(id string) transport.Principal {
+	r.pinMu.RLock()
+	defer r.pinMu.RUnlock()
+	return r.devices[id]
+}
+func (r *Registry) admitted(p transport.Principal) bool {
+	r.pinMu.RLock()
+	defer r.pinMu.RUnlock()
+	return r.pins[p]
+}
+
+// ReplacePins accepts a complete snapshot of existing device IDs. A zero pin
+// disables an ID without reallocating its authorization. A previously bound
+// credential cannot move to another ID within this process lifetime.
+func (r *Registry) ReplacePins(bindings []DeviceBinding) ([]transport.Principal, error) {
+	r.pinMu.Lock()
+	defer r.pinMu.Unlock()
+	if len(bindings) != len(r.devices) {
+		return nil, errors.New("pin snapshot must contain every configured device ID")
+	}
+	next := make(map[string]transport.Principal, len(bindings))
+	pins := make(map[transport.Principal]bool, len(bindings))
+	for _, b := range bindings {
+		if _, ok := r.devices[b.ID]; !ok {
+			return nil, errors.New("unknown device ID")
+		}
+		if _, ok := next[b.ID]; ok {
+			return nil, errors.New("duplicate device ID")
+		}
+		if b.Principal != (transport.Principal{}) {
+			if pins[b.Principal] {
+				return nil, errors.New("duplicate device credential")
+			}
+			if old, ok := r.pinHistory[b.Principal]; ok && old != b.ID {
+				return nil, errors.New("credential cannot move between devices")
+			}
+			// Never silently re-enable a credential withdrawn earlier in this process.
+			if old, ok := r.pinHistory[b.Principal]; ok && old == b.ID && r.devices[b.ID] != b.Principal {
+				return nil, errors.New("retired credential cannot be re-enabled")
+			}
+			pins[b.Principal] = true
+		}
+		next[b.ID] = b.Principal
+	}
+	var retired []transport.Principal
+	for p := range r.pins {
+		if !pins[p] {
+			retired = append(retired, p)
+		}
+	}
+	for id, p := range next {
+		if p != (transport.Principal{}) {
+			r.pinHistory[p] = id
+		}
+	}
+	r.devices = next
+	r.pins = pins
+	return retired, nil
 }

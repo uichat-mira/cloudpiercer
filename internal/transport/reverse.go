@@ -161,6 +161,17 @@ func (s *Server) Lookup(p Principal) (*Session, bool) {
 	}
 }
 
+// Disconnect retires all streams of a verified credential. The registry
+// must remove admission before calling it.
+func (s *Server) Disconnect(p Principal) {
+	s.mu.Lock()
+	session := s.sessions[p]
+	s.mu.Unlock()
+	if session != nil {
+		session.Close()
+	}
+}
+
 func (s *Server) handle(ctx context.Context, c *limitedConn) {
 	handedOff := false
 	defer func() {
@@ -193,6 +204,12 @@ func (s *Server) handle(ctx context.Context, c *limitedConn) {
 		}
 		session := &Session{id: id, control: c, done: make(chan struct{}), pending: make(map[string]*pending), active: make(map[*workStream]struct{})}
 		s.mu.Lock()
+		// Recheck admission under the same lock used to disconnect retired
+		// credentials; a handshake already in flight cannot reinsert one.
+		if verify := s.config.VerifyConnection; verify != nil && verify(c.ConnectionState()) != nil {
+			s.mu.Unlock()
+			return
+		}
 		if _, exists := s.sessions[principal]; exists {
 			s.mu.Unlock()
 			return
@@ -217,6 +234,10 @@ func (s *Server) handle(ctx context.Context, c *limitedConn) {
 		s.mu.Lock()
 		session.ready = true
 		s.mu.Unlock()
+		// TLS checks expiry at handshake; also expire long-lived control
+		// and associated work streams at the leaf's expiry.
+		expire := time.AfterFunc(time.Until(c.ConnectionState().PeerCertificates[0].NotAfter), session.Close)
+		defer expire.Stop()
 		session.run()
 	case "work":
 		session, ok := s.Lookup(principal)

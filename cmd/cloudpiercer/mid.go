@@ -70,7 +70,7 @@ func loadMID(path, resource string) (*gateway.MIDRegistry, *mid.Application, err
 	}
 	var bindings []gateway.DeviceBinding
 	for _, d := range cfg.Devices {
-		pin, err := parsePin(d.Pin)
+		pin, err := parseOptionalPin(d.Pin)
 		if err != nil {
 			return nil, nil, err
 		}

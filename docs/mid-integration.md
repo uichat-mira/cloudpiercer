@@ -1,4 +1,4 @@
-# REL-010 — Mira ID resource server and application registration (application and delegated OAuth slices)
+# REL-010 — Mira ID resource server and application registration (application, delegated OAuth and transport credential lifecycle)
 
 [Task contract](https://github.com/uichat-mira/cloudpiercer/issues/4) · [Product decisions](PRODUCT.md)
 
@@ -36,7 +36,7 @@ Routes: `/.well-known/mira-application` public V1 manifest; `/mira/verify-regist
 
 Service ID `cloudpiercer`, exact resource `https://<public-host>/mcp`, scope `cloudpiercer.access`. Manifest advertises MCP 2026-07-28 and desktop/mobile targets. Only actual MCP discovery supplies tool schemas.
 
-Each MCP request verifies compact EdDSA JWT signature against the trusted key ID; strict claims and header keys, issuer `mira:cloud-auth`, audience/resource/app/service, exactly one expected scope, valid subject/consuming terminal, time and max 600s lifetime. Explicit local (account, MID terminal) policy selects allowed controlled devices and existing device-local tool grants. Local transport pins are **not** MID device enrollment: the credential device_id refers to the consuming terminal. Owner identities stable for a handler lifetime across short ticket renewal; process/search ownership follows REL-009. Request deadline capped at token expiry. Unrecognized/expired/other-instance credentials fail closed. MID grant revocation stops issuance, previously signed offline tickets may remain valid until exp (max 600s per upstream contract). Removing local consumer/device policy or rotating pin requires restart, closes active connections, and is not online dynamic revocation.
+Each MCP request verifies compact EdDSA JWT signature against the trusted key ID; strict claims and header keys, issuer `mira:cloud-auth`, audience/resource/app/service, exactly one expected scope, valid subject/consuming terminal, time and max 600s lifetime. Explicit local (account, MID terminal) policy selects allowed controlled devices and existing device-local tool grants. Local transport pins are **not** MID device enrollment: the credential device_id refers to the consuming terminal. Owner identities stable for a handler lifetime across short ticket renewal; process/search ownership follows REL-009. Request deadline capped at token expiry. Unrecognized/expired/other-instance credentials fail closed. MID grant revocation stops issuance, previously signed offline tickets may remain valid until exp (max 600s per upstream contract). Changing local consumer/device authorization requires restart; the opt-in live transport pin snapshot below supports online device credential replacement and revocation without changing account policy.
 
 ## Third-party OAuth delegation (REL-010 second slice)
 
@@ -58,6 +58,36 @@ This is an intentionally bounded, opt-in dev implementation. The 2026-07-28 MCP 
 
 Second slice evidence: TestDelegatedOAuth and TestDelegatedOAuthRealDC use actual Go MCP SDK OAuth client (401 discovery, DCR, PKCE, explicit approval, token exchange, real SDK MCP tool call) with HTTPS isolated MID session contract fixture. Real-DC variant uses installed DC 0.3.5 via mTLS, authorized fixture marker; external policy denies first-party-only device, application token and refresh token are refused at MCP, foreign resource refresh denied, rotated/replayed/revoked credentials denied, new consent after revocation succeeds, upstream session failure denies access. Full race suite with CLOUDPIERCER_DC_ENTRY, go mod verify, go vet, Mac native and Linux amd64 static build passed. This is not a public ChatGPT/Codex login or live MID issuance proof.
 
+## Operator-approved transport credential lifecycle (third slice)
+
+Reference: the same pinned SelfHostDesktopMCP and Better Remote Commander pairing implementations above. Reuse their separation of owner approval and device-local credentials; retain Cloudpiercer's inner mTLS instead of replacing it with shared bearer device secrets. This slice provides manual operator-approved CSR pairing, **not** a browser device-code enrollment journey or a second MID account/device identity platform. MID's current `POST /v1/devices` requires a Cloud Session; an application OAuth session is not a valid substitute.
+
+For either named standalone registry or MID mode, configure the device IDs and exact account/consumer grants in the existing registry config, initially with empty pins for unpaired device slots. Add `-device-bindings /absolute/path/bindings.json` to the server invocation (not legacy pilot mode). This operator-owned file is the authoritative live pin snapshot when the flag is present. Example:
+
+```json
+{"devices":[{"id":"mac","pin":""},{"id":"linux","pin":"<approved SHA-256 leaf fingerprint>"}]}
+```
+
+Include every configured ID exactly once. Empty pin disables the device. Obtain a new device credential using the existing trusted CA:
+
+```sh
+# On the actual controlled device, choose a fresh private directory.
+cloudpiercer pair-request -id mac -dir /absolute/private/new-credential-dir
+# On the authorized offline signing machine: independently verify the
+# request fingerprint on the actual device before approving its CSR.
+cloudpiercer pair-approve -id mac -csr /path/device.csr \
+  -fingerprint "$VERIFIED_CSR_SHA256" -ca /path/ca.pem \
+  -ca-key /path/offline-pkcs8-ca.key -out /path/new-device.pem
+```
+
+Only the CSR and fingerprint leave the device. The private key remains local. Approval checks the signed CSR, requested ID, fingerprint, P-256 key and CA/signer correspondence; issues a clientAuth-only leaf, default 30 days (1–90 days, within CA lifetime). Return the certificate and CA public certificate through a trusted channel; keep the CA signing key offline. No public signer or management endpoint. Existing CA private keys in another format require offline conversion to PKCS#8. Choose private credential/config paths outside any remotely writable DC workspace. Start the existing device command with the matching cert/key/CA.
+
+After independent approval, atomically replace the snapshot (write a temporary file in its directory, rename into place) with the approved leaf pin. Server polls once per second; validates the complete new snapshot before applying; rejects unknown IDs, duplicate pins and reusing a retired credential within its process lifetime. Failed read/parse/validation retains the last accepted snapshot and logs the rejection; startup with a configured invalid snapshot fails. Do not treat writing a file as evidence of revocation: verify the running server accepted it and the old session is gone. The snapshot is persistent authority across restart; the retired-pin history is process-local, so protect it from rollback and never restore withdrawn pins from an old backup. This is an operator-administered deployment, not a self-service public pairing endpoint.
+
+Rotation: issue a fresh key/CSR and certificate for the same device ID, prepare the new credential directory, atomically replace its pin, and restart the device connector with the new cert/key. Revocation: replace the pin with an empty string. Existing control and active work streams of a retired credential close; another credential's connection remains independent. Session admission rechecks the current pin after TLS handshake before inserting a control session, and long-lived sessions close at leaf expiry. Already-executed OS side effects are not undone. Account and resource grants do not grow when a device is paired; scope changes and new device IDs still require an explicit config change/restart. No change to MID short-ticket revocation semantics, legacy fixture, or existing production deployment.
+
+Evidence: TestPairRequestApprovalAndSnapshot uses actual generated PKI, signed CSR/fingerprint approval, client-only verification, key matching and invalid/retired/duplicate snapshot rejection. TestLiveCredentialLifecycle and TestLiveCredentialLifecycleRealDC use actual mTLS, independent devices and MCP calls (installed DC 0.3.5 for the opt-in test); unapproved credential denied, online approval, rotation disconnects control/work streams and refuses old reconnect, new credential reads fixture, revocation denies subsequent calls, second device unchanged. TestActiveCredentialExpiry uses real short-lived TLS cert and observes active session expiry. Full Go race suite with real DC enabled, module verify, vet, native Mac and Linux amd64 builds exited 0. No public MID enrollment or physical second computer tested by these fixtures.
+
 ## Evidence and remaining acceptance gaps
 
 Mac arm64 Go 1.27.5; real DC 0.3.5. Executed go mod verify, go vet, full race suite with CLOUDPIERCER_DC_ENTRY, Mac native and Linux amd64 static builds, all exit 0. TestInstanceCredential verifies real Ed25519 signatures and strict negative cases. TestApplicationRegistrationAndPKCE uses isolated TLS HTTP contract fixture (not MID server), validates public manifest/proof/PKCE/callback/state/session readback/replay rejection. TestMIDResourceRealDC uses test issuer Ed25519 keys, two independently credentialed device instances and actual MCP SDK/mTLS/DC tool calls; distinct account/terminal policy, cross-device denial, invalid/expired/standalone rejection. Existing standalone and real DC regressions retained. TestMIDConfiguration checks startup mode/config rejection. No production change.
@@ -65,7 +95,7 @@ Mac arm64 Go 1.27.5; real DC 0.3.5. Executed go mod verify, go vet, full race su
 REL-010 remains incomplete:
 - Real MID registration, consent, grant directory, short ticket issuance and actual Mira client invocation require an authorized HTTPS application test instance and test account/terminal. Public probes do not establish those authenticated flows. Do not register online without separate authorization.
 - Delegated standard OAuth server compatibility now has actual SDK/DC evidence above without changing MID. Actual ChatGPT/Codex consent/authorization/discovery/call and live MID session verification remain required; no production registration or deployment yet.
-- Controlled-device MID identity binding, pairing/proof-of-possession and dynamic online credential rotation/revocation are not implemented. Current mTLS pin association is operator configured. MID consuming terminal identity cannot be substituted for controlled host identity. First verify the owning MID device contract and decide the required extension, then test actual pairing, rotation and revocation. No claim of instant revocation of offline tokens.
+- Operator-approved mTLS CSR pairing, live transport binding/rotation/revocation and expiry are implemented and tested. MID-native controlled-device enrollment, user-facing short-code/browser pairing and actual MID device binding remain unverified/unimplemented; MID consuming terminal identity cannot be substituted for controlled host identity. No claim of instant revocation of offline MID tickets.
 - Third-party client protocol support, physical device deployment and public end-to-end acceptance remain unverified. The current MCP server targets 2026-07-28 as already adopted, no hidden downgrade.
 
-Keep the issue open. These slices are the application/resource server and third-party OAuth foundation; pairing and live end-to-end acceptance remain open. Not a complete hosted product or release candidate.
+Keep the issue open. These slices cover application/resource server, delegated OAuth and operator-approved transport credential lifecycle. MID-native controlled-device enrollment and live end-to-end acceptance remain open. Not a complete hosted product or release candidate.
