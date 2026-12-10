@@ -1,0 +1,52 @@
+# REL-008 — Managed Desktop Commander
+
+[Work item](https://github.com/uichat-mira/cloudpiercer/issues/2) · [Product decisions](PRODUCT.md) · [Multi-device registry](multi-device-registry.md)
+
+## Device configuration
+
+Cloudpiercer integrates the real MIT-licensed `@wonderwhy-er/desktop-commander@0.3.5` local stdio provider. No DC code is copied into the Go core. Node >=22.12 is required on the device only. Install the exact provider version in an operator-controlled directory (for repeatable installations retain the generated npm lockfile and use npm ci); see [upstream](https://github.com/wonderwhy-er/DesktopCommanderMCP). The device verifies the package name/version and Node version. Do not run managed devices as root.
+
+Use `device -dc-config /absolute/path/dc.json` with the existing connection and TLS flags, against a server using registry mode. This replaces the legacy fixture flags `-dc-entry -home -fixture`. Existing pilot configuration remains unchanged.
+
+```json
+{
+  "entry": "/absolute/path/node_modules/@wonderwhy-er/desktop-commander/dist/index.js",
+  "node": "/absolute/path/to/node",
+  "state_dir": "/absolute/path/private-state",
+  "allowed_directories": ["/absolute/path/workspace"],
+  "tools": ["read_file", "write_file", "list_directory", "start_search", "get_more_search_results", "stop_search"],
+  "allow_host_execution": false
+}
+```
+
+All directory paths must already exist. Node may be omitted to resolve it from the local PATH. Grant directories are canonicalized, nonempty and cannot include filesystem roots, provider state, the DC package itself, Node executable, device config or TLS credential paths. Use a private state directory outside the grant roots and store credentials/config outside writable workspaces. Run under a dedicated OS account when isolation matters. A new private DC home is created per provider generation. Before exposing the device, the manager initializes DC, configures directories and disabled telemetry through DC's own private MCP interface, reads back the effective configuration and verifies that every explicitly granted tool is present. No ambient credential environment is inherited.
+
+### Local grants
+
+Supported explicit file/search grants: read_file, read_multiple_files, write_file, create_directory, list_directory, move_file, get_file_info, edit_block, start_search, get_more_search_results, stop_search, list_searches. URL reads are refused. DC owns actual path checks and file operations.
+
+With explicit `allow_host_execution: true`, the operator may additionally grant start_process, read_process_output, interact_with_process, force_terminate, list_sessions, list_processes. **A terminal grant executes with the device OS user's permissions; DC's directory list and command blocklist are not a sandbox.** Anyone authorized for these tools must be trusted with that host-level access. Use OS-level isolation and dedicated accounts for untrusted consumers. Do not grant shell to achieve a directory-limited file grant. Remote configuration mutation, history, feedback, arbitrary host PID kill and PDF generation are not exposed by this initial managed grant. File tooling is not a general hostile-code sandbox either; use trusted installed dependencies and local operator configuration.
+
+## Lifecycle and protocol
+
+One managed DC instance per running device; network reconnection alone preserves its provider. Upstream disconnect/exit cancels its transport generation and closes work streams. Restart uses bounded backoff, verifies readiness, and reconnects. No failed operation is replayed. An initial startup/configuration failure returns an error. Abrupt process exit can leave already-spawned OS tasks running; do not infer all such tasks were killed or use old PIDs to terminate unrelated processes.
+
+Registry-mode `list_device_tools` returns the real granted schema array; catalog metadata includes `cloudpiercer/provider_generation`. The outer `call_device_tool` accepts optional `provider_generation` in addition to device_id, name and the unmodified DC arguments. Handle-producing operations return the generation in result metadata and an additional text item (upstream publicly exposes several handles only as text). For read_process_output, interact_with_process, force_terminate, get_more_search_results and stop_search, pass the generation associated with the original PID/sessionId. Missing or stale generation is refused before dispatch. Treat the device ID, generation and original handle as a single logical handle; a new generation requires a fresh handle. This does not yet establish per-consumer handle ownership or prevent a trusted host-execution consumer from accessing shared OS resources; REL-009 owns those boundaries. Direct legacy pilot gateway rejects managed catalogs.
+
+## Verification
+
+```sh
+go mod verify
+go vet ./...
+go test -race -count=1 ./...
+CLOUDPIERCER_DC_ENTRY=/absolute/path/to/pinned/dc/dist/index.js go test -race -count=1 -timeout=150s ./...
+CGO_ENABLED=0 go build ./cmd/cloudpiercer
+```
+
+Opt-in `TestManagedDCReal`: actual DC, allowed file write/read, denied outside path and URL/config calls, content search returns actual fixture match, terminal start/output/termination, actual DC child process killed, restarted instance gets a fresh catalog and rejects old generations. `TestManagedDCRegistry`: actual SDK HTTP, mTLS reverse streams and managed DC, catalog generation, real write/read/start, upstream closure and reconnect; stale generation rejected. Existing fixture pilot and multi-device real DC regressions are retained.
+
+Validated on macOS arm64 with Go 1.27.5, installed DC 0.3.5; full race suite with real DC enabled passed. Native Mac and cross-compiled Linux amd64/Windows amd64 binaries built. Cross-build does not prove platform runtime or installer behavior. No prod change. DC upstream may check/install Chrome in the background for its PDF support even when write_pdf is ungranted; package/browser footprint and cross-platform lifecycle remain to be measured/handled in later delivery cards. No comparative performance claim is made.
+
+## References
+
+[DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP) (source reviewed at d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, installed npm 0.3.5), [SelfHostDesktopMCP agent](https://github.com/andyching168/SelfHostDesktopMCP/blob/main/agent/agent.js) (private stdio startup/exit), [Desktop Relay upstream](https://github.com/HashemKhalifa/desktop-relay/blob/main/src/upstream.ts) (upstream readiness, bounded restart and generation). Existing Go SDK/transport used; no third-party source vendored.

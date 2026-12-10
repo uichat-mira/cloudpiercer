@@ -191,6 +191,9 @@ func jsonResult(v any) (*mcp.CallToolResult, error) {
 // missing, unknown and duplicated routing keys instead of letting JSON's
 // last-key-wins decoding silently select a different target.
 func decodeRouteArgs(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, error) {
+	return decodeRouteFields(raw, keys, nil)
+}
+func decodeRouteFields(raw json.RawMessage, keys, optional []string) (map[string]json.RawMessage, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	first, err := d.Token()
 	if err != nil || first != json.Delim('{') {
@@ -198,6 +201,9 @@ func decodeRouteArgs(raw json.RawMessage, keys ...string) (map[string]json.RawMe
 	}
 	allowed := make(map[string]bool, len(keys))
 	for _, k := range keys {
+		allowed[k] = true
+	}
+	for _, k := range optional {
 		allowed[k] = true
 	}
 	fields := make(map[string]json.RawMessage, len(keys))
@@ -219,8 +225,10 @@ func decodeRouteArgs(raw json.RawMessage, keys ...string) (map[string]json.RawMe
 	if _, err := d.Token(); err != io.EOF {
 		return nil, errors.New("unexpected trailing arguments")
 	}
-	if len(fields) != len(keys) {
-		return nil, errors.New("missing required routing argument")
+	for _, k := range keys {
+		if fields[k] == nil {
+			return nil, errors.New("missing required routing argument")
+		}
 	}
 	return fields, nil
 }
@@ -273,10 +281,14 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		return jsonResult(res.Tools)
+		result, err := jsonResult(res.Tools)
+		if err == nil && res.Generation != "" {
+			result.Meta = mcp.Meta{"cloudpiercer/provider_generation": res.Generation}
+		}
+		return result, err
 	})
-	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		fields, err := decodeRouteArgs(req.Params.Arguments, "device_id", "name", "arguments")
+	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		fields, err := decodeRouteFields(req.Params.Arguments, []string{"device_id", "name", "arguments"}, []string{"provider_generation"})
 		if err != nil {
 			return nil, err
 		}
@@ -287,6 +299,12 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
 		if err := json.Unmarshal(fields["name"], &name); err != nil {
 			return nil, err
 		}
+		var generation string
+		if raw, ok := fields["provider_generation"]; ok {
+			if err := json.Unmarshal(raw, &generation); err != nil || generation == "" {
+				return nil, errors.New("invalid provider_generation")
+			}
+		}
 		arguments := bytes.TrimSpace(fields["arguments"])
 		if name == "" || len(arguments) == 0 || arguments[0] != '{' {
 			return nil, errors.New("tool name and object arguments required")
@@ -295,7 +313,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		res, err := exchange(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments})
+		res, err := exchange(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments, Generation: generation})
 		if err != nil {
 			return nil, fmt.Errorf("remote tool: %w", err)
 		}
