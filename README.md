@@ -6,6 +6,10 @@ Lightweight, high-performance, flexible, self-hosted remote MCP infrastructure f
 
 The public HTTPS/WSS single-device vertical slice has been demonstrated with a real Desktop Commander provider. See [accepted evidence, engineering lessons and recovery runbook](docs/hosted-vertical.md). This proves feasibility, not general hosted service readiness.
 
+## Engineering workflow
+
+Two long-lived branches: `dev` for development and CI; `prod` automatically verifies and deploys to the cloud. See [AGENTS.md](AGENTS.md) for the repository-specific environment exception.
+
 ## Identity and deployment boundary
 
 - Independent self-hosted deployments must work without Mira ID or any Mira-operated cloud service. Authentication and explicit device/tool authorization remain required.

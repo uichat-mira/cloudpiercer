@@ -1,9 +1,9 @@
 name: Cloudpiercer CI
 on:
   push:
-    branches: ['feat/**', dev, test, prod]
+    branches: [dev]
   pull_request:
-    branches: [dev, test, prod]
+    branches: [dev, prod]
   workflow_dispatch:
 permissions:
   contents: read

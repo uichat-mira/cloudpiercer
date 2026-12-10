@@ -3,12 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [prod]
-    paths:
-      - '.github/workflows/deploy.yml'
-      - 'cmd/**'
-      - 'internal/**'
-      - 'go.mod'
-      - 'go.sum'
 permissions:
   contents: read
 concurrency:
@@ -28,9 +22,10 @@ jobs:
       - name: Verify and build
         run: |
           set -eu
+          test -z "$(gofmt -l cmd internal)"
           go mod verify
           go vet ./...
-          go test -race ./...
+          go test -race -count=1 ./...
           mkdir -p dist
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/cloudpiercer ./cmd/cloudpiercer
           (cd dist && sha256sum cloudpiercer > SHA256SUMS)
