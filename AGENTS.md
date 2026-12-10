@@ -4,7 +4,7 @@ Follow the current organization AGENTS.md. Preserve a small Go core and standard
 
 ## Start here
 
-Read [the accepted HTTPS vertical slice and recovery runbook](docs/hosted-vertical.md) before changing transport, deployment, authentication or provider boundaries. It records observed results and lessons from the public single-device pilot on 2026-12-10. Older private and raw WAN trial documents describe historical experiments, not the current deployment instructions.
+Read [the frozen Phase 1 product decisions](docs/PRODUCT.md) first; this is the canonical product scope, technical division of responsibilities and reuse policy. Read [the accepted HTTPS vertical slice and recovery runbook](docs/hosted-vertical.md) before changing transport, deployment, authentication or provider boundaries. It records observed results and lessons from the public single-device pilot on 2026-12-10. Older private and raw WAN trial documents describe historical experiments, not the current deployment instructions.
 
 ## Verification and release
 
