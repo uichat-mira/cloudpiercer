@@ -1,0 +1,43 @@
+name: Cloudpiercer CI
+on:
+  push:
+    branches: ['feat/**', dev, test, prod]
+  pull_request:
+    branches: [dev, test, prod]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Go verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Verify
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go mod verify
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Build Linux AMD64
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/cloudpiercer ./cmd/cloudpiercer
+          (cd dist && sha256sum cloudpiercer > SHA256SUMS)
+          file dist/cloudpiercer
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloudpiercer-linux-amd64
+          path: dist/
+          if-no-files-found: error
+  gate:
+    name: Mira Gate
+    runs-on: ubuntu-latest
+    if: ${{ always() }}
+    needs: [check]
+    steps:
+      - run: test "${{ needs.check.result }}" = success
