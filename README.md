@@ -2,6 +2,10 @@
 
 Lightweight, high-performance, flexible, self-hosted remote MCP infrastructure for any agent.
 
+## Current milestone
+
+The public HTTPS/WSS single-device vertical slice has been demonstrated with a real Desktop Commander provider. See [accepted evidence, engineering lessons and recovery runbook](docs/hosted-vertical.md). This proves feasibility, not general hosted service readiness.
+
 ## Identity and deployment boundary
 
 - Independent self-hosted deployments must work without Mira ID or any Mira-operated cloud service. Authentication and explicit device/tool authorization remain required.
@@ -11,4 +15,4 @@ Lightweight, high-performance, flexible, self-hosted remote MCP infrastructure f
 - Future hosted integration must follow the current contract for instance registration/discovery, application OAuth, service discovery and instance/resource-bound credentials. Validate issuer, signature, audience/resource, instance, scope and expiration as required by that contract.
 - The MCP endpoint remains standards-compliant and available to authorized non-Mira clients. Mira-specific application metadata stays outside MCP wire messages.
 - Hosted mode must fail closed if its identity configuration or verification fails; no silent fallback to standalone credentials. Standalone mode must not require a hosted identity account.
-- Current phase: design reservation only. Do not implement Mira ID integration, add its runtime dependencies, expose placeholder authentication endpoints, register a live application or deploy the hosted service yet. Freeze concrete interfaces and credential contracts when the corresponding implementation is authorized and the then-current Mira ID contract has been reviewed.
+- Current Mira ID integration phase: design reservation only. The explicitly authorized, independently credentialed single-device pilot is already deployed; it is not a Mira ID hosted release. Do not implement Mira ID integration, add its runtime dependencies, expose placeholder authentication endpoints, register a live application or deploy the hosted service yet. Freeze concrete interfaces and credential contracts when the corresponding implementation is authorized and the then-current Mira ID contract has been reviewed.
