@@ -1,0 +1,308 @@
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/uichat-mira/cloudpiercer/internal/transport"
+)
+
+// DeviceBinding maps a stable operator-assigned ID to a verified leaf credential.
+// Issuance, enrollment and rotation are deliberately outside this trial registry.
+type DeviceBinding struct {
+	ID        string
+	Principal transport.Principal
+}
+type ConsumerGrant struct {
+	TokenHash [32]byte
+	Devices   []string
+}
+type Registry struct {
+	devices map[string]transport.Principal
+	grants  []ConsumerGrant
+	pins    map[transport.Principal]bool
+}
+
+var validID = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
+
+func NewRegistry(bindings []DeviceBinding, grants []ConsumerGrant) (*Registry, error) {
+	r := &Registry{devices: make(map[string]transport.Principal), pins: make(map[transport.Principal]bool)}
+	if len(bindings) == 0 || len(grants) == 0 {
+		return nil, errors.New("device bindings and consumer grants required")
+	}
+	for _, b := range bindings {
+		if !validID.MatchString(b.ID) || b.Principal == (transport.Principal{}) {
+			return nil, errors.New("invalid device binding")
+		}
+		if _, ok := r.devices[b.ID]; ok || r.pins[b.Principal] {
+			return nil, errors.New("duplicate device ID or credential")
+		}
+		r.devices[b.ID] = b.Principal
+		r.pins[b.Principal] = true
+	}
+	tokens := make(map[[32]byte]bool)
+	for _, g := range grants {
+		if g.TokenHash == ([32]byte{}) || tokens[g.TokenHash] || len(g.Devices) == 0 {
+			return nil, errors.New("invalid or duplicate consumer grant")
+		}
+		tokens[g.TokenHash] = true
+		seen := make(map[string]bool)
+		copyGrant := ConsumerGrant{TokenHash: g.TokenHash}
+		for _, id := range g.Devices {
+			if _, ok := r.devices[id]; !ok || seen[id] {
+				return nil, errors.New("unknown or duplicate device in grant")
+			}
+			seen[id] = true
+			copyGrant.Devices = append(copyGrant.Devices, id)
+		}
+		sort.Strings(copyGrant.Devices)
+		r.grants = append(r.grants, copyGrant)
+	}
+	return r, nil
+}
+
+// TransportTLS retains normal mTLS validation, additionally admitting only
+// registered device credentials. The original config can still serve WAN MCP
+// consumers whose certificates are not device identities.
+func (r *Registry) TransportTLS(base *tls.Config) *tls.Config {
+	c := base.Clone()
+	previous := c.VerifyConnection
+	c.VerifyConnection = func(state tls.ConnectionState) error {
+		if previous != nil {
+			if err := previous(state); err != nil {
+				return err
+			}
+		}
+		if len(state.VerifiedChains) == 0 || len(state.PeerCertificates) == 0 || !r.pins[sha256.Sum256(state.PeerCertificates[0].Raw)] {
+			return errors.New("unregistered device credential")
+		}
+		return nil
+	}
+	return c
+}
+
+type lookupFunc func(transport.Principal) (*transport.Session, bool)
+type catalogCache struct {
+	mu      sync.Mutex
+	session *transport.Session
+	handler http.Handler
+}
+type routedConsumer struct {
+	grant   ConsumerGrant
+	handler http.Handler
+}
+
+// Handler creates a stable SDK MCP surface for each consumer. Multi-device
+// requests must carry an explicit device ID, never a mutable global selection.
+// Legacy single-device pilot keeps its original direct schema for the deployed
+// smoke/client; its snapshot is pinned to the exact transport session.
+func (r *Registry) Handler(lookup lookupFunc, proxy, legacy bool) http.Handler {
+	consumers := make([]routedConsumer, 0, len(r.grants))
+	wrap := func(s *mcp.Server) http.Handler {
+		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: proxy})
+	}
+	for _, g := range r.grants {
+		c := routedConsumer{grant: g}
+		if legacy && len(g.Devices) == 1 {
+			pin := r.devices[g.Devices[0]]
+			cache := &catalogCache{}
+			c.handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				s, ok := lookup(pin)
+				if !ok {
+					http.Error(w, "device offline", http.StatusServiceUnavailable)
+					return
+				}
+				cache.mu.Lock()
+				if cache.session != s || cache.handler == nil {
+					ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
+					gs, err := New(ctx, s.Open)
+					cancel()
+					if err != nil {
+						cache.mu.Unlock()
+						http.Error(w, "device catalog unavailable", http.StatusServiceUnavailable)
+						return
+					}
+					cache.session, cache.handler = s, wrap(gs)
+				}
+				handler := cache.handler
+				cache.mu.Unlock()
+				handler.ServeHTTP(w, req)
+			})
+		} else {
+			c.handler = wrap(r.multiServer(g, lookup))
+		}
+		consumers = append(consumers, c)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		values := req.Header.Values("Authorization")
+		if len(values) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		hash := sha256.Sum256([]byte(values[0]))
+		match := -1
+		for i, c := range consumers {
+			if subtle.ConstantTimeCompare(hash[:], c.grant.TokenHash[:]) == 1 {
+				match = i
+			}
+		}
+		if match < 0 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		if req.Method == "POST" {
+			req.Body = http.MaxBytesReader(w, req.Body, transport.MaxFrameSize)
+		}
+		consumers[match].handler.ServeHTTP(w, req)
+	})
+}
+func objectSchema(properties map[string]any, required ...string) map[string]any {
+	s := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
+}
+func jsonResult(v any) (*mcp.CallToolResult, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil
+}
+
+// The low-level SDK handler does not validate its input schema. Reject
+// missing, unknown and duplicated routing keys instead of letting JSON's
+// last-key-wins decoding silently select a different target.
+func decodeRouteArgs(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	first, err := d.Token()
+	if err != nil || first != json.Delim('{') {
+		return nil, errors.New("object arguments required")
+	}
+	allowed := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		allowed[k] = true
+	}
+	fields := make(map[string]json.RawMessage, len(keys))
+	for d.More() {
+		k, err := d.Token()
+		name, ok := k.(string)
+		if err != nil || !ok || !allowed[name] || fields[name] != nil {
+			return nil, errors.New("unknown or duplicate routing argument")
+		}
+		var v json.RawMessage
+		if err := d.Decode(&v); err != nil {
+			return nil, err
+		}
+		fields[name] = v
+	}
+	if end, err := d.Token(); err != nil || end != json.Delim('}') {
+		return nil, errors.New("invalid arguments object")
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, errors.New("unexpected trailing arguments")
+	}
+	if len(fields) != len(keys) {
+		return nil, errors.New("missing required routing argument")
+	}
+	return fields, nil
+}
+func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
+	permitted := make(map[string]bool, len(g.Devices))
+	for _, id := range g.Devices {
+		permitted[id] = true
+	}
+	target := func(id string) (*transport.Session, error) {
+		if id == "" {
+			return nil, errors.New("explicit device_id required")
+		}
+		if !permitted[id] {
+			return nil, errors.New("device not authorized")
+		}
+		session, ok := lookup(r.devices[id])
+		if !ok {
+			return nil, transport.ErrOffline
+		}
+		return session, nil
+	}
+	type deviceStatus struct {
+		ID     string `json:"device_id"`
+		Online bool   `json:"online"`
+	}
+	stringSchema := map[string]any{"type": "string", "minLength": 1}
+	s.AddTool(&mcp.Tool{Name: "list_devices", Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(_ context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		list := make([]deviceStatus, 0, len(g.Devices))
+		for _, id := range g.Devices {
+			_, online := lookup(r.devices[id])
+			list = append(list, deviceStatus{id, online})
+		}
+		return jsonResult(list)
+	})
+	s.AddTool(&mcp.Tool{Name: "list_device_tools", Description: "Discover the actual granted DC tool schemas on an explicit device.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema}, "device_id")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		fields, err := decodeRouteArgs(req.Params.Arguments, "device_id")
+		if err != nil {
+			return nil, err
+		}
+		var id string
+		if err := json.Unmarshal(fields["device_id"], &id); err != nil {
+			return nil, err
+		}
+		session, err := target(id)
+		if err != nil {
+			return nil, err
+		}
+		res, err := exchange(ctx, session.Open, request{Method: "list"})
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(res.Tools)
+	})
+	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		fields, err := decodeRouteArgs(req.Params.Arguments, "device_id", "name", "arguments")
+		if err != nil {
+			return nil, err
+		}
+		var id, name string
+		if err := json.Unmarshal(fields["device_id"], &id); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(fields["name"], &name); err != nil {
+			return nil, err
+		}
+		arguments := bytes.TrimSpace(fields["arguments"])
+		if name == "" || len(arguments) == 0 || arguments[0] != '{' {
+			return nil, errors.New("tool name and object arguments required")
+		}
+		session, err := target(id)
+		if err != nil {
+			return nil, err
+		}
+		res, err := exchange(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments})
+		if err != nil {
+			return nil, fmt.Errorf("remote tool: %w", err)
+		}
+		if res.Result == nil {
+			return nil, errors.New("missing provider result")
+		}
+		return res.Result, nil
+	})
+	return s
+}

@@ -1,10 +1,8 @@
-// Command cloudpiercer provides a single-device reverse MCP gateway.
+// Command cloudpiercer provides a reverse MCP gateway.
 package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -21,7 +19,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -135,6 +132,7 @@ func server(ctx context.Context, args []string) error {
 	ca := f.String("ca", "", "CA certificate")
 	pin := f.String("device-pin", "", "expected device leaf SHA-256 hex")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
+	registryFile := f.String("registry", "", "explicit multi-device and consumer grant JSON file")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
 	publicHost := f.String("public-host", "", "expected public HTTPS hostname in proxy mode")
@@ -163,13 +161,7 @@ func server(ctx context.Context, args []string) error {
 		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 	}
-	raw, err := hex.DecodeString(*pin)
-	if err != nil || len(raw) != 32 {
-		return errors.New("device-pin must be SHA-256 hex")
-	}
-	var principal transport.Principal
-	copy(principal[:], raw)
-	token, err := readToken(*tokenFile)
+	registry, legacy, err := loadRegistry(*registryFile, *pin, *tokenFile)
 	if err != nil {
 		return err
 	}
@@ -177,7 +169,7 @@ func server(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	srv, err := transport.NewServer(config)
+	srv, err := transport.NewServer(registry.TransportTLS(config))
 	if err != nil {
 		return err
 	}
@@ -195,64 +187,12 @@ func server(ctx context.Context, args []string) error {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, listener) }()
-	log.Printf("trial transport %s; waiting for pinned device", listener.Addr())
-	open := func(ctx context.Context) (net.Conn, error) {
-		if s, ok := srv.Lookup(principal); ok {
-			return s.Open(ctx)
-		}
-		return nil, transport.ErrOffline
-	}
-	var current atomic.Pointer[mcp.Server]
-	go func() {
-		ticker := time.NewTicker(200 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if _, ok := srv.Lookup(principal); !ok {
-					current.Store(nil)
-					continue
-				}
-				if current.Load() != nil {
-					continue
-				}
-				initCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-				gs, err := gateway.New(initCtx, open)
-				stop()
-				if err != nil {
-					log.Printf("catalog unavailable: %v", err)
-					continue
-				}
-				current.Store(gs)
-				log.Print("authorized device catalog ready")
-			}
-		}
-	}()
+	log.Printf("reverse transport %s; waiting for registered devices", listener.Addr())
 	mux := http.NewServeMux()
 	if *proxy {
 		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))
 	}
-	expected := sha256.Sum256([]byte("Bearer " + token))
-	mux.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
-		if subtle.ConstantTimeCompare(expected[:], got[:]) != 1 {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		gs := current.Load()
-		if gs == nil {
-			http.Error(w, "device offline", http.StatusServiceUnavailable)
-			return
-		}
-		if r.Method == "POST" {
-			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
-		}
-		mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gs }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: *proxy}).ServeHTTP(w, r)
-	}))
+	mux.Handle("/mcp", registry.Handler(srv.Lookup, *proxy, legacy))
 	var ingress http.Handler = mux
 	if *proxy {
 		ingress = publicHostHandler(*publicHost, ingress)
@@ -388,6 +328,7 @@ func smoke(ctx context.Context, args []string) error {
 	endpoint := f.String("url", "http://127.0.0.1:18444/mcp", "private MCP URL")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
 	fixture := f.String("fixture", "", "authorized fixture path")
+	deviceID := f.String("device-id", "", "explicit target in registry mode; omit for single-device pilot")
 	ca := f.String("ca", "", "WAN test CA")
 	cert := f.String("cert", "", "WAN consumer cert")
 	key := f.String("key", "", "WAN consumer key")
@@ -429,10 +370,40 @@ func smoke(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(list.Tools) != 1 || list.Tools[0].Name != "read_file" {
-		return errors.New("unexpected tools")
+	var result *mcp.CallToolResult
+	if *deviceID == "" {
+		if len(list.Tools) != 1 || list.Tools[0].Name != "read_file" {
+			return errors.New("unexpected pilot tools")
+		}
+		result, err = remote.CallTool(ctx, &mcp.CallToolParams{Name: "read_file", Arguments: map[string]any{"path": *fixture}})
+	} else {
+		have := make(map[string]bool)
+		for _, tool := range list.Tools {
+			have[tool.Name] = true
+		}
+		if !have["list_devices"] || !have["list_device_tools"] || !have["call_device_tool"] {
+			return errors.New("unexpected registry tools")
+		}
+		catalog, e := remote.CallTool(ctx, &mcp.CallToolParams{Name: "list_device_tools", Arguments: map[string]any{"device_id": *deviceID}})
+		if e != nil {
+			return e
+		}
+		if catalog == nil || catalog.IsError || len(catalog.Content) != 1 {
+			return errors.New("device catalog unavailable")
+		}
+		text, ok := catalog.Content[0].(*mcp.TextContent)
+		if !ok {
+			return errors.New("unexpected device catalog content")
+		}
+		var tools []*mcp.Tool
+		if e := json.Unmarshal([]byte(text.Text), &tools); e != nil {
+			return e
+		}
+		if len(tools) != 1 || tools[0].Name != "read_file" {
+			return errors.New("unexpected fixture grant")
+		}
+		result, err = remote.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": *deviceID, "name": "read_file", "arguments": map[string]any{"path": *fixture}}})
 	}
-	result, err := remote.CallTool(ctx, &mcp.CallToolParams{Name: "read_file", Arguments: map[string]any{"path": *fixture}})
 	if err != nil {
 		return err
 	}

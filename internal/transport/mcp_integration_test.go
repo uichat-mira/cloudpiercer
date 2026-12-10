@@ -28,6 +28,12 @@ import (
 
 func credentials(t *testing.T) (*tls.Config, *tls.Config, transport.Principal) {
 	t.Helper()
+	s, d, p := multiCredentials(t, 1)
+	return s, d[0], p[0]
+}
+
+func multiCredentials(t *testing.T, n int) (*tls.Config, []*tls.Config, []transport.Principal) {
+	t.Helper()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -57,8 +63,14 @@ func credentials(t *testing.T) (*tls.Config, *tls.Config, transport.Principal) {
 		return tls.Certificate{Certificate: [][]byte{b, der}, PrivateKey: k}
 	}
 	server := issue(2, x509.ExtKeyUsageServerAuth)
-	device := issue(3, x509.ExtKeyUsageClientAuth)
-	return &tls.Config{Certificates: []tls.Certificate{server}, ClientCAs: roots, ClientAuth: tls.RequireAndVerifyClientCert}, &tls.Config{Certificates: []tls.Certificate{device}, RootCAs: roots}, sha256.Sum256(device.Certificate[0])
+	var devices []*tls.Config
+	var pins []transport.Principal
+	for i := range n {
+		device := issue(int64(3+i), x509.ExtKeyUsageClientAuth)
+		devices = append(devices, &tls.Config{Certificates: []tls.Certificate{device}, RootCAs: roots})
+		pins = append(pins, sha256.Sum256(device.Certificate[0]))
+	}
+	return &tls.Config{Certificates: []tls.Certificate{server}, ClientCAs: roots, ClientAuth: tls.RequireAndVerifyClientCert}, devices, pins
 }
 
 // Opt-in, real DC subprocess with disposable home and fixture. No public listener.
@@ -103,7 +115,12 @@ func TestDesktopCommanderVertical(t *testing.T) {
 	t.Logf("real DC catalog: %d tools on first page", len(catalog.Tools))
 	provider := &gateway.Provider{Session: local, Allowed: map[string]bool{"read_file": true}}
 	sc, dc, principal := credentials(t)
-	srv, err := transport.NewServer(sc)
+	token := "legacy-pilot-test"
+	reg, err := gateway.NewRegistry([]gateway.DeviceBinding{{ID: "pilot", Principal: principal}}, []gateway.ConsumerGrant{{TokenHash: sha256.Sum256([]byte("Bearer " + token)), Devices: []string{"pilot"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := transport.NewServer(reg.TransportTLS(sc))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,15 +163,11 @@ func TestDesktopCommanderVertical(t *testing.T) {
 	if session == nil {
 		t.Fatal("device offline")
 	}
-	gw, err := gateway.New(ctx, session.Open)
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	handler := reg.Handler(srv.Lookup, false, true)
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
 	consumer := mcp.NewClient(&mcp.Implementation{Name: "independent-smoke-client", Version: "0.0.1"}, nil)
-	remote, err := consumer.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: httpServer.URL, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+	remote, err := consumer.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: httpServer.URL, HTTPClient: &http.Client{Transport: registryBearer(token)}, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
 	if err != nil {
 		t.Fatal(err)
 	}
