@@ -29,8 +29,9 @@ type response struct {
 // Provider uses one existing stdio MCP session. Allowed is an immutable,
 // explicit local grant. An empty grant exposes no tools.
 type Provider struct {
-	Session *mcp.ClientSession
-	Allowed map[string]bool
+	Session   *mcp.ClientSession
+	Allowed   map[string]bool
+	Authorize func(string, json.RawMessage) error
 }
 
 func (p *Provider) handle(ctx context.Context, q request) response {
@@ -57,6 +58,11 @@ func (p *Provider) handle(ctx context.Context, q request) response {
 	case "call":
 		if !p.Allowed[q.Name] {
 			return response{Error: "tool not authorized"}
+		}
+		if p.Authorize != nil {
+			if err := p.Authorize(q.Name, q.Arguments); err != nil {
+				return response{Error: err.Error()}
+			}
 		}
 		r, err := p.Session.CallTool(ctx, &mcp.CallToolParams{Name: q.Name, Arguments: q.Arguments})
 		if err != nil {

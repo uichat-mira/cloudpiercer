@@ -1,0 +1,342 @@
+// Command cloudpiercer provides a private, single-device trial, not a hosted service.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/uichat-mira/cloudpiercer/internal/gateway"
+	"github.com/uichat-mira/cloudpiercer/internal/transport"
+)
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if len(os.Args) < 2 {
+		log.Fatal("usage: cloudpiercer server|device|smoke [flags]")
+	}
+	var err error
+	switch os.Args[1] {
+	case "server":
+		err = server(ctx, os.Args[2:])
+	case "device":
+		err = device(ctx, os.Args[2:])
+	case "smoke":
+		err = smoke(ctx, os.Args[2:])
+	default:
+		err = errors.New("unknown subcommand")
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
+	}
+}
+
+func loadTLS(cert, key, ca string, server bool) (*tls.Config, error) {
+	pair, err := tls.LoadX509KeyPair(cert, key)
+	if err != nil {
+		return nil, err
+	}
+	pem, err := os.ReadFile(ca)
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, errors.New("invalid CA")
+	}
+	c := &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13}
+	if server {
+		c.ClientCAs = pool
+		c.ClientAuth = tls.RequireAndVerifyClientCert
+	} else {
+		c.RootCAs = pool
+	}
+	return c, nil
+}
+func loopback(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		return errors.New("trial listener/dial must use a loopback IP; use an authorized SSH tunnel")
+	}
+	return nil
+}
+func readToken(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	value := strings.TrimSpace(string(b))
+	decoded, err := hex.DecodeString(value)
+	if err != nil || len(decoded) != 32 {
+		return "", errors.New("token must be 32 random bytes encoded as hex")
+	}
+	return value, nil
+}
+func server(ctx context.Context, args []string) error {
+	f := flag.NewFlagSet("server", flag.ContinueOnError)
+	work := f.String("work", "127.0.0.1:18443", "reverse transport listen")
+	httpAddr := f.String("http", "127.0.0.1:18444", "private MCP listen")
+	cert := f.String("cert", "", "server certificate")
+	key := f.String("key", "", "server key")
+	ca := f.String("ca", "", "CA certificate")
+	pin := f.String("device-pin", "", "expected device leaf SHA-256 hex")
+	tokenFile := f.String("token-file", "", "consumer bearer token file")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if err := loopback(*work); err != nil {
+		return err
+	}
+	if err := loopback(*httpAddr); err != nil {
+		return err
+	}
+	raw, err := hex.DecodeString(*pin)
+	if err != nil || len(raw) != 32 {
+		return errors.New("device-pin must be SHA-256 hex")
+	}
+	var principal transport.Principal
+	copy(principal[:], raw)
+	token, err := readToken(*tokenFile)
+	if err != nil {
+		return err
+	}
+	config, err := loadTLS(*cert, *key, *ca, true)
+	if err != nil {
+		return err
+	}
+	srv, err := transport.NewServer(config)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", *work)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	hl, err := net.Listen("tcp", *httpAddr)
+	if err != nil {
+		return err
+	}
+	defer hl.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx, listener) }()
+	log.Printf("trial transport %s; waiting for pinned device", listener.Addr())
+	open := func(ctx context.Context) (net.Conn, error) {
+		if s, ok := srv.Lookup(principal); ok {
+			return s.Open(ctx)
+		}
+		return nil, transport.ErrOffline
+	}
+	var gatewayServer *mcp.Server
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for gatewayServer == nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case err := <-done:
+			return err
+		case <-ticker.C:
+			if _, ok := srv.Lookup(principal); !ok {
+				continue
+			}
+			initCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+			gatewayServer, err = gateway.New(initCtx, open)
+			stop()
+			if err != nil {
+				log.Printf("catalog unavailable: %v", err)
+			}
+		}
+	}
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gatewayServer }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	mux := http.NewServeMux()
+	expected := sha256.Sum256([]byte("Bearer " + token))
+	mux.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
+		if subtle.ConstantTimeCompare(expected[:], got[:]) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == "POST" {
+			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
+	httpDone := make(chan error, 1)
+	go func() { httpDone <- h.Serve(hl) }()
+	log.Printf("MCP ready at http://%s/mcp (private trial)", hl.Addr())
+	defer func() {
+		stopCtx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		_ = h.Shutdown(stopCtx)
+	}()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-done:
+		return err
+	case err := <-httpDone:
+		return err
+	}
+}
+
+func device(ctx context.Context, args []string) error {
+	f := flag.NewFlagSet("device", flag.ContinueOnError)
+	addr := f.String("connect", "127.0.0.1:18443", "reverse transport address via private tunnel")
+	cert := f.String("cert", "", "device certificate")
+	key := f.String("key", "", "device key")
+	ca := f.String("ca", "", "CA certificate")
+	entry := f.String("dc-entry", "", "absolute DC entry point")
+	home := f.String("home", "", "isolated absolute trial home")
+	fixture := f.String("fixture", "", "absolute disposable fixture path")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if err := loopback(*addr); err != nil {
+		return err
+	}
+	if !filepath.IsAbs(*entry) || !filepath.IsAbs(*home) || !filepath.IsAbs(*fixture) {
+		return errors.New("absolute entry, isolated home and fixture required")
+	}
+	realHome, err := filepath.EvalSymlinks(*home)
+	if err != nil {
+		return err
+	}
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	if realHome == userHome || realHome == "/" {
+		return errors.New("use a disposable trial home, not user home")
+	}
+	realFile, err := filepath.EvalSymlinks(*fixture)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(realHome, realFile)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return errors.New("fixture must be within isolated home")
+	}
+	info, err := os.Stat(realFile)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("fixture must be a regular file")
+	}
+	cfg, err := loadTLS(*cert, *key, *ca, false)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "node", *entry, "--no-onboarding")
+	cmd.Dir = realHome
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + realHome, "TMPDIR=" + realHome, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled"}
+	cmd.Stderr = os.Stderr
+	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, nil)
+	local, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: transport.MaxFrameSize}, nil)
+	if err != nil {
+		return err
+	}
+	defer local.Close()
+	provider := &gateway.Provider{Session: local, Allowed: map[string]bool{"read_file": true}, Authorize: func(name string, raw json.RawMessage) error {
+		// Trial grant permits one exact file only; no URL or optional argument escape.
+		var a map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return err
+		}
+		var requested string
+		if len(a) != 1 || json.Unmarshal(a["path"], &requested) != nil || requested != *fixture {
+			return errors.New("trial permits only the exact fixture path")
+		}
+		resolved, err := filepath.EvalSymlinks(requested)
+		if err != nil || resolved != realFile {
+			return errors.New("fixture changed")
+		}
+		return nil
+	}}
+	d, err := transport.NewDevice(*addr, cfg)
+	if err != nil {
+		return err
+	}
+	log.Printf("connecting trial device to %s", *addr)
+	return d.Run(ctx, provider.ServeWork)
+}
+
+type bearerTransport struct{ token string }
+
+func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+func smoke(ctx context.Context, args []string) error {
+	f := flag.NewFlagSet("smoke", flag.ContinueOnError)
+	endpoint := f.String("url", "http://127.0.0.1:18444/mcp", "private MCP URL")
+	tokenFile := f.String("token-file", "", "consumer bearer token file")
+	fixture := f.String("fixture", "", "authorized fixture path")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(*endpoint, "http://127.0.0.1:") {
+		return errors.New("trial smoke requires loopback URL")
+	}
+	token, err := readToken(*tokenFile)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-smoke", Version: "0.0.1"}, nil)
+	remote, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: *endpoint, HTTPClient: &http.Client{Transport: bearerTransport{token}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+	if err != nil {
+		return err
+	}
+	defer remote.Close()
+	list, err := remote.ListTools(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if len(list.Tools) != 1 || list.Tools[0].Name != "read_file" {
+		return errors.New("unexpected tools")
+	}
+	result, err := remote.CallTool(ctx, &mcp.CallToolParams{Name: "read_file", Arguments: map[string]any{"path": *fixture}})
+	if err != nil {
+		return err
+	}
+	if result.IsError {
+		return errors.New("read_file failed")
+	}
+	b, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(b))
+	return nil
+}
