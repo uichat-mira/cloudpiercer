@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,16 +19,20 @@ import (
 const timeout = 30 * time.Second
 
 type request struct {
-	Method     string          `json:"method"`
-	Name       string          `json:"name,omitempty"`
-	Arguments  json.RawMessage `json:"arguments,omitempty"`
-	Generation string          `json:"provider_generation,omitempty"`
+	Method       string          `json:"method"`
+	Name         string          `json:"name,omitempty"`
+	Arguments    json.RawMessage `json:"arguments,omitempty"`
+	Generation   string          `json:"provider_generation,omitempty"`
+	Owner        string          `json:"consumer,omitempty"`
+	WantProgress bool            `json:"progress,omitempty"`
 }
 type response struct {
-	Tools      []*mcp.Tool         `json:"tools,omitempty"`
-	Result     *mcp.CallToolResult `json:"result,omitempty"`
-	Error      string              `json:"error,omitempty"`
-	Generation string              `json:"provider_generation,omitempty"`
+	Tools         []*mcp.Tool                     `json:"tools,omitempty"`
+	Result        *mcp.CallToolResult             `json:"result,omitempty"`
+	Error         string                          `json:"error,omitempty"`
+	Generation    string                          `json:"provider_generation,omitempty"`
+	Progress      *mcp.ProgressNotificationParams `json:"progress,omitempty"`
+	ScopedHandles bool                            `json:"scoped_handles,omitempty"`
 }
 
 // Provider uses one existing stdio MCP session. Allowed is an immutable,
@@ -35,6 +42,9 @@ type Provider struct {
 	Generation string
 	Allowed    map[string]bool
 	Authorize  func(string, json.RawMessage) error
+	owned      ownership
+	progressMu sync.Mutex
+	progress   map[string]func(*mcp.ProgressNotificationParams)
 }
 
 // catalog always reads the live upstream schemas; grants are immutable.
@@ -56,6 +66,11 @@ func (p *Provider) catalog(ctx context.Context) ([]*mcp.Tool, error) {
 					return nil, errors.New("invalid or duplicate granted tool")
 				}
 				seen[tool.Name] = true
+				if p.Generation != "" && (tool.Name == "list_sessions" || tool.Name == "list_searches") {
+					copyTool := *tool
+					copyTool.Description = "List handles issued to this authenticated consumer in the current provider generation. Liveness is not verified."
+					tool = &copyTool
+				}
 				tools = append(tools, tool)
 			}
 		}
@@ -97,21 +112,57 @@ func handleResult(name string) bool {
 	return handleTool(name)
 }
 
-func (p *Provider) handle(ctx context.Context, q request) response {
+func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.ProgressNotificationParams)) response {
 	switch q.Method {
 	case "list":
 		tools, err := p.catalog(ctx)
 		if err != nil {
 			return response{Error: err.Error()}
 		}
-		return response{Tools: tools, Generation: p.Generation}
+		return response{Tools: tools, Generation: p.Generation, ScopedHandles: p.Generation != ""}
 	case "call":
 		if !p.Allowed[q.Name] {
 			return response{Error: "tool not authorized"}
 		}
 		if p.Generation != "" {
+			if q.Owner == "" {
+				return response{Error: "authenticated consumer required"}
+			}
 			if (handleTool(q.Name) || q.Generation != "") && q.Generation != p.Generation {
 				return response{Error: "missing or stale provider generation; obtain a new handle"}
+			}
+			leave, err := p.owned.enter(ctx, q.Name)
+			if err != nil {
+				return response{Error: err.Error()}
+			}
+			defer leave()
+			if err := p.owned.checkProcessState(q.Name); err != nil {
+				return response{Error: err.Error()}
+			}
+			if handleTool(q.Name) {
+				key, err := handleKey(q.Name, q.Arguments)
+				if err != nil {
+					return response{Error: err.Error()}
+				}
+				if err = p.owned.check(key, q.Owner); err != nil {
+					return response{Error: err.Error()}
+				}
+			}
+			if creation(q.Name) {
+				if err := p.owned.reserve(); err != nil {
+					return response{Error: err.Error()}
+				}
+				defer p.owned.release()
+			}
+			if q.Name == "list_sessions" || q.Name == "list_searches" {
+				prefix := "pid:"
+				if q.Name == "list_searches" {
+					prefix = "search:"
+				}
+				ids := p.owned.list(q.Owner, prefix)
+				sort.Strings(ids)
+				r := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Handles issued to this consumer in this provider generation (liveness not verified): " + strings.Join(ids, ", ")}}, Meta: mcp.Meta{"cloudpiercer/provider_generation": p.Generation}}
+				return response{Result: r}
 			}
 		} else if q.Generation != "" {
 			return response{Error: "provider generation unavailable"}
@@ -121,12 +172,33 @@ func (p *Provider) handle(ctx context.Context, q request) response {
 				return response{Error: err.Error()}
 			}
 		}
-		r, err := p.Session.CallTool(ctx, &mcp.CallToolParams{Name: q.Name, Arguments: q.Arguments})
-		if err != nil {
-			return response{Error: err.Error()}
+		params := &mcp.CallToolParams{Name: q.Name, Arguments: q.Arguments}
+		if q.WantProgress && progress != nil {
+			token, release := p.registerProgress(progress)
+			defer release()
+			params.SetProgressToken(token)
 		}
-		if r == nil {
+		r, err := p.Session.CallTool(ctx, params)
+		if err != nil || r == nil {
+			if p.Generation != "" && q.Name == "start_process" {
+				p.owned.markProcessUncertain()
+			}
+			if err != nil {
+				return response{Error: err.Error()}
+			}
 			return response{Error: "missing provider result"}
+		}
+		if p.Generation != "" && !r.IsError && creation(q.Name) {
+			key, err := createdKey(q.Name, r)
+			if err != nil {
+				if q.Name == "start_process" {
+					p.owned.markProcessUncertain()
+				}
+				return response{Error: err.Error()}
+			}
+			if err = p.owned.bind(key, q.Owner); err != nil {
+				return response{Error: err.Error()}
+			}
 		}
 		if p.Generation != "" && !r.IsError && handleResult(q.Name) {
 			if r.Meta == nil {
@@ -154,20 +226,83 @@ func (p *Provider) ServeWork(ctx context.Context, c net.Conn) {
 	if err := json.Unmarshal(raw, &q); err != nil {
 		return
 	}
-	r := p.handle(ctx, q)
-	b, err := json.Marshal(r)
-	if err != nil {
-		return
+	// Closing the peer work stream is cancellation of this request only.
+	// The request frame is complete; no further peer data is valid.
+	readerDone := make(chan struct{})
+	go func() { defer close(readerDone); var b [1]byte; _, _ = c.Read(b[:]); cancel() }()
+	defer func() { _ = c.SetReadDeadline(time.Now()); <-readerDone }()
+	// Isolate progress backpressure from the shared SDK notification handler.
+	// Intermediate progress is best-effort; final results are never discarded.
+	updates := make(chan *mcp.ProgressNotificationParams, 16)
+	finished := make(chan struct{})
+	writerDone := make(chan struct{})
+	write := func(r response) error {
+		b, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		if len(b) > transport.MaxFrameSize {
+			b = []byte(`{"error":"provider response exceeds frame limit"}`)
+		}
+		return transport.WriteFrame(c, b, transport.MaxFrameSize)
 	}
-	if len(b) > transport.MaxFrameSize {
-		b = []byte(`{"error":"provider response exceeds frame limit"}`)
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	go func() {
+		defer close(writerDone)
+		send := func(n *mcp.ProgressNotificationParams) bool {
+			if ctx.Err() != nil {
+				return false
+			}
+			if err := write(response{Progress: n}); err != nil {
+				cancel()
+				return false
+			}
+			return true
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case n := <-updates:
+				if !send(n) {
+					return
+				}
+			case <-finished:
+				for {
+					select {
+					case n := <-updates:
+						if !send(n) {
+							return
+						}
+					default:
+						return
+					}
+				}
+			}
+		}
+	}()
+	r := p.handle(ctx, q, func(n *mcp.ProgressNotificationParams) {
+		select {
+		case <-ctx.Done():
+		case updates <- n:
+		default:
+		}
+	})
+	close(finished)
+	<-writerDone
+	if ctx.Err() == nil {
+		_ = write(r)
 	}
-	_ = transport.WriteFrame(c, b, transport.MaxFrameSize)
+
 }
 
 type OpenFunc func(context.Context) (net.Conn, error)
 
 func exchange(ctx context.Context, open OpenFunc, q request) (response, error) {
+	return exchangeProgress(ctx, open, q, nil)
+}
+func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress func(*mcp.ProgressNotificationParams)) (response, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var r response
@@ -189,17 +324,30 @@ func exchange(ctx context.Context, open OpenFunc, q request) (response, error) {
 	if err := transport.WriteFrame(c, b, transport.MaxFrameSize); err != nil {
 		return r, err
 	}
-	b, err = transport.ReadFrame(c, transport.MaxFrameSize)
-	if err != nil {
-		return r, err
+	for {
+		b, err = transport.ReadFrame(c, transport.MaxFrameSize)
+		if err != nil {
+			if ctx.Err() != nil {
+				return r, ctx.Err()
+			}
+			return r, err
+		}
+		r = response{}
+		if err = json.Unmarshal(b, &r); err != nil {
+			return r, err
+		}
+		if r.Progress != nil {
+			if progress != nil {
+				progress(r.Progress)
+			}
+			continue
+		}
+		if r.Error != "" {
+			return r, errors.New(r.Error)
+		}
+		return r, nil
 	}
-	if err := json.Unmarshal(b, &r); err != nil {
-		return r, err
-	}
-	if r.Error != "" {
-		return r, errors.New(r.Error)
-	}
-	return r, nil
+
 }
 
 // New creates an SDK server from the granted provider catalog. The caller

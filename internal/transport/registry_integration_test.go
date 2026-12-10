@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -103,9 +104,11 @@ func testMultiRegistry(t *testing.T, entry string) {
 	defer cancel()
 	sc, devices, pins := multiCredentials(t, 3)
 	abToken, aToken := "test-consumer-ab", "test-consumer-a"
+	otherToken := "test-consumer-both"
 	reg, err := gateway.NewRegistry([]gateway.DeviceBinding{{ID: "a", Principal: pins[0]}, {ID: "b", Principal: pins[1]}}, []gateway.ConsumerGrant{
 		{TokenHash: sha256.Sum256([]byte("Bearer " + abToken)), Devices: []string{"a", "b"}},
 		{TokenHash: sha256.Sum256([]byte("Bearer " + aToken)), Devices: []string{"a"}},
+		{TokenHash: sha256.Sum256([]byte("Bearer " + otherToken)), Devices: []string{"a", "b"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -274,6 +277,27 @@ func testMultiRegistry(t *testing.T, entry string) {
 			t.Fatalf("wrong catalog: %s", b)
 		}
 	}
+	other := connect(otherToken)
+	var parallel sync.WaitGroup
+	for _, c := range []*mcp.ClientSession{ab, other} {
+		for i, id := range []string{"a", "b"} {
+			parallel.Add(1)
+			go func(c *mcp.ClientSession, id string, i int) {
+				defer parallel.Done()
+				result, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: args(id, i)})
+				if err != nil || result == nil || result.IsError {
+					t.Errorf("parallel %s: %v %v", id, result, err)
+					return
+				}
+				b, _ := json.Marshal(result)
+				if !strings.Contains(string(b), markers[i]) || strings.Contains(string(b), markers[1-i]) {
+					t.Errorf("cross-device result: %s", b)
+				}
+			}(c, id, i)
+		}
+	}
+	parallel.Wait()
+	t.Log("two independent consumers concurrently call both devices")
 	read(ab, "a", 0)
 	read(ab, "b", 1)
 	read(a, "a", 0)

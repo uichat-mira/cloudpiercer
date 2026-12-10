@@ -9,7 +9,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,7 +29,7 @@ func TestManagedDCRegistry(t *testing.T) {
 	}
 	workspace, state := t.TempDir(), t.TempDir()
 	cfgFile := filepath.Join(t.TempDir(), "dc.json")
-	cfgBytes, err := json.Marshal(dc.Config{Entry: entry, StateDir: state, AllowedDirectories: []string{workspace}, Tools: []string{"write_file", "read_file", "start_process", "read_process_output"}, AllowHostExecution: true})
+	cfgBytes, err := json.Marshal(dc.Config{Entry: entry, StateDir: state, AllowedDirectories: []string{workspace}, Tools: []string{"write_file", "read_file", "start_process", "read_process_output", "force_terminate", "start_search", "get_more_search_results", "list_sessions", "list_searches"}, AllowHostExecution: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +44,8 @@ func TestManagedDCRegistry(t *testing.T) {
 	defer cancel()
 	sc, deviceCfg, pin := credentials(t)
 	const token = "managed-dc-test"
-	registry, err := gateway.NewRegistry([]gateway.DeviceBinding{{ID: "device", Principal: pin}}, []gateway.ConsumerGrant{{TokenHash: sha256.Sum256([]byte("Bearer " + token)), Devices: []string{"device"}}})
+	const tokenB = "managed-dc-test-b"
+	registry, err := gateway.NewRegistry([]gateway.DeviceBinding{{ID: "device", Principal: pin}}, []gateway.ConsumerGrant{{TokenHash: sha256.Sum256([]byte("Bearer " + token)), Devices: []string{"device"}}, {TokenHash: sha256.Sum256([]byte("Bearer " + tokenB)), Devices: []string{"device"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +117,11 @@ func TestManagedDCRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
+	clientB, err := mcp.NewClient(&mcp.Implementation{Name: "consumer-B", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: h.URL, HTTPClient: &http.Client{Transport: registryBearer(tokenB)}, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientB.Close()
 	call := func(name string, args map[string]any) (*mcp.CallToolResult, error) {
 		return client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	}
@@ -160,6 +169,67 @@ func TestManagedDCRegistry(t *testing.T) {
 	if started.Meta["cloudpiercer/provider_generation"] != gen {
 		t.Fatal("handle generation not forwarded")
 	}
+	textOf := func(r *mcp.CallToolResult) string {
+		var b strings.Builder
+		for _, c := range r.Content {
+			if v, ok := c.(*mcp.TextContent); ok {
+				b.WriteString(v.Text)
+				b.WriteByte('\n')
+			}
+		}
+		return b.String()
+	}
+	match := regexp.MustCompile("Process started with PID (-?[0-9]+)").FindStringSubmatch(textOf(started))
+	if len(match) != 2 {
+		t.Fatal("missing process handle")
+	}
+	pid, err := strconv.Atoi(match[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	denyB := func(name string, arguments map[string]any) {
+		t.Helper()
+		r, err := clientB.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: invoke(name, gen, arguments)})
+		if err == nil && (r == nil || !r.IsError) {
+			t.Fatalf("consumer B accessed A handle: %s", name)
+		}
+	}
+	denyB("read_process_output", map[string]any{"pid": pid})
+	denyB("force_terminate", map[string]any{"pid": pid})
+	good("call_device_tool", invoke("read_process_output", gen, map[string]any{"pid": pid, "timeout_ms": 100}))
+	search := good("call_device_tool", invoke("start_search", "", map[string]any{"path": cfg.AllowedDirectories[0], "pattern": "managed-registry-marker", "searchType": "content"}))
+	sm := regexp.MustCompile("(?m)^Started .* search session: ([^\\s]+)").FindStringSubmatch(textOf(search))
+	if len(sm) != 2 {
+		t.Fatal("missing search handle")
+	}
+	denyB("get_more_search_results", map[string]any{"sessionId": sm[1]})
+	good("call_device_tool", invoke("get_more_search_results", gen, map[string]any{"sessionId": sm[1]}))
+	for _, name := range []string{"list_sessions", "list_searches"} {
+		r, err := clientB.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: invoke(name, "", map[string]any{})})
+		if err != nil || r == nil || r.IsError {
+			t.Fatalf("list: %v %v", r, err)
+		}
+		if strings.Contains(textOf(r), sm[1]) || strings.Contains(textOf(r), strconv.Itoa(pid)) {
+			t.Fatal("foreign handle leaked")
+		}
+	}
+	// Both clients exercise the same real DC provider at the same time.
+	var wg sync.WaitGroup
+	for _, c := range []*mcp.ClientSession{client, clientB} {
+		wg.Add(1)
+		go func(c *mcp.ClientSession) {
+			defer wg.Done()
+			for range 3 {
+				r, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: invoke("read_file", "", map[string]any{"path": path})})
+				if err != nil || r == nil || r.IsError || !strings.Contains(textOf(r), "managed-registry-marker") {
+					t.Errorf("concurrent read: %v %v", r, err)
+					return
+				}
+			}
+		}(c)
+	}
+	wg.Wait()
+	t.Log("distinct consumer credentials, concurrent real DC calls and foreign process/search handles rejected")
 	if err := first.Provider.Session.Close(); err != nil {
 		t.Logf("DC stdio close: %v", err)
 	}
@@ -168,7 +238,7 @@ func TestManagedDCRegistry(t *testing.T) {
 	if gen == newGen {
 		t.Fatal("generation unchanged")
 	}
-	r, err := call("call_device_tool", invoke("read_process_output", gen, map[string]any{"pid": 123}))
+	r, err := call("call_device_tool", invoke("read_process_output", gen, map[string]any{"pid": pid}))
 	if err == nil && (r == nil || !r.IsError) {
 		t.Fatal("stale generation accepted")
 	}

@@ -45,7 +45,8 @@ func (c Config) Start(ctx context.Context) (*Instance, error) {
 	cmd.Env = providerEnv(home)
 	// Provider stderr remains local and never enters MCP tool results.
 	cmd.Stderr = os.Stderr
-	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, nil)
+	provider := &gateway.Provider{Generation: rand.Text(), Allowed: map[string]bool{}, Authorize: authorize}
+	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, &mcp.ClientOptions{ProgressNotificationHandler: provider.OnProgress})
 	startup, stop := context.WithTimeout(lifetime, 15*time.Second)
 	defer stop()
 	local, err := client.Connect(startup, &mcp.CommandTransport{Command: cmd, MaxLineLength: transport.MaxFrameSize, TerminateDuration: time.Second}, nil)
@@ -54,7 +55,8 @@ func (c Config) Start(ctx context.Context) (*Instance, error) {
 		_ = os.RemoveAll(home)
 		return nil, fmt.Errorf("DC initialize: %w", err)
 	}
-	inst := &Instance{Provider: &gateway.Provider{Session: local, Generation: rand.Text(), Allowed: map[string]bool{}, Authorize: authorize}, cmd: cmd, cancel: cancel, home: home}
+	provider.Session = local
+	inst := &Instance{Provider: provider, cmd: cmd, cancel: cancel, home: home}
 	ready := false
 	defer func() {
 		if !ready {

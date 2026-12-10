@@ -28,7 +28,7 @@ One standard Streamable HTTP endpoint `/mcp`, bearer authentication unchanged. R
 - `list_device_tools {device_id}`: actual allowed DC tool schemas from that device.
 - `call_device_tool {device_id, name, arguments}`: explicit device ID and unchanged upstream arguments; returns the real provider result.
 
-This is a minimal multi-device routing surface for REL-007. It does not replace DC tools or commit the final multi-device disclosure UX. No shared current device, no offline fallback; missing, unknown or duplicated routing keys are rejected. The request is bound to the specific live transport session, not a reconnecting alias. Device-local fixture authorization still applies. Provider lifecycle and tool disclosure productization are REL-008; consumer session/handle isolation and cancellation are REL-009.
+This is a minimal multi-device routing surface for REL-007. It does not replace DC tools or commit the final multi-device disclosure UX. No shared current device, no offline fallback; missing, unknown or duplicated routing keys are rejected. The request is bound to the specific live transport session, not a reconnecting alias. Device-local fixture authorization still applies. Provider lifecycle and tool disclosure productization are REL-008; [Consumer isolation and cancellation](consumer-isolation.md) are implemented in REL-009.
 
 Legacy `-device-pin` + `-token-file` continues exposing the original `read_file` directly, with the catalog tied to the exact live session. The existing public Host/CORS guard, TLS, nonce, frame limits and reverse-stream concurrency remain intact.
 

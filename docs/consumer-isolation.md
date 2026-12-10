@@ -1,0 +1,38 @@
+# REL-009 — Concurrent consumers and handle ownership
+
+[Work item](https://github.com/uichat-mira/cloudpiercer/issues/3) · [Product decisions](PRODUCT.md) · [Managed DC](managed-dc.md)
+
+## Consumer boundary
+
+The Go SDK's 2026-07-28 stateless Streamable HTTP protocol uses request-scoped sessions rather than MCP session IDs. Each authenticated registry grant receives a server-generated, opaque consumer identity for the handler lifetime. It is never accepted from an external tool argument or derived from a JSON-RPC ID. Independent clients must have independent credentials; clients sharing a credential share its ownership. MID-issued credential/session identity is REL-010 work. Server restart invalidates earlier ownership; re-create handles rather than guessing identity or reusing old state.
+
+Each request resolves its explicit authorized device, then opens an independent bounded work stream. The existing transport's 16 active/pending work-stream limit per device remains. MCP SDK correlation is retained; progress uses a fresh upstream token per call, a bounded 16-event queue on that work stream, and the original downstream token on its own request. Intermediate progress is best-effort when backpressured. Closing the HTTP request propagates cancellation through the work stream to the SDK call on the device. It does not promise an already-started OS process has stopped or undo side effects. Unknown results must not be replayed. No global consumer selection or shared cancellation map keyed by downstream JSON-RPC ID.
+
+## Native handle ownership
+
+Managed DC associates a process PID or search session ID with the consumer that successfully created it, within the exact provider generation. Generation plus the original native handle are necessary, but not sufficient without matching authenticated ownership. DC 0.3.5 removes structured facts from several public responses, so only its anchored first text header is parsed. Arbitrary process output cannot create an ownership record. A device maintains at most 4096 issued/reserved entries in a generation; old entries are not evicted and reissued. Process creation is synchronized against PID handle operations using the SDK's already-present x/sync dependency; unrelated file/search work and independent PID operations can proceed in parallel. Observed PID recycling invalidates the ambiguous handle. If creation returns a transport error, missing result or unrecognized handle, native PID operations fail closed until the operator re-establishes the provider generation. Other file/search calls and already-running OS work are not automatically terminated. This is a conservative limitation of the upstream native PID API, not a general OS sandbox.
+
+Remote list_sessions/list_searches disclose only handles issued to the authenticated consumer in the current generation, without claiming they remain live; their catalog descriptions state this. Native input schemas remain unchanged. The owner field is internal, carried on verified device work streams. Process/search handles cannot be exchanged across consumers or devices. Host execution remains an explicit trusted grant; an authorized arbitrary shell can access shared OS resources and is not contained by these logical boundaries.
+
+Managed catalogs advertise scoped-handle support. The gateway checks this against the exact live transport session; earlier managed devices lacking the capability are rejected, including calls made without listing tools first. Upgrade managed Server/Device together. The original legacy fixture-only path is retained.
+
+## Verification
+
+```sh
+go vet ./...
+go test -race -count=1 ./...
+CLOUDPIERCER_DC_ENTRY=/absolute/path/to/pinned/dc/dist/index.js go test -race -count=1 -timeout=150s ./...
+CGO_ENABLED=0 go build ./cmd/cloudpiercer
+```
+
+- TestManagedDCRegistry: distinct real MCP consumers, concurrent calls into one real DC, foreign PID read/terminate and search read rejected, foreign listing filtered, owner follow-up allowed, provider reconnect rejects old generation.
+- TestMultiDeviceRealDC: two distinct real DC providers/certificates on the Mac, two independent grants concurrently call both devices, correct fixture result; existing offline/unauthorized/reconnect tests remain.
+- TestConcurrentProgressCancellation: deterministic MCP upstream tool (not DC), real SDK/HTTP/mTLS/work streams, equal downstream JSON-RPC IDs and progress tokens, correctly remapped progress; A cancellation reaches only its upstream call and B completes.
+- TestNativeHandleOwnership and TestHandleCreationWaitIsCancelable: header parsing, observed reuse, uncertainty quarantine, parallel handle reads and cancellable creation wait.
+- Existing transport capacity and disconnection tests retained.
+
+Mac arm64 Go 1.27.5, DC 0.3.5; two device instances on one Mac are not two physical machines. Native Mac and cross-build Linux amd64 checks, not a Windows/Linux runtime or third-party consumer compatibility proof. Real DC does not guarantee progress emission or immediate termination of commands when RPCs cancel; the deterministic upstream test verifies routing and cancellation plumbing. No performance benchmark or production rollout. Independent authenticated credential identity is the current boundary, not arbitrary sessions sharing one token. Full MID and third-party authentication/client verification remain subsequent work.
+
+## References
+
+[Desktop Relay session.ts](https://github.com/HashemKhalifa/desktop-relay/blob/main/src/session.ts) and [upstream.ts](https://github.com/HashemKhalifa/desktop-relay/blob/main/src/upstream.ts): request-local progress, cancellation, generation. [Private Desktop MCP mcp-hub.mjs](https://github.com/KFCheems/private-desktop-mcp/blob/main/core/mcp-hub.mjs): cancel routing. [DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP) native session maps and response headers at reviewed d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b / installed npm 0.3.5. No upstream source copied; reuse existing Go SDK and transport.

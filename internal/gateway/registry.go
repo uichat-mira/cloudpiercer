@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
@@ -112,7 +113,7 @@ type routedConsumer struct {
 func (r *Registry) Handler(lookup lookupFunc, proxy, legacy bool) http.Handler {
 	consumers := make([]routedConsumer, 0, len(r.grants))
 	wrap := func(s *mcp.Server) http.Handler {
-		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: proxy})
+		return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: legacy, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
 	}
 	for _, g := range r.grants {
 		c := routedConsumer{grant: g}
@@ -142,7 +143,7 @@ func (r *Registry) Handler(lookup lookupFunc, proxy, legacy bool) http.Handler {
 				handler.ServeHTTP(w, req)
 			})
 		} else {
-			c.handler = wrap(r.multiServer(g, lookup))
+			c.handler = wrap(r.multiServer(g, lookup, rand.Text()))
 		}
 		consumers = append(consumers, c)
 	}
@@ -232,7 +233,7 @@ func decodeRouteFields(raw json.RawMessage, keys, optional []string) (map[string
 	}
 	return fields, nil
 }
-func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
+func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
 	permitted := make(map[string]bool, len(g.Devices))
 	for _, id := range g.Devices {
@@ -250,6 +251,38 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
 			return nil, transport.ErrOffline
 		}
 		return session, nil
+	}
+	// Capability evidence is scoped to the exact live transport session.
+	// A pre-009 managed device must not silently bypass ownership checks.
+	type providerCapability struct {
+		session *transport.Session
+		scoped  bool
+		managed bool
+	}
+	var capabilityMu sync.Mutex
+	capabilities := make(map[string]providerCapability, len(g.Devices))
+	remember := func(id string, session *transport.Session, res response) providerCapability {
+		cap := providerCapability{session: session, scoped: res.ScopedHandles, managed: res.Generation != ""}
+		capabilityMu.Lock()
+		capabilities[id] = cap
+		capabilityMu.Unlock()
+		return cap
+	}
+	verify := func(ctx context.Context, id string, session *transport.Session, name string) error {
+		capabilityMu.Lock()
+		cap := capabilities[id]
+		capabilityMu.Unlock()
+		if cap.session != session {
+			res, err := exchange(ctx, session.Open, request{Method: "list"})
+			if err != nil {
+				return err
+			}
+			cap = remember(id, session, res)
+		}
+		if cap.managed && !cap.scoped || handleResult(name) && !cap.scoped {
+			return errors.New("device does not support consumer-scoped handles; update the managed device")
+		}
+		return nil
 	}
 	type deviceStatus struct {
 		ID     string `json:"device_id"`
@@ -281,13 +314,17 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
+		cap := remember(id, session, res)
+		if cap.managed && !cap.scoped {
+			return nil, errors.New("managed device requires consumer-isolation update")
+		}
 		result, err := jsonResult(res.Tools)
 		if err == nil && res.Generation != "" {
 			result.Meta = mcp.Meta{"cloudpiercer/provider_generation": res.Generation}
 		}
 		return result, err
 	})
-	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. Each credential owns its own DC handles. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields, err := decodeRouteFields(req.Params.Arguments, []string{"device_id", "name", "arguments"}, []string{"provider_generation"})
 		if err != nil {
 			return nil, err
@@ -313,7 +350,17 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc) *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		res, err := exchange(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments, Generation: generation})
+		if err := verify(ctx, id, session, name); err != nil {
+			return nil, err
+		}
+		token := req.Params.GetProgressToken()
+		res, err := exchangeProgress(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments, Generation: generation, Owner: owner, WantProgress: token != nil}, func(n *mcp.ProgressNotificationParams) {
+			if token == nil {
+				return
+			}
+			n.ProgressToken = token
+			_ = req.Session.NotifyProgress(ctx, n)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("remote tool: %w", err)
 		}

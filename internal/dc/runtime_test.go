@@ -104,7 +104,7 @@ func TestManagedDCReal(t *testing.T) {
 	i := next()
 	call := func(inst *Instance, name, gen string, args map[string]any) bridgeReply {
 		t.Helper()
-		return work(t, ctx, inst, map[string]any{"method": "call", "name": name, "arguments": args, "provider_generation": gen})
+		return work(t, ctx, inst, map[string]any{"method": "call", "name": name, "arguments": args, "provider_generation": gen, "consumer": "test-owner"})
 	}
 	success := func(r bridgeReply, want string) *mcp.CallToolResult {
 		t.Helper()
