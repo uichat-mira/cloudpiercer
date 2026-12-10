@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -106,8 +107,12 @@ func server(ctx context.Context, args []string) error {
 	pin := f.String("device-pin", "", "expected device leaf SHA-256 hex")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
+	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if *wan && *proxy {
+		return errors.New("choose one WAN mode")
 	}
 	if !*wan {
 		if err := loopback(*work); err != nil {
@@ -160,29 +165,38 @@ func server(ctx context.Context, args []string) error {
 		}
 		return nil, transport.ErrOffline
 	}
-	var gatewayServer *mcp.Server
-	ticker := time.NewTicker(200 * time.Millisecond)
-	defer ticker.Stop()
-	for gatewayServer == nil {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case err := <-done:
-			return err
-		case <-ticker.C:
-			if _, ok := srv.Lookup(principal); !ok {
-				continue
-			}
-			initCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-			gatewayServer, err = gateway.New(initCtx, open)
-			stop()
-			if err != nil {
-				log.Printf("catalog unavailable: %v", err)
+	var current atomic.Pointer[mcp.Server]
+	go func() {
+		ticker := time.NewTicker(200 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if _, ok := srv.Lookup(principal); !ok {
+					current.Store(nil)
+					continue
+				}
+				if current.Load() != nil {
+					continue
+				}
+				initCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+				gs, err := gateway.New(initCtx, open)
+				stop()
+				if err != nil {
+					log.Printf("catalog unavailable: %v", err)
+					continue
+				}
+				current.Store(gs)
+				log.Print("authorized device catalog ready")
 			}
 		}
-	}
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gatewayServer }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	}()
 	mux := http.NewServeMux()
+	if *proxy {
+		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))
+	}
 	expected := sha256.Sum256([]byte("Bearer " + token))
 	mux.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
@@ -191,10 +205,16 @@ func server(ctx context.Context, args []string) error {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
+		gs := current.Load()
+		if gs == nil {
+			http.Error(w, "device offline", http.StatusServiceUnavailable)
+			return
+		}
 		if r.Method == "POST" {
 			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
 		}
-		handler.ServeHTTP(w, r)
+		mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gs }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}).ServeHTTP(w, r)
 	}))
 	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
 	httpDone := make(chan error, 1)
@@ -204,7 +224,7 @@ func server(ctx context.Context, args []string) error {
 		log.Printf("MCP ready at https://%s/mcp (mutual TLS WAN trial)", hl.Addr())
 	} else {
 		go func() { httpDone <- h.Serve(hl) }()
-		log.Printf("MCP ready at http://%s/mcp (private trial)", hl.Addr())
+		log.Printf("MCP listener at http://%s/mcp (loopback)", hl.Addr())
 	}
 	defer func() {
 		stopCtx, stop := context.WithTimeout(context.Background(), 3*time.Second)
@@ -225,6 +245,7 @@ func device(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("device", flag.ContinueOnError)
 	addr := f.String("connect", "127.0.0.1:18443", "reverse transport address")
 	wan := f.Bool("wan-trial", false, "temporary verified WAN trial")
+	serverName := f.String("tls-server-name", "", "expected inner device transport certificate name (defaults to endpoint host)")
 	cert := f.String("cert", "", "device certificate")
 	key := f.String("key", "", "device key")
 	ca := f.String("ca", "", "CA certificate")
@@ -234,11 +255,11 @@ func device(ctx context.Context, args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if !*wan {
+	if !*wan && !strings.HasPrefix(*addr, "wss://") {
 		if err := loopback(*addr); err != nil {
 			return err
 		}
-	} else {
+	} else if *wan {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
@@ -302,6 +323,7 @@ func device(ctx context.Context, args []string) error {
 		}
 		return nil
 	}}
+	cfg.ServerName = *serverName
 	d, err := transport.NewDevice(*addr, cfg)
 	if err != nil {
 		return err
@@ -338,11 +360,15 @@ func smoke(ctx context.Context, args []string) error {
 	base := http.DefaultTransport.(*http.Transport).Clone()
 	base.Proxy = nil
 	if u.Scheme == "https" {
-		cfg, err := loadTLS(*cert, *key, *ca, false)
-		if err != nil {
-			return err
+		if *cert != "" || *key != "" || *ca != "" {
+			cfg, err := loadTLS(*cert, *key, *ca, false)
+			if err != nil {
+				return err
+			}
+			base.TLSClientConfig = cfg
+		} else {
+			base.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
-		base.TLSClientConfig = cfg
 	} else if u.Scheme != "http" || loopback(u.Host) != nil {
 		return errors.New("non-loopback MCP requires verified HTTPS")
 	}

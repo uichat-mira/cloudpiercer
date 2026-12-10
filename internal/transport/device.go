@@ -4,9 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"github.com/coder/websocket"
 	"log/slog"
 	"math/rand/v2"
 	"net"
+	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,8 +18,9 @@ import (
 // Device opens outbound control and work streams only. It does not enroll devices
 // or define authorization. Handler is a local capability adapter, never a remote dial target.
 type Device struct {
-	address string
-	config  *tls.Config
+	address         string
+	config          *tls.Config
+	websocketClient *http.Client
 }
 
 func NewDevice(address string, config *tls.Config) (*Device, error) {
@@ -24,18 +29,44 @@ func NewDevice(address string, config *tls.Config) (*Device, error) {
 	}
 	cfg := config.Clone()
 	cfg.MinVersion = tls.VersionTLS13
-	return &Device{address: address, config: cfg}, nil
+	d := &Device{address: address, config: cfg}
+	if strings.HasPrefix(address, "wss://") {
+		u, err := url.Parse(address)
+		if err != nil || u.Host == "" || u.User != nil || u.Path != "/device" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, errors.New("invalid WSS device endpoint")
+		}
+		if cfg.ServerName == "" {
+			cfg.ServerName = u.Hostname()
+		}
+		d.websocketClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	return d, nil
 }
 
 func (d *Device) dial(ctx context.Context) (*tls.Conn, error) {
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
-	dialer := tls.Dialer{Config: d.config}
-	raw, err := dialer.DialContext(ctx, "tcp", d.address)
-	if err != nil {
-		return nil, err
+	var c *tls.Conn
+	if d.websocketClient != nil {
+		ws, _, err := websocket.Dial(ctx, d.address, &websocket.DialOptions{HTTPClient: d.websocketClient})
+		if err != nil {
+			return nil, err
+		}
+		raw := websocket.NetConn(parent, ws, websocket.MessageBinary)
+		c = tls.Client(raw, d.config)
+		if err := c.HandshakeContext(ctx); err != nil {
+			_ = raw.Close()
+			return nil, err
+		}
+	} else {
+		dialer := tls.Dialer{Config: d.config}
+		raw, err := dialer.DialContext(ctx, "tcp", d.address)
+		if err != nil {
+			return nil, err
+		}
+		c = raw.(*tls.Conn)
 	}
-	c := raw.(*tls.Conn)
 	if _, err := peerPrincipal(c); err != nil {
 		_ = c.Close()
 		return nil, err
