@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ type MIDRegistry struct {
 	registry *Registry
 	verifier *mid.Verifier
 	grants   map[midIdentity]ConsumerGrant
+	external map[string]ConsumerGrant
 }
 
 func NewMIDRegistry(bindings []DeviceBinding, grants []MIDGrant, v *mid.Verifier) (*MIDRegistry, error) {
@@ -56,7 +58,12 @@ func (m *MIDRegistry) Registry() *Registry { return m.registry }
 
 // MID mode has no standalone bearer dispatch path. Every request verifies
 // its short ticket, then selects exactly one preconfigured principal policy.
-func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool) http.Handler {
+func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool, challenge ...string) http.Handler {
+	unauthorizedChallenge := `Bearer error="invalid_token"`
+	if len(challenge) > 0 {
+		unauthorizedChallenge = challenge[0] + `, error="invalid_token"`
+	}
+
 	handlers := make(map[midIdentity]http.Handler, len(m.grants))
 	for id, g := range m.grants {
 		s := m.registry.multiServer(g, lookup, rand.Text())
@@ -66,7 +73,7 @@ func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		auth := r.Header.Values("Authorization")
 		unauthorized := func() {
-			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			w.Header().Set("WWW-Authenticate", unauthorizedChallenge)
 			http.Error(w, "unauthorized", 401)
 		}
 		if len(auth) != 1 || !strings.HasPrefix(auth[0], "Bearer ") {
@@ -90,4 +97,52 @@ func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool) http.Handler {
 		}
 		handler.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// External grants are separate from first-party terminal grants. Configure
+// once at startup; no implicit union of a user's terminal privileges.
+type ExternalGrant struct {
+	AccountID string
+	Devices   []string
+}
+
+func (m *MIDRegistry) ConfigureExternal(grants []ExternalGrant) error {
+	external := make(map[string]ConsumerGrant, len(grants))
+	for _, g := range grants {
+		if g.AccountID == "" || len(g.AccountID) > 128 || strings.TrimSpace(g.AccountID) != g.AccountID {
+			return errors.New("invalid external account")
+		}
+		if _, ok := external[g.AccountID]; ok {
+			return errors.New("duplicate external account")
+		}
+		devices, err := m.registry.grantedDevices(g.Devices)
+		if err != nil {
+			return err
+		}
+		external[g.AccountID] = ConsumerGrant{Devices: devices}
+	}
+	m.external = external
+	return nil
+}
+func (m *MIDRegistry) DelegationPolicy(lookup lookupFunc, proxy bool) (mid.DelegationPolicy, bool) {
+	if len(m.external) == 0 {
+		return mid.DelegationPolicy{}, false
+	}
+	return mid.DelegationPolicy{
+		Devices: func(subject string) []string { return append([]string(nil), m.external[subject].Devices...) },
+		Handler: func(subject string, devices []string) http.Handler {
+			g, ok := m.external[subject]
+			if !ok || !slices.Equal(g.Devices, devices) {
+				return nil
+			}
+			s := m.registry.multiServer(g, lookup, rand.Text())
+			h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "POST" {
+					r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
+				}
+				h.ServeHTTP(w, r)
+			})
+		},
+	}, true
 }

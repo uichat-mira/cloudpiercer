@@ -31,6 +31,7 @@ var appTokenPattern = regexp.MustCompile(`^mas_v1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9
 type flow struct {
 	verifier string
 	expires  time.Time
+	complete func(http.ResponseWriter, *http.Request, Login)
 }
 type Application struct {
 	appID, origin, authOrigin string
@@ -43,7 +44,7 @@ type Application struct {
 	proofLimit, loginLimit    *rate.Limiter
 }
 
-func NewApplication(appID, origin, authOrigin, secret string, revision int64, allowed func(string) bool) (*Application, error) {
+func NewApplication(appID, origin, authOrigin, secret string, revision int64, allowed func(string) bool, transport ...http.RoundTripper) (*Application, error) {
 	for _, s := range []string{origin, authOrigin} {
 		u, err := url.Parse(s)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(s, " \\*") {
@@ -56,8 +57,12 @@ func NewApplication(appID, origin, authOrigin, secret string, revision int64, al
 	if err != nil || len(b) != 32 || !appIDPattern.MatchString(appID) || revision < 1 || revision > 9007199254740991 || allowed == nil {
 		return nil, errors.New("invalid application registration configuration")
 	}
+	var rt http.RoundTripper
+	if len(transport) > 0 {
+		rt = transport[0]
+	}
 	return &Application{appID: appID, origin: origin, authOrigin: authOrigin, revision: revision, secret: sha256.Sum256([]byte(secret)), allowed: allowed,
-		http:  &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		http:  &http.Client{Transport: rt, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		flows: map[string]flow{}, proofLimit: rate.NewLimiter(1, 8), loginLimit: rate.NewLimiter(2, 16)}, nil
 }
 func (a *Application) clientID() string { return a.origin + "/oauth-client" }
@@ -140,6 +145,9 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (a *Application) start(w http.ResponseWriter, r *http.Request) {
+	a.begin(w, r, nil)
+}
+func (a *Application) begin(w http.ResponseWriter, r *http.Request, complete func(http.ResponseWriter, *http.Request, Login)) {
 	if !a.loginLimit.Allow() {
 		http.Error(w, "rate limited", 429)
 		return
@@ -157,7 +165,7 @@ func (a *Application) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authorization capacity reached", 503)
 		return
 	}
-	a.flows[state] = flow{verifier: verifier, expires: now.Add(flowTTL)}
+	a.flows[state] = flow{verifier: verifier, expires: now.Add(flowTTL), complete: complete}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: state, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 	challenge := sha256.Sum256([]byte(verifier))
@@ -210,6 +218,10 @@ func (a *Application) finish(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
+	if f.complete != nil {
+		f.complete(w, r, Login{Subject: verified.Subject, ExpiresAt: verified.ExpiresAt, token: token.AccessToken})
+		return
+	}
 	// No local management session in this slice. MID owns the service grant;
 	// the temporary app login credential is discarded, never used as MCP auth.
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -248,4 +260,20 @@ func (a *Application) exchange(ctx context.Context, method, path, body, bearer s
 		return errors.New("invalid MID response")
 	}
 	return nil
+}
+
+// Login is an application-scoped MID session, not a resource access token.
+// Only the delegated broker retains it in memory for session revalidation.
+type Login struct {
+	Subject   string
+	ExpiresAt time.Time
+	token     string
+}
+
+func (a *Application) checkLogin(ctx context.Context, l Login) bool {
+	if !l.ExpiresAt.After(time.Now()) || !appTokenPattern.MatchString(l.token) {
+		return false
+	}
+	var verified appIdentity
+	return a.exchange(ctx, "GET", "/v1/oauth/application-session", "", l.token, &verified) == nil && a.validIdentity(verified) && verified.Subject == l.Subject && verified.ExpiresAt.Equal(l.ExpiresAt) && a.allowed(l.Subject)
 }

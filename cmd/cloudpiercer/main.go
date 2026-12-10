@@ -212,8 +212,17 @@ func server(ctx context.Context, args []string) error {
 		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))
 	}
 	if hosted != nil {
-		mux.Handle("/mcp", hosted.Handler(srv.Lookup, *proxy))
 		application.Register(mux)
+		if policy, enabled := hosted.DelegationPolicy(srv.Lookup, *proxy); enabled {
+			broker, err := mid.NewBroker(application, policy)
+			if err != nil {
+				return err
+			}
+			broker.Register(mux)
+			mux.Handle("/mcp", broker.Protect(hosted.Handler(srv.Lookup, *proxy, broker.Challenge())))
+		} else {
+			mux.Handle("/mcp", hosted.Handler(srv.Lookup, *proxy))
+		}
 	} else {
 		mux.Handle("/mcp", registry.Handler(srv.Lookup, *proxy, legacy))
 	}

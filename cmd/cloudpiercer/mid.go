@@ -35,6 +35,10 @@ func loadMID(path, resource string) (*gateway.MIDRegistry, *mid.Application, err
 			ID  string `json:"id"`
 			Pin string `json:"pin"`
 		} `json:"devices"`
+		ExternalConsumers []struct {
+			Account string   `json:"account_id"`
+			Devices []string `json:"devices"`
+		} `json:"external_consumers"`
 		Consumers []struct {
 			Account string   `json:"account_id"`
 			Device  string   `json:"mid_device_id"`
@@ -80,6 +84,13 @@ func loadMID(path, resource string) (*gateway.MIDRegistry, *mid.Application, err
 	if err != nil {
 		return nil, nil, err
 	}
+	var external []gateway.ExternalGrant
+	for _, c := range cfg.ExternalConsumers {
+		external = append(external, gateway.ExternalGrant{AccountID: c.Account, Devices: c.Devices})
+	}
+	if err := registry.ConfigureExternal(external); err != nil {
+		return nil, nil, err
+	}
 	if cfg.AppSecretFile == "" {
 		return nil, nil, errors.New("MID app secret file required")
 	}
@@ -93,6 +104,9 @@ func loadMID(path, resource string) (*gateway.MIDRegistry, *mid.Application, err
 	}
 	accounts := map[string]bool{}
 	for _, g := range grants {
+		accounts[g.AccountID] = true
+	}
+	for _, g := range external {
 		accounts[g.AccountID] = true
 	}
 	application, err := mid.NewApplication(cfg.AppID, strings.TrimSuffix(resource, "/mcp"), cfg.AuthOrigin, strings.TrimSpace(string(secret)), cfg.Revision, func(subject string) bool { return accounts[subject] })
