@@ -1,0 +1,170 @@
+package transport
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"sync"
+	"time"
+)
+
+// Device opens outbound control and work streams only. It does not enroll devices
+// or define authorization. Handler is a local capability adapter, never a remote dial target.
+type Device struct {
+	address string
+	config  *tls.Config
+}
+
+func NewDevice(address string, config *tls.Config) (*Device, error) {
+	if address == "" || config == nil || config.InsecureSkipVerify || (len(config.Certificates) == 0 && config.GetClientCertificate == nil) {
+		return nil, errors.New("address, verified server TLS and client credential required")
+	}
+	cfg := config.Clone()
+	cfg.MinVersion = tls.VersionTLS13
+	return &Device{address: address, config: cfg}, nil
+}
+
+func (d *Device) dial(ctx context.Context) (*tls.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+	dialer := tls.Dialer{Config: d.config}
+	raw, err := dialer.DialContext(ctx, "tcp", d.address)
+	if err != nil {
+		return nil, err
+	}
+	c := raw.(*tls.Conn)
+	if _, err := peerPrincipal(c); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	_ = c.SetDeadline(time.Now().Add(handshakeTimeout))
+	return c, nil
+}
+
+// RunOnce maintains one control session and closes all workers on disconnect.
+// The handler must respect cancellation and return when its stream closes.
+func (d *Device) RunOnce(ctx context.Context, handler func(context.Context, net.Conn)) error {
+	if handler == nil {
+		return errors.New("work handler required")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c, err := d.dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	if err := writeMessage(c, message{Type: "control"}); err != nil {
+		return err
+	}
+	m, err := readMessage(c)
+	if err != nil {
+		return err
+	}
+	if err := validateReady(m, "", ""); err != nil {
+		return err
+	}
+	id := m.Session
+	_ = c.SetDeadline(time.Time{})
+	slots := make(chan struct{}, maxWork)
+	var wg sync.WaitGroup
+	defer func() { cancel(); wg.Wait() }()
+	for {
+		_ = c.SetReadDeadline(time.Now().Add(heartbeatTimeout))
+		m, err := readMessage(c)
+		if err != nil {
+			return err
+		}
+		switch m.Type {
+		case "ping":
+			if m.Session != "" || m.Request != "" {
+				return ErrProtocol
+			}
+			_ = c.SetWriteDeadline(time.Now().Add(handshakeTimeout))
+			if err := writeMessage(c, message{Type: "pong"}); err != nil {
+				return err
+			}
+			_ = c.SetWriteDeadline(time.Time{})
+		case "open":
+			if m.Session != id || m.Request == "" {
+				return ErrProtocol
+			}
+			select {
+			case slots <- struct{}{}:
+			default:
+				continue
+			}
+			wg.Add(1)
+			go func(m message) {
+				defer wg.Done()
+				defer func() { <-slots }()
+				if err := d.work(ctx, m, handler); err != nil && ctx.Err() == nil {
+					slog.Debug("work stream failed", "error", err)
+				}
+			}(m)
+		default:
+			return ErrProtocol
+		}
+	}
+}
+
+func (d *Device) work(ctx context.Context, m message, handler func(context.Context, net.Conn)) error {
+	c, err := d.dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	if err := writeMessage(c, message{Type: "work", Session: m.Session, Request: m.Request}); err != nil {
+		return err
+	}
+	ready, err := readMessage(c)
+	if err != nil {
+		return err
+	}
+	if err := validateReady(ready, m.Session, m.Request); err != nil {
+		return err
+	}
+	if err := c.SetDeadline(time.Time{}); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	handler(ctx, c)
+	return nil
+}
+
+// Run reconnects after disconnection with bounded jittered backoff.
+// A healthy session resets the backoff. No work request is automatically replayed.
+func (d *Device) Run(ctx context.Context, handler func(context.Context, net.Conn)) error {
+	if handler == nil {
+		return errors.New("work handler required")
+	}
+	delay := time.Second
+	for {
+		started := time.Now()
+		err := d.RunOnce(ctx, handler)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.Warn("control session disconnected", "error", err)
+		if time.Since(started) >= heartbeatTimeout {
+			delay = time.Second
+		}
+		timer := time.NewTimer(delay + rand.N(time.Second))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		delay = min(delay*2, 30*time.Second)
+	}
+}
