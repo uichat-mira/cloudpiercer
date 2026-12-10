@@ -1,0 +1,184 @@
+name: Deploy Cloudpiercer
+on:
+  workflow_dispatch:
+  push:
+    branches: [prod]
+    paths:
+      - '.github/workflows/deploy.yml'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+permissions:
+  contents: read
+concurrency:
+  group: cloudpiercer-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/prod'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Verify and build
+        run: |
+          set -eu
+          go mod verify
+          go vet ./...
+          go test -race ./...
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/cloudpiercer ./cmd/cloudpiercer
+          (cd dist && sha256sum cloudpiercer > SHA256SUMS)
+      - name: Install and activate on personal node
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          test -n "$SSHPASS"
+          command -v sshpass >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; }
+          known="$(mktemp)"
+          trap 'rm -f "$known"' EXIT
+          ssh-keyscan -T 10 -p "$DEPLOY_PORT" -t ed25519 "$DEPLOY_HOST" > "$known" 2>/dev/null
+          test "$(ssh-keygen -lf "$known" -E sha256 | awk '{print $2}')" = 'SHA256:LzRVFR3TFXDRb2pSyNuIpRr+mbP8OBhQnwGS9hqbHMw'
+          opts=(-o "UserKnownHostsFile=$known" -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o PubkeyAuthentication=no)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          stage="$(sshpass -e ssh -p "$DEPLOY_PORT" "${opts[@]}" "$target" 'set -eu; test "$(id -u)" = 0; test "$(hostname)" = iZ7xvj4xb6teta6vpwdrm5Z; umask 077; mktemp -d /var/tmp/cloudpiercer-deploy.XXXXXXXX')"
+          [[ "$stage" =~ ^/var/tmp/cloudpiercer-deploy\.[a-zA-Z0-9]+$ ]]
+          sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/cloudpiercer dist/SHA256SUMS "$target:$stage/"
+          sshpass -e ssh -p "$DEPLOY_PORT" "${opts[@]}" "$target" "bash -s -- '$stage'" <<'REMOTE'
+          set -Eeuo pipefail
+          umask 077
+          test "$(id -u)" = 0
+          test "$(hostname)" = iZ7xvj4xb6teta6vpwdrm5Z
+          test "$(uname -m)" = x86_64
+          stage="$1"
+          [[ "$stage" =~ ^/var/tmp/cloudpiercer-deploy\.[a-zA-Z0-9]+$ ]]
+          cd "$stage"
+          sha256sum -c SHA256SUMS
+          svc=mira-dc-poc
+          home="$(getent passwd "$svc" | cut -d: -f6)"
+          test "$home" = /var/lib/mira-dc-poc
+          cfg="$home/.config/cloudpiercer"
+          for name in server.pem server.key ca.pem device-pin token; do
+            runuser -u "$svc" -- test -r "$cfg/$name"
+          done
+          pin="$(cat "$cfg/device-pin")"
+          [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
+          caddyfile=/etc/caddy/Caddyfile
+          site=/etc/caddy/cloudpiercer.caddy
+          unit=/etc/systemd/system/cloudpiercer.service
+          binary=/opt/cloudpiercer/bin/cloudpiercer
+          systemctl is-active --quiet caddy
+          ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
+          test -n "$ip"
+          backup="$(mktemp -d /var/backups/cloudpiercer.XXXXXXXX)"
+          for f in "$caddyfile" "$site" "$unit" "$binary"; do
+            if [ -e "$f" ]; then cp -a -- "$f" "$backup/$(basename "$f")"; fi
+          done
+          was_active=0
+          if systemctl is-active --quiet cloudpiercer; then was_active=1; fi
+          was_enabled=0
+          if systemctl is-enabled --quiet cloudpiercer 2>/dev/null; then was_enabled=1; fi
+          restore() {
+            status=$?
+            trap - ERR
+            set +e
+            systemctl stop cloudpiercer
+            for f in "$caddyfile" "$site" "$unit" "$binary"; do
+              name="$(basename "$f")"
+              if [ -e "$backup/$name" ]; then cp -a -- "$backup/$name" "$f"; else rm -f -- "$f"; fi
+            done
+            systemctl daemon-reload
+            systemctl reload caddy
+            if [ "$was_enabled" = 1 ]; then systemctl enable cloudpiercer; else systemctl disable cloudpiercer; fi
+            if [ "$was_active" = 1 ]; then systemctl start cloudpiercer; fi
+            echo 'CLOUDPIERCER_DEPLOY_ROLLED_BACK'
+            exit "$status"
+          }
+          trap restore ERR
+          install -d -m 0755 /opt/cloudpiercer/bin
+          install -m 0755 cloudpiercer "$binary.new"
+          mv -f -- "$binary.new" "$binary"
+          cat > "$unit" <<UNIT
+          [Unit]
+          Description=Cloudpiercer reverse MCP gateway
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=mira-dc-poc
+          Group=mira-dc-poc
+          WorkingDirectory=$cfg
+          ExecStart=$binary server -https-proxy -work 127.0.0.1:18443 -http 127.0.0.1:18444 -cert server.pem -key server.key -ca ca.pem -device-pin $pin -token-file token
+          Restart=on-failure
+          RestartSec=3
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          chmod 644 "$unit"
+          systemctl daemon-reload
+          systemctl restart cloudpiercer
+          for i in $(seq 1 15); do
+            status="$(curl -sS --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:18444/mcp || true)"
+            [ "$status" = 401 ] && break
+            sleep 1
+          done
+          test "$status" = 401
+          cat > "$site.new" <<SITE
+          cloud-piercer.tomzlab.cn {
+              bind $ip
+              @cloudpiercer path /mcp /device
+              handle @cloudpiercer {
+                  reverse_proxy 127.0.0.1:18444
+              }
+              handle {
+                  respond 404
+              }
+          }
+          SITE
+          chmod 644 "$site.new"
+          mv -f -- "$site.new" "$site"
+          if ! grep -Fxq 'import /etc/caddy/cloudpiercer.caddy' "$caddyfile"; then
+            printf '\nimport /etc/caddy/cloudpiercer.caddy\n' >> "$caddyfile"
+          fi
+          caddy validate --config "$caddyfile" --adapter caddyfile
+          systemctl reload caddy
+          for i in $(seq 1 24); do
+            status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/mcp || true)"
+            [ "$status" = 401 ] && break
+            sleep 5
+          done
+          test "$status" = 401
+          curl -fsS --max-time 5 http://127.0.0.1:3000/api/status >/dev/null
+          systemctl is-active --quiet cloudpiercer
+          systemctl is-active --quiet caddy
+          systemctl enable cloudpiercer
+          trap - ERR
+          rm -f -- "$stage/cloudpiercer" "$stage/SHA256SUMS"
+          cd /
+          rmdir "$stage"
+          echo 'CLOUDPIERCER_HTTPS_READY=YES'
+          REMOTE
+      - name: Public HTTPS smoke
+        run: |
+          set -eu
+          status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/mcp)"
+          test "$status" = 401
+          echo 'PUBLIC_HTTPS_BEARER_GATE=YES'
