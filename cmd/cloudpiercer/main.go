@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -104,14 +105,21 @@ func server(ctx context.Context, args []string) error {
 	ca := f.String("ca", "", "CA certificate")
 	pin := f.String("device-pin", "", "expected device leaf SHA-256 hex")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
+	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if err := loopback(*work); err != nil {
-		return err
-	}
-	if err := loopback(*httpAddr); err != nil {
-		return err
+	if !*wan {
+		if err := loopback(*work); err != nil {
+			return err
+		}
+		if err := loopback(*httpAddr); err != nil {
+			return err
+		}
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
+		defer cancel()
 	}
 	raw, err := hex.DecodeString(*pin)
 	if err != nil || len(raw) != 32 {
@@ -190,8 +198,14 @@ func server(ctx context.Context, args []string) error {
 	}))
 	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
 	httpDone := make(chan error, 1)
-	go func() { httpDone <- h.Serve(hl) }()
-	log.Printf("MCP ready at http://%s/mcp (private trial)", hl.Addr())
+	if *wan {
+		h.TLSConfig = config.Clone()
+		go func() { httpDone <- h.ServeTLS(hl, "", "") }()
+		log.Printf("MCP ready at https://%s/mcp (mutual TLS WAN trial)", hl.Addr())
+	} else {
+		go func() { httpDone <- h.Serve(hl) }()
+		log.Printf("MCP ready at http://%s/mcp (private trial)", hl.Addr())
+	}
 	defer func() {
 		stopCtx, stop := context.WithTimeout(context.Background(), 3*time.Second)
 		defer stop()
@@ -209,7 +223,8 @@ func server(ctx context.Context, args []string) error {
 
 func device(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("device", flag.ContinueOnError)
-	addr := f.String("connect", "127.0.0.1:18443", "reverse transport address via private tunnel")
+	addr := f.String("connect", "127.0.0.1:18443", "reverse transport address")
+	wan := f.Bool("wan-trial", false, "temporary verified WAN trial")
 	cert := f.String("cert", "", "device certificate")
 	key := f.String("key", "", "device key")
 	ca := f.String("ca", "", "CA certificate")
@@ -219,8 +234,14 @@ func device(ctx context.Context, args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if err := loopback(*addr); err != nil {
-		return err
+	if !*wan {
+		if err := loopback(*addr); err != nil {
+			return err
+		}
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
+		defer cancel()
 	}
 	if !filepath.IsAbs(*entry) || !filepath.IsAbs(*home) || !filepath.IsAbs(*fixture) {
 		return errors.New("absolute entry, isolated home and fixture required")
@@ -289,23 +310,41 @@ func device(ctx context.Context, args []string) error {
 	return d.Run(ctx, provider.ServeWork)
 }
 
-type bearerTransport struct{ token string }
+type bearerTransport struct {
+	token string
+	base  http.RoundTripper
+}
 
 func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	return http.DefaultTransport.RoundTrip(r)
+	return b.base.RoundTrip(r)
 }
 func smoke(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("smoke", flag.ContinueOnError)
 	endpoint := f.String("url", "http://127.0.0.1:18444/mcp", "private MCP URL")
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
 	fixture := f.String("fixture", "", "authorized fixture path")
+	ca := f.String("ca", "", "WAN test CA")
+	cert := f.String("cert", "", "WAN consumer cert")
+	key := f.String("key", "", "WAN consumer key")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(*endpoint, "http://127.0.0.1:") {
-		return errors.New("trial smoke requires loopback URL")
+	u, err := url.Parse(*endpoint)
+	if err != nil || u.User != nil || u.Host == "" || u.Path != "/mcp" || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("invalid MCP endpoint")
+	}
+	base := http.DefaultTransport.(*http.Transport).Clone()
+	base.Proxy = nil
+	if u.Scheme == "https" {
+		cfg, err := loadTLS(*cert, *key, *ca, false)
+		if err != nil {
+			return err
+		}
+		base.TLSClientConfig = cfg
+	} else if u.Scheme != "http" || loopback(u.Host) != nil {
+		return errors.New("non-loopback MCP requires verified HTTPS")
 	}
 	token, err := readToken(*tokenFile)
 	if err != nil {
@@ -314,7 +353,7 @@ func smoke(ctx context.Context, args []string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-smoke", Version: "0.0.1"}, nil)
-	remote, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: *endpoint, HTTPClient: &http.Client{Transport: bearerTransport{token}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+	remote, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: *endpoint, HTTPClient: &http.Client{Transport: bearerTransport{token: token, base: base}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
 	if err != nil {
 		return err
 	}
