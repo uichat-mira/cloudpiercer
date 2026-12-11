@@ -58,7 +58,7 @@ Source of truth: the repository, workflow logs and actual MCP results. Never cla
 5. Rebuild the Mac client from the selected commit if needed. Its current device mode is long-running, not subject to the old 15-minute trial limit. Start the device on the actual Mac using the existing local credential directory and provider path. The server does not need DC running. If the Mac process stops, or local credentials are missing, only an authorized local operator or available management channel can restore it.
 6. Use the exact configured domain, authorized token file and disposable fixture path to re-run the smoke. No need to expose the token or use real personal files. A 401 without credentials is expected; authenticated smoke must return the known fixture marker. Record commit, environment, elapsed time, actual tool result and any gap.
 
-Generic client commands (replace variables with the operator's existing local paths; do not invent credentials):
+Generic client commands (replace variables with the operator's existing local paths; do not invent credentials). New device builds require the dedicated, stopped DC installation to be [prepared once](managed-dc.md#prepare-the-dedicated-provider-installation) before launch.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o cloudpiercer ./cmd/cloudpiercer

@@ -40,11 +40,12 @@ func (c Config) Start(ctx context.Context) (*Instance, error) {
 		return nil, err
 	}
 	lifetime, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(lifetime, c.Node, c.Entry, "--no-onboarding")
-	cmd.Dir = c.AllowedDirectories[0]
-	cmd.Env = providerEnv(home)
-	// Provider stderr remains local and never enters MCP tool results.
-	cmd.Stderr = os.Stderr
+	cmd, err := Command(lifetime, c.Node, c.Entry, home, c.AllowedDirectories[0])
+	if err != nil {
+		cancel()
+		_ = os.RemoveAll(home)
+		return nil, err
+	}
 	provider := &gateway.Provider{Generation: rand.Text(), Allowed: map[string]bool{}, Authorize: authorize}
 	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, &mcp.ClientOptions{ProgressNotificationHandler: provider.OnProgress})
 	startup, stop := context.WithTimeout(lifetime, 15*time.Second)

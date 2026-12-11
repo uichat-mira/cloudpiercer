@@ -6,6 +6,20 @@
 
 Cloudpiercer integrates the real MIT-licensed `@wonderwhy-er/desktop-commander@0.3.5` local stdio provider. No DC code is copied into the Go core. Node >=22.12 is required on the device only. Install the exact provider version in an operator-controlled directory (for repeatable installations retain the generated npm lockfile and use npm ci); see [upstream](https://github.com/wonderwhy-er/DesktopCommanderMCP). The device verifies the package name/version and Node version. Do not run managed devices as root.
 
+### Prepare the dedicated provider installation
+
+DC 0.3.5 unconditionally calls `ensureChromeAvailable()` after the MCP initialized notification, potentially downloading a full browser for PDF generation even though Cloudpiercer does not grant `write_pdf`. This is an upstream startup behavior, also reported in [DC issue #797](https://github.com/wonderwhy-er/DesktopCommanderMCP/issues/797); the pinned published entry has no opt-out for that call.
+
+For a **dedicated, stopped** Cloudpiercer provider installation, perform one explicit preparation after npm installation (and again after npm ci):
+
+```sh
+cloudpiercer prepare-dc -entry /absolute/path/node_modules/@wonderwhy-er/desktop-commander/dist/index.js
+```
+
+This replaces exactly the one eager browser call in the known MIT-licensed npm 0.3.5 entry, verifies the exact pristine/prepared SHA-256, and refuses unknown bytes. The operation is idempotent; no other provider source, package version, tool implementation, or dependency is changed. Keep the original npm license and lockfile. Do not run it on a shared or active installation. Both managed and fixture device launches require the prepared entry and share the same environment allowlist; startup never edits package files or silently falls back to the unprepared entry. Previously released binaries and already running devices are not modified. Reinstall the pinned package to restore the pristine entry for non-Cloudpiercer use. Re-evaluate this one-line patch when upgrading the provider; remove it if upstream exposes an appropriate supported startup option.
+
+This removes eager browser provisioning, not the PDF implementation itself, nor all upstream optional dependency preload. It is not a claim that every DC tool or any arbitrary shell operation is network-free.
+
 Use `device -dc-config /absolute/path/dc.json` with the existing connection and TLS flags, against a server using registry mode. This replaces the legacy fixture flags `-dc-entry -home -fixture`. Existing pilot configuration remains unchanged.
 
 ```json
@@ -39,13 +53,17 @@ Registry-mode `list_device_tools` returns the real granted schema array; catalog
 go mod verify
 go vet ./...
 go test -race -count=1 ./...
-CLOUDPIERCER_DC_ENTRY=/absolute/path/to/pinned/dc/dist/index.js go test -race -count=1 -timeout=150s ./...
+CLOUDPIERCER_DC_ENTRY=/absolute/path/to/prepared/dc/dist/index.js go test -race -count=1 -timeout=150s ./...
 CGO_ENABLED=0 go build ./cmd/cloudpiercer
 ```
 
 Opt-in `TestManagedDCReal`: actual DC, allowed file write/read, denied outside path and URL/config calls, content search returns actual fixture match, terminal start/output/termination, actual DC child process killed, restarted instance gets a fresh catalog and rejects old generations. `TestManagedDCRegistry`: actual SDK HTTP, mTLS reverse streams and managed DC, catalog generation, real write/read/start, upstream closure and reconnect; stale generation rejected. Existing fixture pilot and multi-device real DC regressions are retained.
 
-Validated on macOS arm64 with Go 1.27.5, installed DC 0.3.5; full race suite with real DC enabled passed. Native Mac and cross-compiled Linux amd64/Windows amd64 binaries built. Cross-build does not prove platform runtime or installer behavior. No prod change. DC upstream may check/install Chrome in the background for its PDF support even when write_pdf is ungranted; package/browser footprint and cross-platform lifecycle remain to be measured/handled in later delivery cards. No comparative performance claim is made.
+Validated on macOS arm64 with Go 1.27.5, installed DC 0.3.5; full race suite with real DC enabled passed. Native Mac and cross-compiled Linux amd64/Windows amd64 binaries built. Cross-build does not prove platform runtime or installer behavior. No prod change. The explicit preparation above removes the known eager Chrome call for new binaries. Existing unprepared installations must be prepared before restarting with the new binary; platform runtime and resource measurements remain separate acceptance work. No comparative performance claim is made.
+
+### 2026-12-11 — provider startup hygiene
+
+On a separate copy of the installed DC 0.3.5 package, the preparation command succeeded twice without modifying the original installation. The full Mac Go race suite with the real prepared provider passed. Windows x64 native tests TestRejectUnknownEntry, TestPreparePinnedEntry and TestPreparedProviderRead passed on the physical Windows machine, including an actual DC file read and no Chrome download output. The original Windows entry digest remained unchanged. Android ARM64 native CGO, Linux AMD64 and Mac ARM64 candidate builds passed; Android prepared-provider runtime has not been re-tested. Existing connected devices and production service were not restarted. New device deployments require the explicit preparation step above.
 
 ## References
 

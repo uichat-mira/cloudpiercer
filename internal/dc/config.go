@@ -87,22 +87,11 @@ func Load(path string, protected ...string) (Config, error) {
 }
 func (c *Config) validate(protected ...string) error {
 	var err error
-	c.Entry, err = canonical(c.Entry, false)
-	if err != nil {
-		return fmt.Errorf("DC entry: %w", err)
-	}
-	if filepath.Base(c.Entry) != "index.js" || filepath.Base(filepath.Dir(c.Entry)) != "dist" {
-		return errors.New("DC entry must be installed dist/index.js")
-	}
-	root := filepath.Dir(filepath.Dir(c.Entry))
-	b, err := os.ReadFile(filepath.Join(root, "package.json"))
+	c.Entry, err = installedEntry(c.Entry)
 	if err != nil {
 		return err
 	}
-	var pkg struct{ Name, Version string }
-	if json.Unmarshal(b, &pkg) != nil || pkg.Name != "@wonderwhy-er/desktop-commander" || pkg.Version != Version {
-		return fmt.Errorf("install @wonderwhy-er/desktop-commander@%s", Version)
-	}
+	root := filepath.Dir(filepath.Dir(c.Entry))
 	c.StateDir, err = canonical(c.StateDir, true)
 	if err != nil {
 		return fmt.Errorf("state directory: %w", err)

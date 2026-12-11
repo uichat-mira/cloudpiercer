@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/uichat-mira/cloudpiercer/internal/dc"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
@@ -53,10 +53,10 @@ func fixtureProvider(t *testing.T, ctx context.Context, entry, path string) *gat
 		if err := os.WriteFile(filepath.Join(dir, "config.json"), b, 0600); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.CommandContext(ctx, "node", entry, "--no-onboarding")
-		cmd.Dir = home
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + home, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled"}
-		cmd.Stderr = os.Stderr
+		cmd, e := dc.Command(ctx, "node", entry, home, home)
+		if e != nil {
+			t.Fatal(e)
+		}
 		local, err = client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: transport.MaxFrameSize}, nil)
 	} else {
 		// Only the local DC boundary is substituted; real SDK, TLS and routing run.

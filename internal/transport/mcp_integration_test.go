@@ -15,13 +15,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/uichat-mira/cloudpiercer/internal/dc"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
@@ -98,11 +98,10 @@ func TestDesktopCommanderVertical(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(configDir, "config.json"), config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "node", entry, "--no-onboarding")
-	cmd.Dir = home
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + home, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled"}
-	// DC is an existing local provider; do not let it inherit unrelated secrets.
-	cmd.Stderr = os.Stderr
+	cmd, err := dc.Command(ctx, "node", entry, home, home)
+	if err != nil {
+		t.Fatal(err)
+	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, nil)
 	// The device uses the provider's supported protocol; the public-facing SDK
 	// server has its own explicit modern version boundary.

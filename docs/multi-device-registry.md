@@ -44,7 +44,7 @@ Omit `-device-id` for legacy single-device smoke.
 go vet ./...
 go test -race -count=1 ./...
 CGO_ENABLED=0 go build ./cmd/cloudpiercer
-CLOUDPIERCER_DC_ENTRY=/absolute/path/to/pinned/dc/dist/index.js go test -race -run '^(TestMultiDeviceRealDC|TestDesktopCommanderVertical)$' -v -count=1 -timeout=110s ./internal/transport
+CLOUDPIERCER_DC_ENTRY=/absolute/path/to/prepared/dc/dist/index.js go test -race -run '^(TestMultiDeviceRealDC|TestDesktopCommanderVertical)$' -v -count=1 -timeout=110s ./internal/transport
 ```
 
 The ordinary multi-device integration test executes the actual SDK, mTLS, reverse work streams, registry and HTTP gateway with a restricted test Provider. The opt-in variant substitutes two real DC subprocesses with distinct disposable homes, fixture markers and certificates. Tests cover authorized discovery and calls, unregistered CA-signed certificate rejection, duplicate connection rejection, cross-device fixture/tool rejection, missing/ambiguous targets, offline status and reconnect without disturbing the other device.
