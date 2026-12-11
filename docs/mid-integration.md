@@ -99,3 +99,39 @@ REL-010 remains incomplete:
 - Third-party client protocol support, physical device deployment and public end-to-end acceptance remain unverified. The current MCP server targets 2026-07-28 as already adopted, no hidden downgrade.
 
 Keep the issue open. These slices cover application/resource server, delegated OAuth and operator-approved transport credential lifecycle. MID-native controlled-device enrollment and live end-to-end acceptance remain open. Not a complete hosted product or release candidate.
+
+## Short-code association foundation (fourth slice, not wired)
+
+The local pairing queue in `internal/pairing` implements only the
+short-lived human association decision. It deliberately does not expose an
+HTTP endpoint, issue a certificate, grant a device, or alter live pins.
+It uses the separation of user code and polling secret from the pinned
+SelfHostDesktopMCP / Better Remote Commander references above; no source
+is copied. Existing Go rate limiter dependency is reused.
+
+- Each server-local queue holds bounded pending requests for three minutes.
+  An eight-character random human code identifies the request; an independent
+  high-entropy polling secret is retained only as a hash. Request creation
+  and review are rate limited; a known poll secret has a two-second interval.
+  Expired requests are removed, and restart invalidates all pending requests.
+- The immutable request is a configured slot ID and the fingerprint of the
+  validated CSR. The future adapter must validate CSR signature, key and slot
+  before starting the request. The review and approval API must receive a
+  verified management subject, not an account string from untrusted input or
+  an ordinary MCP bearer. A separate explicit slot-management policy is
+  required for both review and approval, and checked again at claim.
+- Approval checks the exact reviewed request; successful claim consumes the
+  association once, even under concurrent polling. The result is only the
+  association decision, not proof of binding, certificate issuance or
+  durable ownership. This internal primitive is not a public protocol.
+
+The next integration must choose a narrowly scoped authorized issuing
+authority without migrating the offline root CA, validate its trust chain,
+and commit ownership, credential state and retirement atomically in the
+existing registry boundary. Recheck authorization and current slot state at
+the durable commit; pairing must not overwrite an existing device or grow
+consumer grants implicitly. A lost or uncertain completion must never trigger
+automatic reissuance/replacement. An interrupted uncommitted request requires
+a new association. No production trust configuration, credential or signing
+operation is changed by this slice. Browser/CLI, explicit management identity
+adapter, durable state, real credential delivery and public E2E remain open.
