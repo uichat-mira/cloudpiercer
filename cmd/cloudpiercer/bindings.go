@@ -44,6 +44,10 @@ func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
 			ID  string  `json:"id"`
 			Pin *string `json:"pin"`
 		} `json:"devices"`
+		Retired *[]struct {
+			ID  string `json:"id"`
+			Pin string `json:"pin"`
+		} `json:"retired"`
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
@@ -64,7 +68,18 @@ func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
 		}
 		bindings = append(bindings, gateway.DeviceBinding{ID: v.ID, Principal: p})
 	}
-	retired, err := b.registry.ReplacePins(bindings)
+	if snapshot.Retired == nil {
+		return errors.New("explicit retired credential ledger required")
+	}
+	history := make([]gateway.DeviceBinding, 0, len(*snapshot.Retired))
+	for _, v := range *snapshot.Retired {
+		p, err := parsePin(v.Pin)
+		if err != nil {
+			return err
+		}
+		history = append(history, gateway.DeviceBinding{ID: v.ID, Principal: p})
+	}
+	retired, err := b.registry.ReplacePinSnapshot(bindings, history)
 	if err != nil {
 		return err
 	}

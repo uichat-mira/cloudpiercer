@@ -417,6 +417,16 @@ func (r *Registry) admitted(p transport.Principal) bool {
 // disables an ID without reallocating its authorization. A previously bound
 // credential cannot move to another ID within this process lifetime.
 func (r *Registry) ReplacePins(bindings []DeviceBinding) ([]transport.Principal, error) {
+	return r.replacePins(bindings, nil, false)
+}
+
+// ReplacePinSnapshot restores and advances the authoritative credential
+// ledger. Retired fingerprints must remain recorded, even across restart.
+func (r *Registry) ReplacePinSnapshot(bindings, retired []DeviceBinding) ([]transport.Principal, error) {
+	return r.replacePins(bindings, retired, true)
+}
+
+func (r *Registry) replacePins(bindings, history []DeviceBinding, durable bool) ([]transport.Principal, error) {
 	r.pinMu.Lock()
 	defer r.pinMu.Unlock()
 	if len(bindings) != len(r.devices) {
@@ -446,6 +456,28 @@ func (r *Registry) ReplacePins(bindings []DeviceBinding) ([]transport.Principal,
 		}
 		next[b.ID] = b.Principal
 	}
+	// Validate the complete durable ledger before mutating any registry state.
+	// A retired fingerprint can never appear among the active bindings.
+	ledger := make(map[transport.Principal]string, len(history))
+	for _, b := range history {
+		if _, ok := r.devices[b.ID]; !ok || b.Principal == (transport.Principal{}) || pins[b.Principal] {
+			return nil, errors.New("invalid retired device credential")
+		}
+		if _, ok := ledger[b.Principal]; ok {
+			return nil, errors.New("duplicate retired device credential")
+		}
+		if old, ok := r.pinHistory[b.Principal]; ok && old != b.ID {
+			return nil, errors.New("retired credential cannot move between devices")
+		}
+		ledger[b.Principal] = b.ID
+	}
+	if durable {
+		for p, id := range r.pinHistory {
+			if !pins[p] && ledger[p] != id {
+				return nil, errors.New("snapshot omitted retired credential")
+			}
+		}
+	}
 	var retired []transport.Principal
 	for p := range r.pins {
 		if !pins[p] {
@@ -456,6 +488,9 @@ func (r *Registry) ReplacePins(bindings []DeviceBinding) ([]transport.Principal,
 		if p != (transport.Principal{}) {
 			r.pinHistory[p] = id
 		}
+	}
+	for p, id := range ledger {
+		r.pinHistory[p] = id
 	}
 	r.devices = next
 	r.pins = pins
