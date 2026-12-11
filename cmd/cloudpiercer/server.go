@@ -13,6 +13,7 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
+	"github.com/uichat-mira/cloudpiercer/internal/webui"
 )
 
 // A localhost upstream needs an explicit public Host contract when Caddy
@@ -151,7 +152,24 @@ func server(ctx context.Context, args []string) error {
 	log.Printf("reverse transport %s; waiting for registered devices", listener.Addr())
 	mux := http.NewServeMux()
 	if pairingAPI != nil {
+		pairingAPI.online = func(pin transport.Principal) bool { _, ok := srv.Lookup(pin); return ok }
 		pairingAPI.register(mux)
+		if application != nil {
+			application.EnableManagementUI()
+		} else {
+			webui.Register(mux)
+			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/" || r.URL.RawQuery != "" || r.URL.ForceQuery {
+					http.NotFound(w, r)
+					return
+				}
+				if r.Method != http.MethodGet {
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Managed: true, Endpoint: "https://" + *publicHost + "/mcp"})
+			})
+		}
 	}
 	if *proxy {
 		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))

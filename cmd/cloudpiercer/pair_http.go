@@ -15,11 +15,11 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"html/template"
 	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +27,7 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
 	"github.com/uichat-mira/cloudpiercer/internal/pairing"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
+	"github.com/uichat-mira/cloudpiercer/internal/webui"
 	"golang.org/x/time/rate"
 )
 
@@ -132,6 +133,7 @@ type pairHTTP struct {
 	issuer     *deviceIssuer
 	ca         []byte
 	disconnect func(transport.Principal)
+	online     func(transport.Principal) bool
 	adminRate  *rate.Limiter
 	deviceRate *rate.Limiter
 	app        *mid.Application
@@ -247,7 +249,28 @@ func (p *pairHTTP) authenticate(w http.ResponseWriter, r *http.Request) (string,
 	return "", true
 }
 
-var reviewTemplate = template.Must(template.New("pair").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Cloudpiercer pairing</title><h1>Cloudpiercer device pairing</h1><form method="get" action="/pair/verify"><label>Device code <input name="code" value="{{.Code}}" required></label><button>Review</button></form>{{if .Device}}<h2>Confirm this device</h2><p>Device slot: {{.Device}}</p><p>Compare this fingerprint with the device: <code>{{.Fingerprint}}</code></p><form method="post" action="/pair/approve"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="id" value="{{.Device}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><button>Approve pairing</button></form>{{end}}<h2>Revoke a device</h2>{{range .Slots}}<form method="post" action="/pair/revoke"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="fingerprint" value="{{.Pin}}"><button>Revoke {{.ID}}</button></form>{{end}}</html>`))
+func (p *pairHTTP) managementPage() webui.Page {
+	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, Endpoint: p.origin + "/mcp"}
+	if p.app != nil {
+		data.AuthOrigin = p.app.AuthOrigin()
+	}
+	for id := range p.slots {
+		slot, ok := p.bindings.slot(id)
+		if !ok || (slot.Owner != "" && slot.Owner != p.owner) {
+			continue
+		}
+		d := webui.Device{ID: id, State: "未配对"}
+		if slot.Pin != nil && *slot.Pin != "" && slot.Owner == p.owner {
+			d.Bound, d.Pin, d.State = true, *slot.Pin, "离线"
+			if pin, err := parsePin(d.Pin); err == nil && p.online != nil && p.online(pin) {
+				d.Online, d.State = true, "在线"
+			}
+		}
+		data.Devices = append(data.Devices, d)
+	}
+	sort.Slice(data.Devices, func(i, j int) bool { return data.Devices[i].ID < data.Devices[j].ID })
+	return data
+}
 
 func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -331,30 +354,19 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/pair/verify" && r.Method == "GET" {
-		data := struct {
-			Code, Device, Fingerprint string
-			Slots                     []pinEntry
-		}{Code: r.URL.Query().Get("code")}
-		for id := range p.slots {
-			if slot, ok := p.bindings.slot(id); ok && slot.Owner == p.owner && *slot.Pin != "" {
-				data.Slots = append(data.Slots, slot)
-			}
-		}
+		data := p.managementPage()
+		data.Code = r.URL.Query().Get("code")
 		if data.Code != "" {
 			req, err := p.queue.Review(p.owner, data.Code)
 			if err != nil {
-				http.Error(w, "pairing unavailable", 404)
+				data.Error = "配对码无效、已过期或不可用，请在设备上重新发起。"
+				webui.Render(w, http.StatusNotFound, data)
 				return
 			}
 			data.Device = req.DeviceID
 			data.Fingerprint = hex.EncodeToString(req.Fingerprint[:])
 		}
-		// A no-referrer policy serializes Origin as null on native HTML POST
-		// navigation. Keep referrers same-origin only so legitimate forms
-		// carry the exact Origin required by the management CSRF gate.
-		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = reviewTemplate.Execute(w, data)
+		webui.Render(w, http.StatusOK, data)
 		return
 	}
 	if r.Method != "POST" || r.URL.RawQuery != "" || r.Header.Get("Origin") != p.origin {
@@ -392,8 +404,11 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte("Confirmed. You may return to the device."))
+	title, message := "配对已批准", "请返回设备等待领取凭据并建立连接。"
+	if r.URL.Path == "/pair/revoke" {
+		title, message = "设备已撤销", "原设备凭据已失效。再次连接需要重新配对。"
+	}
+	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, Back: "/pair/verify"})
 }
 
 const managementCookie = "__Host-cloudpiercer-pair"

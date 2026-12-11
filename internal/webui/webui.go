@@ -1,0 +1,82 @@
+// Package webui provides the small server-rendered Cloudpiercer interface.
+// It owns presentation only; identity, authorization and device state remain
+// with the calling service.
+package webui
+
+import (
+	"bytes"
+	"embed"
+	"html/template"
+	"net/http"
+)
+
+//go:embed assets/*
+var assets embed.FS
+
+const IconPath = "/brand/cloudpiercer/icon-v1.png"
+
+var page = template.Must(template.ParseFS(assets, "assets/page.html"))
+
+type Device struct {
+	ID, Pin, State string
+	Bound, Online  bool
+}
+
+type Page struct {
+	View, Title, Message, Back, Endpoint, AuthOrigin string
+	Hosted, Managed                                  bool
+	Code, Device, Fingerprint, Error                 string
+	Devices                                          []Device
+}
+
+// Render keeps the original no-script policy. Only the exact same-origin
+// stylesheet and images are enabled; forms remain same-origin.
+func Render(w http.ResponseWriter, status int, data Page) {
+	var body bytes.Buffer
+	if err := page.ExecuteTemplate(&body, "page.html", data); err != nil {
+		http.Error(w, "page unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	// Retain the exact Origin on native same-origin form submissions.
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if data.View == "manage" {
+		w.Header().Set("Referrer-Policy", "same-origin")
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(body.Bytes())
+}
+
+func Register(mux *http.ServeMux) {
+	for _, asset := range []struct{ path, file, contentType string }{
+		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
+		{"/brand/cloudpiercer/icon-32.png", "cloudpiercer-icon-32.png", "image/png"},
+		{"/brand/cloudpiercer/theme.css", "theme.css", "text/css; charset=utf-8"},
+	} {
+		content, err := assets.ReadFile("assets/" + asset.file)
+		if err != nil {
+			panic(err)
+		}
+		mux.HandleFunc(asset.path, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.Header().Set("Allow", "GET, HEAD")
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if r.URL.RawQuery != "" || r.URL.ForceQuery {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", asset.contentType)
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.WriteHeader(http.StatusOK)
+			if r.Method == http.MethodGet {
+				_, _ = w.Write(content)
+			}
+		})
+	}
+}

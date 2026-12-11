@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#192b48">
+<title>{{.Title}} · 穿云</title>
+<link rel="icon" type="image/png" href="/brand/cloudpiercer/icon-32.png">
+<link rel="stylesheet" href="/brand/cloudpiercer/theme.css">
+</head>
+<body><div class="shell">
+<header class="header">
+<a class="brand" href="/"><img src="/brand/cloudpiercer/icon-v1.png" alt=""><span>穿云<small>Cloudpiercer</small></span></a>
+<span class="identity">{{if .Hosted}}Mira ID{{else}}独立部署{{end}}</span>
+</header>
+{{if eq .View "home"}}
+<main>
+<section class="hero"><span class="kicker">THE PIERCE</span><h1>让智能体触及<br>你的计算机。</h1>
+<p>跨网络连接自己的设备，通过标准 MCP 使用已授权的计算机能力。</p>
+<div class="hero-actions">
+{{if .Managed}}<a class="button primary" href="/pair/verify">进入穿云</a>{{else if .Hosted}}<a class="button primary" href="/auth/login">通过 Mira ID 授权</a>{{end}}
+{{if and .Hosted .Managed}}<a class="button secondary" href="/auth/login">授权 Mira 终端</a>{{end}}
+</div></section>
+<div class="layout">
+<section class="section"><h2>开始使用</h2><div class="panel stack">
+<div><h3>01 · 连接设备</h3><p class="muted">在计算机上运行穿云客户端，发起设备配对。</p></div>
+<div><h3>02 · 确认配对</h3><p class="muted">核对设备显示的短码及指纹，再明确批准。</p></div>
+<div><h3>03 · 连接智能体</h3><p class="muted">{{if .Hosted}}通过 Mira ID 授权后，在支持的 Mira 终端中连接关联服务。{{else}}使用部署者提供的独立授权凭据连接。{{end}}</p></div>
+</div></section>
+<section class="section"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code><p class="muted">连接地址不是访问凭据。设备和工具仍受明确授权限制。</p></div></section>
+</div></main>
+{{else if eq .View "manage"}}
+<nav class="nav" aria-label="穿云管理"><a href="#devices">设备</a><a href="#pairing">配对</a><a href="#connection">接入</a></nav>
+<main><h1>我的设备</h1><p class="muted">管理本实例中你有权配对及撤销的设备。</p>
+<div class="layout {{if .Code}}reviewing{{end}}">
+<section class="section" id="devices"><h2>设备</h2><div class="stack">
+{{range .Devices}}<article class="panel">
+<div class="device-head"><h3>{{.ID}}</h3><span class="status {{if .Online}}online{{end}}">{{.State}}</span></div>
+{{if .Bound}}<p class="muted">设备凭据已绑定</p>
+<details><summary>撤销设备</summary><p class="muted">撤销后，当前设备连接将断开，原凭据不能重新连接。</p>
+<form class="form" method="post" action="/pair/revoke"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="fingerprint" value="{{.Pin}}"><button class="danger" type="submit">确认撤销 {{.ID}}</button></form></details>
+{{else}}<p class="muted">在该设备发起配对后，输入短码。</p>{{end}}
+</article>{{else}}<div class="panel muted">没有可管理的设备。</div>{{end}}
+</div></section>
+<div class="management-side">
+<section class="section" id="pairing"><h2>配对设备</h2><div class="panel">
+<form class="form inline" method="get" action="/pair/verify"><label class="field">设备短码<input name="code" value="{{.Code}}" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label><button class="primary" type="submit">核对</button></form>
+{{if .Error}}<p role="alert" class="muted">{{.Error}}</p>{{end}}
+{{if .Device}}<div class="section"><h3>确认设备 · {{.Device}}</h3><p class="muted">请与设备上显示的请求指纹逐字核对。</p><code class="code">{{.Fingerprint}}</code>
+<form class="form" method="post" action="/pair/approve"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="id" value="{{.Device}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><button class="primary" type="submit">确认配对</button></form>
+<p class="muted">配对仅建立设备连接，不扩大智能体访问权限。</p></div>{{end}}
+</div></section>
+<section class="section" id="connection"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code>{{if .Hosted}}<p class="muted">账号授权由 Mira ID 管理，设备访问范围由当前实例配置。</p><div class="actions"><a class="button" href="/auth/login">授权 Mira 终端</a><a class="button" href="{{.AuthOrigin}}/account/services">管理账号授权</a></div>{{else}}<p class="muted">使用部署者配置的独立消费凭据；管理密码不能用于 MCP。</p>{{end}}</div></section>
+</div></div></main>
+{{else}}
+<main class="section"><section class="panel"><h1>{{.Title}}</h1><p class="muted">{{.Message}}</p><div class="actions"><a class="button primary" href="{{.Back}}">返回{{if .Managed}}设备{{else}}首页{{end}}</a></div></section></main>
+{{end}}
+<footer class="footer">穿云 Cloudpiercer · {{if .Hosted}}Mira ID{{else}}独立部署{{end}}</footer>
+</div></body></html>

@@ -179,6 +179,36 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	if w = call(http.MethodGet, "/pair/poll", "", "", nil); w.Code != 400 {
 		t.Fatal("GET poll accepted", w.Code)
 	}
+	// Device cards reflect the current authoritative binding and connection.
+	boundPin := fmt.Sprintf("%x", sha256.Sum256([]byte("bound-test-pin")))
+	foreignPin := fmt.Sprintf("%x", sha256.Sum256([]byte("foreign-test-pin")))
+	if err := b.change("win", "owner", "", boundPin, p.disconnect); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.change("other", "foreign", "", foreignPin, p.disconnect); err != nil {
+		t.Fatal(err)
+	}
+	w = call("GET", "/pair/verify", "admin", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "离线") || strings.Contains(w.Body.String(), foreignPin) || strings.Contains(w.Body.String(), ">other<") {
+		t.Fatal("offline or foreign slot presentation", w.Code)
+	}
+	want, err := parsePin(boundPin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.online = func(principal transport.Principal) bool { return principal == want }
+	w = call("GET", "/pair/verify", "admin", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), ">在线<") || !strings.Contains(w.Body.String(), boundPin) {
+		t.Fatal("online state not rendered", w.Code)
+	}
+	w = call("POST", "/pair/revoke", "admin", p.origin, url.Values{"id": {"win"}, "fingerprint": {boundPin}})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "设备已撤销") {
+		t.Fatal("actual revoke failed", w.Code)
+	}
+	w = call("GET", "/pair/verify", "admin", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "未配对") || strings.Contains(w.Body.String(), boundPin) {
+		t.Fatal("revoked state not reflected", w.Code)
+	}
 }
 
 // Actual application PKCE and session readback against an isolated MID

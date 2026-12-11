@@ -1,0 +1,48 @@
+// Invoked by the opt-in Go fixture. No production credential or endpoint.
+const assert = require("node:assert/strict");
+const { chromium } = require(process.env.CLOUDPIERCER_PLAYWRIGHT_MODULE);
+const [origin, code, fingerprint, out] = process.argv.slice(2);
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CLOUDPIERCER_CHROME, headless: true });
+  try {
+    const anonymous = await browser.newContext();
+    assert.equal((await anonymous.request.get(origin + "/pair/verify")).status(), 401);
+    await anonymous.close();
+    for (const [width, height] of [[320, 740], [1280, 900], [390, 844]]) {
+      const context = await browser.newContext({ viewport: { width, height }, httpCredentials: { username: "owner", password: "browser-fixture" } });
+      const page = await context.newPage();
+      const cssErrors = [];
+      page.on("console", message => { if (message.type() === "error" && /Content Security Policy|stylesheet/.test(message.text())) cssErrors.push(message.text()); });
+      await page.goto(origin);
+      assert.equal(await page.locator(".hero").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(9, 15, 30)");
+      assert.equal(await page.locator(".brand img").evaluate(el => el.complete && el.naturalWidth === 512), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "home overflow");
+      await page.screenshot({ path: out + "/home-" + width + ".png", fullPage: true });
+      await page.getByRole("link", { name: "进入穿云" }).click();
+      await page.getByRole("heading", { name: "我的设备" }).waitFor();
+      assert.equal(await page.locator("#devices .status.online").count(), 1);
+      assert.equal(await page.getByText("未配对", { exact: true }).count(), 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "management overflow");
+      await page.screenshot({ path: out + "/devices-" + width + ".png", fullPage: true });
+      await page.getByLabel("设备短码").fill(code);
+      await page.getByRole("button", { name: "核对" }).click();
+      await page.getByText(fingerprint, { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "review overflow");
+      await page.screenshot({ path: out + "/pairing-" + width + ".png", fullPage: true });
+      assert.deepEqual(cssErrors, []);
+      console.log("LAYOUT_AND_REAL_REVIEW_OK", width);
+      if (width === 390) {
+        await page.getByRole("button", { name: "确认配对" }).click();
+        await page.getByRole("heading", { name: "配对已批准" }).waitFor();
+        await page.getByRole("link", { name: "返回设备" }).click();
+        await page.locator("summary").click();
+        await page.getByRole("button", { name: "确认撤销 win" }).click();
+        await page.getByRole("heading", { name: "设备已撤销" }).waitFor();
+        await page.getByRole("link", { name: "返回设备" }).click();
+        assert.equal(await page.getByText("未配对", { exact: true }).count(), 2);
+        console.log("NATIVE_FORM_APPROVAL_AND_REVOCATION_OK");
+      }
+      await context.close();
+    }
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -79,7 +79,7 @@ func TestApplicationRegistrationAndPKCE(t *testing.T) {
 		t.Fatal("manifest invalid or leaked secret")
 	}
 	var m map[string]any
-	if json.Unmarshal(manifest.Body.Bytes(), &m) != nil || m["appId"] != appID {
+	if json.Unmarshal(manifest.Body.Bytes(), &m) != nil || m["appId"] != appID || m["iconUrl"] != origin+"/brand/cloudpiercer/icon-v1.png" {
 		t.Fatal("invalid manifest")
 	}
 	proof := func(id, secret string) int {
@@ -111,7 +111,7 @@ func TestApplicationRegistrationAndPKCE(t *testing.T) {
 		t.Fatal("unbound callback accepted")
 	}
 	w := request("GET", path, "", cookies[0])
-	if w.Code != 200 || strings.Contains(w.Body.String(), token) || exchanges.Load() != 1 {
+	if w.Code != 200 || strings.Contains(w.Body.String(), token) || exchanges.Load() != 1 || w.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatalf("verified callback failed: %d", w.Code)
 	}
 	if request("GET", path, "", cookies[0]).Code != 403 || exchanges.Load() != 1 {

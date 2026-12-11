@@ -1,0 +1,57 @@
+package webui
+
+import (
+	"bytes"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestEmbeddedAssets(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux)
+	request := func(method, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w
+	}
+	w := request("GET", IconPath)
+	img, err := png.Decode(bytes.NewReader(w.Body.Bytes()))
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/png" || err != nil || w.Body.Len() > 256*1024 || img.Bounds().Dx() != 512 || img.Bounds().Dy() != 512 {
+		t.Fatal("MID-compatible icon failed", w.Code, err)
+	}
+	w = request("GET", "/brand/cloudpiercer/theme.css")
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") || !strings.Contains(w.Body.String(), "--brand-navy: #192b48") {
+		t.Fatal("brand stylesheet unavailable")
+	}
+	if w := request("HEAD", IconPath); w.Code != 200 || w.Body.Len() != 0 {
+		t.Fatal("HEAD asset contract")
+	}
+	if w := request("POST", IconPath); w.Code != 405 {
+		t.Fatal("asset mutation accepted")
+	}
+	if w := request("GET", "/brand/cloudpiercer/page.html"); w.Code != 404 {
+		t.Fatal("arbitrary asset served")
+	}
+}
+
+func TestPageBoundaries(t *testing.T) {
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Title: "我的设备", Code: "<script>alert(1)</script>", Devices: []Device{{ID: "win", State: "未配对"}}})
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, "name=\"viewport\"") || !strings.Contains(body, "/brand/cloudpiercer/theme.css") || strings.Contains(body, "<script>") || strings.Contains(body, "action=\"/pair/revoke\"") {
+		t.Fatal("unbound device or unsafe page")
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "script-src") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("page weakened security headers")
+	}
+	w = httptest.NewRecorder()
+	Render(w, 200, Page{View: "home", Title: "穿云", Hosted: true, Managed: true, Endpoint: "https://example.test/mcp"})
+	if !strings.Contains(w.Body.String(), "href=\"/pair/verify\"") || strings.Contains(w.Body.String(), "action=\"/pair/revoke\"") {
+		t.Fatal("public page has no management entry or exposes protected form")
+	}
+}

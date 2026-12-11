@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/webui"
 	"golang.org/x/time/rate"
 )
 
@@ -36,6 +37,7 @@ type flow struct {
 type Application struct {
 	appID, origin, authOrigin string
 	revision                  int64
+	managementUI              bool
 	secret                    [32]byte
 	allowed                   func(string) bool
 	http                      *http.Client
@@ -69,7 +71,7 @@ func (a *Application) clientID() string { return a.origin + "/oauth-client" }
 func (a *Application) callback() string { return a.origin + CallbackPath }
 func (a *Application) manifest() map[string]any {
 	resource := a.origin + "/mcp"
-	return map[string]any{"schemaVersion": "1", "appId": a.appID, "projectId": "cloudpiercer", "name": "穿云 Cloudpiercer", "homeUrl": a.origin + "/", "manifestRevision": a.revision,
+	return map[string]any{"schemaVersion": "1", "appId": a.appID, "projectId": "cloudpiercer", "name": "穿云 Cloudpiercer", "homeUrl": a.origin + "/", "iconUrl": a.origin + webui.IconPath, "manifestRevision": a.revision,
 		"oauth":                    map[string]any{"clientId": a.clientID(), "redirectUris": []string{a.callback()}},
 		"registrationVerification": map[string]any{"endpoint": a.origin + ProofPath},
 		"services":                 []any{map[string]any{"serviceId": ServiceID, "name": "穿云", "type": "mcp", "protocol": map[string]any{"name": "mcp", "version": "2026-07-28", "endpoint": resource}, "resource": resource, "scopes": []string{Scope}, "targets": []string{"desktop", "mobile"}}}}
@@ -84,7 +86,13 @@ func randomValue() string {
 	_, _ = rand.Read(b[:])
 	return base64.RawURLEncoding.EncodeToString(b[:])
 }
+
+// EnableManagementUI is called once at startup when pairing is configured.
+func (a *Application) EnableManagementUI() { a.managementUI = true }
+func (a *Application) AuthOrigin() string  { return a.authOrigin }
+
 func (a *Application) Register(mux *http.ServeMux) {
+	webui.Register(mux)
 	for _, path := range []string{ManifestPath, ProofPath, StartPath, CallbackPath, "/"} {
 		mux.Handle(path, a)
 	}
@@ -134,8 +142,7 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ManifestPath:
 		jsonReply(w, a.manifest(), 200)
 	case "/":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, "<!doctype html><html lang=zh-CN><meta charset=utf-8><title>穿云</title><h1>穿云 Cloudpiercer</h1><a href=/auth/login>通过 Mira ID 授权</a></html>")
+		webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, Endpoint: a.origin + "/mcp"})
 	case StartPath:
 		a.start(w, r)
 	case CallbackPath:
@@ -224,8 +231,7 @@ func (a *Application) finish(w http.ResponseWriter, r *http.Request) {
 	}
 	// No local management session in this slice. MID owns the service grant;
 	// the temporary app login credential is discarded, never used as MCP auth.
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = io.WriteString(w, "Mira ID 授权已完成。请从 Mira 终端的关联服务连接穿云；设备访问仍受本地授权限制。")
+	webui.Render(w, http.StatusOK, webui.Page{Title: "Mira ID 授权已完成", Message: "请从 Mira 终端的关联服务连接穿云。设备访问仍受本地授权限制。", Hosted: true, Back: "/"})
 }
 func (a *Application) exchange(ctx context.Context, method, path, body, bearer string, out any) error {
 	r, err := http.NewRequestWithContext(ctx, method, a.authOrigin+path, strings.NewReader(body))

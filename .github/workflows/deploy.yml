@@ -165,7 +165,7 @@ jobs:
                 runuser -u "$svc" -- test -r "$cfg/$name"
               done
               runuser -u "$svc" -- test -w "$cfg/state"
-              routes="$routes /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke"
+              routes="$routes / /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png /brand/cloudpiercer/theme.css /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke"
               writable="ReadWritePaths=$cfg/state"
               mode_args='-device-bindings state/bindings.json -pair-config pairing.json'
               if [ "$mode" = standalone ]; then
@@ -174,7 +174,7 @@ jobs:
               else
                 runuser -u "$svc" -- test -r "$cfg/mid.json"
                 mode_args="-mid-config mid.json $mode_args"
-                routes="$routes / /.well-known/mira-application /mira/verify-registration /auth/login /auth/callback /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server /register /authorize /oauth/consent /token /revoke"
+                routes="$routes /.well-known/mira-application /mira/verify-registration /auth/login /auth/callback /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server /register /authorize /oauth/consent /token /revoke"
               fi
               ;;
             *)
@@ -247,6 +247,14 @@ jobs:
             if [ "$mode" = mid ]; then expected=303; fi
             status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/pair/verify)"
             test "$status" = "$expected"
+            for asset in / /brand/cloudpiercer/theme.css /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png; do
+              result="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code} %{content_type}' "https://cloud-piercer.tomzlab.cn$asset")"
+              case "$asset:$result" in
+                /:200\ text/html*|*.css:200\ text/css*|*.png:200\ image/png) ;;
+                *) echo 'Cloudpiercer web asset check failed'; false ;;
+              esac
+            done
+            echo 'CLOUDPIERCER_WEB_ASSETS_READY=YES'
             if [ "$mode" = mid ]; then
               status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/.well-known/mira-application)"
               test "$status" = 200
