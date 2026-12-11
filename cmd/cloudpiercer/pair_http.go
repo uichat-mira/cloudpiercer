@@ -293,7 +293,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pairJSON(w, 200, pairStartResponse{t.UserCode, t.PollSecret, p.origin + "/pair/verify", int(time.Until(t.ExpiresAt).Seconds()), 2})
 			return
 		}
-		a, err := p.queue.ClaimFor(wire.PollSecret, req)
+		a, err := p.queue.Claim(wire.PollSecret, req)
 		switch {
 		case errors.Is(err, pairing.ErrPending):
 			pairJSON(w, 200, pairPollResponse{Status: "pending"})
@@ -375,7 +375,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/pair/approve":
 		pin, err := parsePin(fp)
-		if err != nil || p.queue.ApproveWithReference(p.owner, r.PostForm.Get("code"), pairing.Request{DeviceID: id, Fingerprint: pin}, reference) != nil {
+		if err != nil || p.queue.Approve(p.owner, r.PostForm.Get("code"), pairing.Request{DeviceID: id, Fingerprint: pin}, reference) != nil {
 			http.Error(w, "pairing unavailable", 409)
 			return
 		}

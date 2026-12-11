@@ -30,7 +30,7 @@ Example configuration (placeholders only; real IDs are operator-supplied, not se
 }
 ```
 
-Files outside Git and remotely writable workspaces; operator-only write access. Relative paths refer to the config directory. Generate a unique stable APP_ID per deployment and a 32-byte random base64url secret (no padding); preserve APP_ID on rotation. Trust keys obtained over authenticated HTTPS from the configured MID operator; this slice uses an explicit JWKS snapshot, not live discovery or token-specified key URLs. Update trusted keys/config/secret via controlled restart. Do not claim automatic JWKS rotation. No signer private key in Cloudpiercer.
+Files outside Git and remotely writable workspaces; operator-only write access. Relative paths refer to the config directory. Generate a unique stable APP_ID per deployment and a 32-byte random base64url secret (no padding); preserve APP_ID on rotation. Trust keys obtained over authenticated HTTPS from the configured MID operator; this slice uses an explicit JWKS snapshot, not live discovery or token-specified key URLs. Update trusted keys/config/secret via controlled restart. Do not claim automatic JWKS rotation. No MID token-signing private key in Cloudpiercer; the separate device-transport issuer is described below.
 
 Routes: `/.well-known/mira-application` public V1 manifest; `/mira/verify-registration` bounded, rate-limited registration proof; `/auth/login` PKCE authorization; `/auth/callback` one-use state and HttpOnly/Secure cookie verification, code exchange and application session readback against configured MID HTTPS origin, exact issuer/client/instance/subject/expiry validation. No application token exposed to browser or used as MCP credential. The ordinary callback creates no local persistent management session; a minimal authorization page is provided, not REL-011 UI. MID owns grants; application locally denies subjects without configured access. MID may establish the platform grant in the token exchange before local business admission rejects a subject; the local resource remains denied.
 
@@ -62,7 +62,7 @@ Second slice evidence: TestDelegatedOAuth and TestDelegatedOAuthRealDC use actua
 
 Reference: the same pinned SelfHostDesktopMCP and Better Remote Commander pairing implementations above. Reuse their separation of owner approval and device-local credentials; retain Cloudpiercer's inner mTLS instead of replacing it with shared bearer device secrets. This slice provides manual operator-approved CSR pairing, **not** a browser device-code enrollment journey or a second MID account/device identity platform. MID's current `POST /v1/devices` requires a Cloud Session; an application OAuth session is not a valid substitute.
 
-For either named standalone registry or MID mode, configure the device IDs and exact account/consumer grants in the existing registry config, initially with empty pins for unpaired device slots. Add `-device-bindings /absolute/path/bindings.json` to the server invocation (not legacy pilot mode). This operator-owned file is the authoritative live pin snapshot when the flag is present. Example:
+For either named standalone registry or MID mode, configure the device IDs and exact account/consumer grants in the existing registry config, initially with empty pins for unpaired device slots. Add `-device-bindings /absolute/path/bindings.json` to the server invocation (not legacy pilot mode). This file is the authoritative live pin snapshot when the flag is present. The following manual procedure applies only without -pair-config; managed pairing makes the server the sole writer. Example:
 
 ```json
 {"devices":[{"id":"mac","pin":""},{"id":"linux","pin":"<approved SHA-256 leaf fingerprint>"}],"retired":[]}
@@ -88,60 +88,13 @@ Rotation: issue a fresh key/CSR and certificate for the same device ID, prepare 
 
 Evidence: TestPairRequestApprovalAndSnapshot uses actual generated PKI, signed CSR/fingerprint approval, client-only verification, key matching and invalid/retired/duplicate snapshot rejection. TestLiveCredentialLifecycle and TestLiveCredentialLifecycleRealDC use actual mTLS, independent devices and MCP calls (installed DC 0.3.5 for the opt-in test); unapproved credential denied, online approval, rotation disconnects control/work streams and refuses old reconnect, new credential reads fixture, revocation denies subsequent calls, second device unchanged. TestActiveCredentialExpiry uses real short-lived TLS cert and observes active session expiry. Full Go race suite with real DC enabled, module verify, vet, native Mac and Linux amd64 builds exited 0. No public MID enrollment or physical second computer tested by these fixtures.
 
-## Evidence and remaining acceptance gaps
+## Earlier integration evidence
 
-Mac arm64 Go 1.27.5; real DC 0.3.5. Executed go mod verify, go vet, full race suite with CLOUDPIERCER_DC_ENTRY, Mac native and Linux amd64 static builds, all exit 0. TestInstanceCredential verifies real Ed25519 signatures and strict negative cases. TestApplicationRegistrationAndPKCE uses isolated TLS HTTP contract fixture (not MID server), validates public manifest/proof/PKCE/callback/state/session readback/replay rejection. TestMIDResourceRealDC uses test issuer Ed25519 keys, two independently credentialed device instances and actual MCP SDK/mTLS/DC tool calls; distinct account/terminal policy, cross-device denial, invalid/expired/standalone rejection. Existing standalone and real DC regressions retained. TestMIDConfiguration checks startup mode/config rejection. No production change.
+TestInstanceCredential validates actual Ed25519 signatures and negative claims. TestApplicationRegistrationAndPKCE uses an isolated TLS HTTP MID contract fixture for manifest, registration proof, PKCE, callback, session readback and replay rejection. TestMIDResourceRealDC uses test issuer keys, two credentialed device instances and actual MCP SDK/mTLS/DC calls, including cross-device denial and invalid, expired and standalone credentials. TestMIDConfiguration checks startup configuration rejection. These are not live MID registration or external-client acceptance.
 
-REL-010 remains incomplete:
-- Real MID registration, consent, grant directory, short ticket issuance and actual Mira client invocation require an authorized HTTPS application test instance and test account/terminal. Public probes do not establish those authenticated flows. Do not register online without separate authorization.
-- Delegated standard OAuth server compatibility now has actual SDK/DC evidence above without changing MID. Actual ChatGPT/Codex consent/authorization/discovery/call and live MID session verification remain required; no production registration or deployment yet.
-- Operator-approved mTLS CSR pairing, live transport binding/rotation/revocation and expiry are implemented and tested. MID-native controlled-device enrollment, user-facing short-code/browser pairing and actual MID device binding remain unverified/unimplemented; MID consuming terminal identity cannot be substituted for controlled host identity. No claim of instant revocation of offline MID tickets.
-- Third-party client protocol support, physical device deployment and public end-to-end acceptance remain unverified. The current MCP server targets 2026-07-28 as already adopted, no hidden downgrade.
+TestAssociation, TestExpiryAndRevokedApproval and TestBounds cover the short-lived association queue: independent polling secret, immutable request, explicit authorization, expiry, one-time claim and limits. TestBindingSnapshotRetirementSurvivesRestart covers ledger omission, restart, overlap, attempted reassignment and rejection without runtime mutation. The same queue and durable ledger are now used by managed pairing below.
 
-Keep the issue open. These slices cover application/resource server, delegated OAuth and operator-approved transport credential lifecycle. MID-native controlled-device enrollment and live end-to-end acceptance remain open. Not a complete hosted product or release candidate.
-
-## Historical short-code association foundation (fourth slice)
-
-At the fourth slice, the local pairing queue in `internal/pairing` implemented only the
-short-lived human association decision. It deliberately does not expose an
-HTTP endpoint, issue a certificate, grant a device, or alter live pins.
-It uses the separation of user code and polling secret from the pinned
-SelfHostDesktopMCP / Better Remote Commander references above; no source
-is copied. Existing Go rate limiter dependency is reused.
-
-- Each server-local queue holds bounded pending requests for three minutes.
-  An eight-character random human code identifies the request; an independent
-  high-entropy polling secret is retained only as a hash. Request creation
-  and review are rate limited; a known poll secret has a two-second interval.
-  Expired requests are removed, and restart invalidates all pending requests.
-- The immutable request is a configured slot ID and the fingerprint of the
-  validated CSR. The future adapter must validate CSR signature, key and slot
-  before starting the request. The review and approval API must receive a
-  verified management subject, not an account string from untrusted input or
-  an ordinary MCP bearer. A separate explicit slot-management policy is
-  required for both review and approval, and checked again at claim.
-- Approval checks the exact reviewed request; successful claim consumes the
-  association once, even under concurrent polling. The result is only the
-  association decision, not proof of binding, certificate issuance or
-  durable ownership. This internal primitive is not a public protocol.
-
-The next integration must choose a narrowly scoped authorized issuing
-authority without migrating the offline root CA, validate its trust chain,
-and commit ownership, credential state and retirement atomically in the
-existing registry boundary. Recheck authorization and current slot state at
-the durable commit; pairing must not overwrite an existing device or grow
-consumer grants implicitly. A lost or uncertain completion must never trigger
-automatic reissuance/replacement. An interrupted uncommitted request requires
-a new association. No production trust configuration, credential or signing
-operation is changed by this slice. Browser/CLI, explicit management identity
-adapter, durable state, real credential delivery and public E2E remain open.
-
-### Durable retirement ledger
-
-The existing operator-managed snapshot now restores retired device fingerprints into the registry on startup. The active pins and complete retired ledger are validated in one locked operation before publishing changes. No new database, external service, signer, or public management endpoint. The old snapshot shape without retired is rejected rather than silently treating lost history as empty. This is a credential-retirement durability improvement, not the browser pairing/verified account ownership implementation. TestBindingSnapshotRetirementSurvivesRestart covers omission, restart, active/retired overlap, attempted reassignment, and unchanged runtime on rejected updates.
-
-
-## Integrated pairing candidate (dev; issuance E2E not yet verified)
+## Managed short-code pairing
 
 The pairing workflow is wired into the existing server and Device CLI.
 No extra process or dependency: reuse the existing Go x509 leaf issuance
@@ -211,7 +164,7 @@ The page also permits explicit revocation of owned active slots, closing
 the old transport session. No user file or general shell access is granted
 by pairing itself.
 
-### Deployment profile (prepared, not applied)
+### Deployment profile
 
 The production workflow retains legacy when no deployment-mode file is
 present on an existing legacy installation. For a managed installation,
@@ -223,9 +176,7 @@ writable by the systemd service; configured issuer and identity material
 are read-only. The HTTPS proxy forwards only the specific pairing routes
 and, in MID mode, the existing application and broker routes. Ingress
 smoke verifies the appropriate unauthenticated pairing gate, not successful
-credential enrollment. The mode and authorized signing authority must be
-prepared separately before any promotion; no credentials were provisioned
-and no production change was made for this candidate.
+credential enrollment. The mode and authorized signing authority must be prepared separately before promotion. The standalone profile was deployed on 2026-12-11; see evidence below.
 
 ### Verification boundary
 
@@ -238,14 +189,28 @@ application login using an isolated HTTPS contract fixture, cross-account
 denial, no Basic fallback, and MID session revocation before credential
 commit. They intentionally do not issue or install a device credential.
 
-The attempted isolated full pairing issuance / real DC E2E test was
-denied by the remote execution safety boundary and was not run. Do not
-retry that denied operation through a different tool. The newly wired
-issuer, certificate delivery, actual paired device WSS and external
-client path are **not accepted** by the above tests. The candidate is not
-ready for general production use. Before promotion, an authorized
-environment must verify the complete new issuance and device workflow,
-including real MID application registration and approval, Windows and
-Termux on one instance, authenticated MCP discovery/invocation and
-revocation/reconnect; preserve the original Mac pilot. This is not
-REL-010 completion.
+The original isolated full issuance test was denied by the remote execution safety boundary and was not executed or retried through alternative tools. Subsequent actual administrator-approved production pairing is recorded separately below; it is not evidence that the unexecuted test passed.
+
+### 2026-12-11 — standalone public vertical
+
+Production [ed4f21a](https://github.com/uichat-mira/cloudpiercer/commit/ed4f21aeda92ddd2e9ec75f06acae4d24649511e), [deployment 48705234670](https://github.com/uichat-mira/cloudpiercer/actions/runs/48705234670). Operator provisioned a dedicated device issuer; offline root key remained on the Mac. Standalone explicit owner/slot policy; independent pilot and new-device consumer grants.
+
+- Existing Mac pilot: authenticated public MCP discovery and real DC fixture read succeeded. Its consumer was denied access to Windows.
+- Windows x64 (client 68bcab6): real browser approval, certificate delivery and local persistence; WSS/mTLS and real DC fixture returned cloudpiercer-local-probe-win32-x64.
+- Android ARM64 (client ed4f21a): native Android build, browser approval, certificate delivery and local persistence; WSS/mTLS and real DC fixture returned cloudpiercer-local-probe-android-arm64.
+- Windows and Android tool results were observed in maintainer-executed public HTTPS smoke screenshots; credentials are not part of this evidence.
+- Browser form bug fixed by same-origin Referrer-Policy on the review page, retaining exact Origin checks. The generic Linux ARM64 binary failed DNS on Termux; a native Android build using the NDK and CGO succeeded.
+
+For Termux, build with the Android NDK compiler for the supported Android API level (observed NDK 27.1.12297006, API 30):
+
+```sh
+CC=/absolute/path/to/aarch64-linux-android30-clang \
+CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
+go build -trimpath -o cloudpiercer-android-arm64 ./cmd/cloudpiercer
+```
+
+Do not advertise a generic static Linux ARM64 build as Android-compatible. Use the native Android resolver; no DNS or TLS bypass was required. This is a tested build command, not yet an automated Android release pipeline.
+
+### Remaining acceptance
+
+REL-010 remains open: real production reconnect, revocation and rotation; actual MID registration, account approval, directory/ticket flow and authorized Mira client call; at least one real third-party OAuth MCP client. The three-device standalone result does not establish general hosted readiness, installer/persistence, or actual MID enrollment. Rotate any management credential exposed during manual acceptance before broader use. Keep the existing narrow local grants and preserve the Mac baseline.

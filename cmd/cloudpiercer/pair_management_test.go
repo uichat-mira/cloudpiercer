@@ -162,15 +162,15 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	}
 	wrong := req
 	wrong.Fingerprint[0] ^= 1
-	if _, err = q.ClaimFor(ticket.PollSecret, wrong); err == nil {
+	if _, err = q.Claim(ticket.PollSecret, wrong); err == nil {
 		t.Fatal("request substitution accepted")
 	}
 	time.Sleep(2100 * time.Millisecond)
-	a, err := q.ClaimFor(ticket.PollSecret, req)
+	a, err := q.Claim(ticket.PollSecret, req)
 	if err != nil || a.Subject != "owner" || a.Request != req {
 		t.Fatal("association claim failed", err)
 	}
-	if _, err = q.ClaimFor(ticket.PollSecret, req); err == nil {
+	if _, err = q.Claim(ticket.PollSecret, req); err == nil {
 		t.Fatal("association replay accepted")
 	}
 	if w = call("POST", "/pair/start", "admin", p.origin, nil); w.Code != 400 {
@@ -305,7 +305,7 @@ func TestMIDPairManagementSession(t *testing.T) {
 		t.Fatal("MID approval", w.Code)
 	}
 	time.Sleep(2100 * time.Millisecond)
-	a, err := q.ClaimFor(ticket.PollSecret, req)
+	a, err := q.Claim(ticket.PollSecret, req)
 	if err != nil || a.Reference == "" || !p.validApproval(context.Background(), a) {
 		t.Fatal("MID reference invalid", err)
 	}

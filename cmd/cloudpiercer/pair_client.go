@@ -61,14 +61,9 @@ func pairPost(ctx context.Context, client *http.Client, endpoint string, body pa
 }
 
 func pairClient(ctx context.Context, args []string) error {
-	base := http.DefaultTransport.(*http.Transport).Clone()
-	base.Proxy = nil
-	return pairOnline(ctx, args, &http.Client{Transport: base, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, func(t pairStartResponse, req pairWireRequest) {
-		fmt.Printf("Open %s and enter code %s. Compare the request fingerprint printed above.\n", t.VerificationURI, t.UserCode)
-	})
-}
-
-func pairOnline(ctx context.Context, args []string, client *http.Client, show func(pairStartResponse, pairWireRequest)) error {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	client := &http.Client{Transport: transport, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	f := flag.NewFlagSet("pair", flag.ContinueOnError)
 	origin := f.String("url", "", "HTTPS server origin")
 	id := f.String("id", "", "configured device slot")
@@ -112,7 +107,7 @@ func pairOnline(ctx context.Context, args []string, client *http.Client, show fu
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(t.ExpiresIn)*time.Second)
 	defer cancel()
-	show(t, wire)
+	fmt.Printf("Open %s and enter code %s. Compare the request fingerprint printed above.\n", t.VerificationURI, t.UserCode)
 	wire.PollSecret = t.PollSecret
 	interval := time.Duration(t.Interval) * time.Second
 	for {

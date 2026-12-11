@@ -38,11 +38,11 @@
 | Mira ID (MID) | Mira 官方部署的账号与设备身份、绑定及应用授权；使用现行开放平台合同 |
 | 标准 MCP | 消费端工具发现、调用、结果与适用的认证协议；不引入专用客户端传输协议 |
 
-沿用已经验证的 Go 官方 MCP SDK、MCP Streamable HTTP、HTTPS/WSS 443、TLS/mTLS、本地 stdio、Linux systemd 与既有 Caddy 入口。当前生产部署为单设备、单凭据、单文件授权的试验基线，不是本产品决策的完整实现。
+沿用已经验证的 Go 官方 MCP SDK、MCP Streamable HTTP、HTTPS/WSS 443、TLS/mTLS、本地 stdio、Linux systemd 与既有 Caddy 入口。当前运行与验收证据以 [REL-010 集成记录](mid-integration.md) 为准，不以本产品决策文档替代运行状态。
 
 身份与产品授权体验参考观澜和狐邮已有实现，而不是另建账号系统。Mira 官方实例接入 [Mira ID 开放平台 V1](https://github.com/uichat-mira/cloud-auth/blob/dev/docs/open-platform-protocol-v1.md)；具体实现时先核对 MID 和参考应用的现行代码。MID 负责账号和设备身份及绑定；穿云负责资源路由、设备/工具执行授权与会话归属，不能将登录等同于设备访问权。Mira 终端复用既有服务发现和实例级凭据，标准 MCP 适配尽量薄。第三方客户端的标准 MCP OAuth、发现及授权兼容性需要验证，不能假定 MID 的第一方应用合同直接满足所有客户端。
 
-独立自托管仍不强制依赖 Mira 官方云；保留独立可信身份机制的边界，不因此再建设一套完整账号平台。具体独立身份实现尚未拍板。不同部署实例、消费者、设备和凭据必须可区分；官方 hosted 模式认证失败不得静默降级为 standalone。
+独立自托管仍不强制依赖 Mira 官方云；保留独立可信身份机制的边界，不因此再建设一套完整账号平台。具体实现与验收证据见 [REL-010 集成记录](mid-integration.md)。不同部署实例、消费者、设备和凭据必须可区分；官方 hosted 模式认证失败不得静默降级为 standalone。
 
 ## 5. 并发与隔离语义
 
@@ -69,7 +69,7 @@
 
 DC 官方 [本地 MCP](https://github.com/wonderwhy-er/DesktopCommanderMCP) 可直接集成，官方 [Remote Desktop Commander](https://github.com/desktop-commander/remote-desktop-commander) 仓库仅公开文档和分发清单，商业服务实现不是开源代码。参考其用户旅程，不假定获得服务端源码授权。此前研究的无明确许可证 tunnel 不作为可复制代码来源。AMC 未能获取仓库正文，不作为已验证的实现依据。
 
-现有 Go 底层已具备按 TLS 凭据区分连接的注册表、心跳、重连、工作流 nonce 和有界并发，CLI/Gateway 仍是单设备试验。优先演进已验证代码。独立工作流连接与常驻 WSS 多路复用的性能取舍必须实测，尚未决定重构。没有实证需求，不引入 Redis、MQTT、微服务、容器依赖、额外数据库或新的运行时；持久化按真实授权和设备生命周期需求选型。
+优先演进已验证的 Go 注册表、心跳、重连、工作流 nonce 和有界并发。独立工作流连接与常驻 WSS 多路复用的性能取舍必须实测，尚未决定重构。没有实证需求，不引入 Redis、MQTT、微服务、容器依赖、额外数据库或新的运行时；持久化按真实授权和设备生命周期需求选型。
 
 ## 7. 产品化验收方向
 

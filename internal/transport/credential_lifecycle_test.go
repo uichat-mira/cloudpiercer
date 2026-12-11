@@ -103,12 +103,18 @@ func testLiveCredentialLifecycle(t *testing.T, entry string) {
 		t.Fatal("credential not online")
 		return nil
 	}
+	var history []gateway.DeviceBinding
+	var active transport.Principal
 	replace := func(a transport.Principal) {
 		t.Helper()
-		retired, err := reg.ReplacePins([]gateway.DeviceBinding{{ID: "a", Principal: a}, {ID: "b", Principal: pins[1]}})
+		if active != (transport.Principal{}) && active != a {
+			history = append(history, gateway.DeviceBinding{ID: "a", Principal: active})
+		}
+		retired, err := reg.ReplacePinSnapshot([]gateway.DeviceBinding{{ID: "a", Principal: a}, {ID: "b", Principal: pins[1]}}, history)
 		if err != nil {
 			t.Fatal(err)
 		}
+		active = a
 		for _, p := range retired {
 			srv.Disconnect(p)
 		}
@@ -182,7 +188,7 @@ func testLiveCredentialLifecycle(t *testing.T, entry string) {
 	if s, ok := srv.Lookup(pins[1]); !ok || s != other {
 		t.Fatal("unrelated device was disconnected")
 	}
-	if _, err := reg.ReplacePins([]gateway.DeviceBinding{{ID: "a", Principal: pins[0]}, {ID: "b", Principal: pins[1]}}); err == nil {
+	if _, err := reg.ReplacePinSnapshot([]gateway.DeviceBinding{{ID: "a", Principal: pins[0]}, {ID: "b", Principal: pins[1]}}, history); err == nil {
 		t.Fatal("revoked credential restored")
 	}
 	t.Log("unapproved certificate denied; approval, online rotation, active work closure, revocation, independent device unaffected")

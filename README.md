@@ -6,7 +6,7 @@ Lightweight, high-performance, focused, powerful, self-hosted remote computer op
 
 ## Current milestone
 
-The public HTTPS/WSS single-device vertical slice has been demonstrated with a real Desktop Commander provider. See [accepted evidence, engineering lessons and recovery runbook](docs/hosted-vertical.md). This proves feasibility, not general hosted service readiness.
+The standalone public HTTPS/WSS instance has demonstrated actual DC calls on Mac, Windows and Android, including browser-approved pairing on Windows and Android. See [pairing evidence and remaining acceptance](docs/mid-integration.md) and the [original pilot recovery runbook](docs/hosted-vertical.md). This does not establish general hosted service readiness.
 
 ## Brand assets
 
@@ -18,4 +18,4 @@ Two long-lived branches: `dev` for development and CI; `prod` automatically veri
 
 ## Identity and deployment boundary
 
-Mira-operated instances integrate Mira ID; independent self-hosted instances remain independent of Mira-operated cloud services. The canonical product and authorization boundaries are defined in [PRODUCT.md](docs/PRODUCT.md). The currently deployed single-device pilot is not the full product or a Mira ID hosted release.
+Mira-operated instances integrate Mira ID; independent self-hosted instances remain independent of Mira-operated cloud services. The canonical product and authorization boundaries are defined in [PRODUCT.md](docs/PRODUCT.md). The current standalone vertical is not a Mira ID hosted release.

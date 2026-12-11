@@ -25,7 +25,7 @@ func TestAssociation(t *testing.T) {
 	if len(ticket.UserCode) != 9 || ticket.ExpiresAt != now.Add(lifetime) {
 		t.Fatal("invalid ticket")
 	}
-	if _, err := q.Claim(ticket.UserCode); !errors.Is(err, ErrUnavailable) {
+	if _, err := q.Claim(ticket.UserCode, req); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("short code used as secret")
 	}
 	if _, err := q.Review("consumer", ticket.UserCode); !errors.Is(err, ErrUnavailable) {
@@ -35,37 +35,37 @@ func TestAssociation(t *testing.T) {
 	if err != nil || got != req {
 		t.Fatal("review mismatch", err)
 	}
-	if _, err := q.Claim(ticket.PollSecret); !errors.Is(err, ErrSlowDown) {
+	if _, err := q.Claim(ticket.PollSecret, req); !errors.Is(err, ErrSlowDown) {
 		t.Fatal("poll limit")
 	}
 	now = now.Add(pollInterval)
-	if _, err := q.Claim(ticket.PollSecret); !errors.Is(err, ErrPending) {
+	if _, err := q.Claim(ticket.PollSecret, req); !errors.Is(err, ErrPending) {
 		t.Fatal("unapproved claim")
 	}
 	wrong := req
 	wrong.Fingerprint[0] ^= 1
-	if err := q.Approve("owner", ticket.UserCode, wrong); !errors.Is(err, ErrUnavailable) {
+	if err := q.Approve("owner", ticket.UserCode, wrong, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("changed request approved")
 	}
-	if err := q.Approve("consumer", ticket.UserCode, req); !errors.Is(err, ErrUnavailable) {
+	if err := q.Approve("consumer", ticket.UserCode, req, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("unauthorized approval")
 	}
-	if err := q.Approve("owner", ticket.UserCode, req); err != nil {
+	if err := q.Approve("owner", ticket.UserCode, req, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Approve("owner", ticket.UserCode, req); !errors.Is(err, ErrUnavailable) {
+	if err := q.Approve("owner", ticket.UserCode, req, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("repeat approval")
 	}
 	now = now.Add(pollInterval)
 	other, _ := New(func(string, string) bool { return true })
-	if _, err := other.Claim(ticket.PollSecret); !errors.Is(err, ErrUnavailable) {
+	if _, err := other.Claim(ticket.PollSecret, req); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("cross-instance claim")
 	}
 	var claims atomic.Int32
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
-			a, err := q.Claim(ticket.PollSecret)
+			a, err := q.Claim(ticket.PollSecret, req)
 			if err == nil {
 				if a.Request != req || a.Subject != "owner" {
 					t.Error("wrong approval")
@@ -93,7 +93,7 @@ func TestExpiryAndRevokedApproval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := q.Approve("owner", ticket.UserCode, req); err != nil {
+		if err := q.Approve("owner", ticket.UserCode, req, ""); err != nil {
 			t.Fatal(err)
 		}
 		if expire {
@@ -102,7 +102,7 @@ func TestExpiryAndRevokedApproval(t *testing.T) {
 			now = now.Add(pollInterval)
 			allowed = false
 		}
-		if _, err := q.Claim(ticket.PollSecret); !errors.Is(err, ErrUnavailable) {
+		if _, err := q.Claim(ticket.PollSecret, req); !errors.Is(err, ErrUnavailable) {
 			t.Fatal("expired or revoked approval claimed", err)
 		}
 		allowed = true

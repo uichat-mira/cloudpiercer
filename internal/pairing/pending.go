@@ -166,13 +166,9 @@ func (q *Queue) Review(subject, code string) (Request, error) {
 	return p.request, nil
 }
 
-// Approve requires the exact request the authenticated operator reviewed.
-func (q *Queue) Approve(subject, code string, reviewed Request) error {
-	return q.ApproveWithReference(subject, code, reviewed, "")
-}
-
-// Reference is an opaque management-session identifier, never a bearer token.
-func (q *Queue) ApproveWithReference(subject, code string, reviewed Request, reference string) error {
+// Approve requires the exact reviewed request. Reference is an opaque
+// management-session identifier, never a bearer token.
+func (q *Queue) Approve(subject, code string, reviewed Request, reference string) error {
 	if len(reference) > 128 {
 		return ErrUnavailable
 	}
@@ -190,19 +186,9 @@ func (q *Queue) ApproveWithReference(subject, code string, reviewed Request, ref
 	return nil
 }
 
-// Claim consumes the association exactly once. It never signs a certificate,
-// changes a binding, or starts a connection. Those require a separate durable
-// transaction that revalidates resource authority at its commit boundary.
-func (q *Queue) Claim(secret string) (Approval, error) {
-	return q.claim(secret, nil)
-}
-
-// ClaimFor checks the immutable CSR association before consuming the ticket.
-func (q *Queue) ClaimFor(secret string, request Request) (Approval, error) {
-	return q.claim(secret, &request)
-}
-
-func (q *Queue) claim(secret string, request *Request) (Approval, error) {
+// Claim verifies the immutable request and consumes the association once.
+// Credential issuance and durable binding remain the adapter's responsibility.
+func (q *Queue) Claim(secret string, request Request) (Approval, error) {
 	if len(secret) < 26 || len(secret) > 128 {
 		return Approval{}, ErrUnavailable
 	}
@@ -212,7 +198,7 @@ func (q *Queue) claim(secret string, request *Request) (Approval, error) {
 	q.prune(now)
 	hash := sha256.Sum256([]byte(secret))
 	p := q.bySecret[hash]
-	if p == nil || (request != nil && p.request != *request) {
+	if p == nil || p.request != request {
 		return Approval{}, ErrUnavailable
 	}
 	if now.Before(p.nextPoll) {
