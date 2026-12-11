@@ -23,6 +23,7 @@ jobs:
           go mod verify
           go vet ./...
           go test -race -count=1 ./...
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-migrate-mid.py
       - name: Build Linux AMD64
         run: |
           mkdir -p dist

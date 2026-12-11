@@ -214,3 +214,42 @@ Do not advertise a generic static Linux ARM64 build as Android-compatible. Use t
 ### Remaining acceptance
 
 REL-010 remains open: real production reconnect, revocation and rotation; actual MID registration, account approval, directory/ticket flow and authorized Mira client call; at least one real third-party OAuth MCP client. The three-device standalone result does not establish general hosted readiness, installer/persistence, or actual MID enrollment. Rotate any management credential exposed during manual acceptance before broader use. Keep the existing narrow local grants and preserve the Mac baseline.
+
+### Official single-instance cutover
+
+The maintainer confirmed on 2026-12-11 that the existing official origin
+`https://cloud-piercer.tomzlab.cn` is the MID deployment. No second domain,
+gateway or server is provisioned. Standalone remains a self-hosting profile.
+
+The existing prod SSH deployment is the authorized administrative path.
+For the one-time conversion of the verified standalone pilot, configure
+the production environment secret `MID_MIGRATION_OWNER` with the
+operator-selected existing MID login name. The pinned deployment host
+also runs the current MID production service. The migration helper
+checks the reviewed deployed MID revision and uses a scoped read-only
+identity lookup (only the selected enabled account ID and current
+non-revoked desktop/mobile devices with live sessions; no password,
+session secret or other account data). It changes no MID data or code.
+Existing transport pins and the entire retired ledger are preserved.
+Only the two existing managed slot owners are mapped to the verified MID
+subject; the original Mac pilot binding remains intact. The selected
+account's active first-party terminals are explicitly granted the three
+existing narrow fixture devices. No third-party grant is created by this
+migration.
+
+With the service stopped, the helper generates a stable app ID and
+registration secret on the deployment host, validates the public MID
+JWKS fetched over HTTPS, backs up the old configuration and applies
+the new mode. Rollback is allowed only when the current ledger is still
+the exact original or migrated snapshot; an intervening change blocks
+rollback instead of restoring retired credentials. Existing host
+verification, systemd restrictions, TLS, Caddy and unrelated services
+remain unchanged. The release validates the MID manifest, browser login
+gate and rejection of the former standalone consumer credential.
+
+After successful deployment, obtain the instance registration secret
+directly on the operator-controlled host without logging or disclosing
+it, and register the existing origin with MID. Complete actual OAuth,
+directory, service credential and authorized MCP calls. Remove the
+one-time migration owner secret after the cutover. A successful release
+does not prove the application registration or tool call.
