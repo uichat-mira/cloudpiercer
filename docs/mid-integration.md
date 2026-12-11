@@ -100,9 +100,9 @@ REL-010 remains incomplete:
 
 Keep the issue open. These slices cover application/resource server, delegated OAuth and operator-approved transport credential lifecycle. MID-native controlled-device enrollment and live end-to-end acceptance remain open. Not a complete hosted product or release candidate.
 
-## Short-code association foundation (fourth slice, not wired)
+## Historical short-code association foundation (fourth slice)
 
-The local pairing queue in `internal/pairing` implements only the
+At the fourth slice, the local pairing queue in `internal/pairing` implemented only the
 short-lived human association decision. It deliberately does not expose an
 HTTP endpoint, issue a certificate, grant a device, or alter live pins.
 It uses the separation of user code and polling secret from the pinned
@@ -139,3 +139,113 @@ adapter, durable state, real credential delivery and public E2E remain open.
 ### Durable retirement ledger
 
 The existing operator-managed snapshot now restores retired device fingerprints into the registry on startup. The active pins and complete retired ledger are validated in one locked operation before publishing changes. No new database, external service, signer, or public management endpoint. The old snapshot shape without retired is rejected rather than silently treating lost history as empty. This is a credential-retirement durability improvement, not the browser pairing/verified account ownership implementation. TestBindingSnapshotRetirementSurvivesRestart covers omission, restart, active/retired overlap, attempted reassignment, and unchanged runtime on rejected updates.
+
+
+## Integrated pairing candidate (dev; issuance E2E not yet verified)
+
+The pairing workflow is wired into the existing server and Device CLI.
+No extra process or dependency: reuse the existing Go x509 leaf issuance
+routine, MID application PKCE callback and session readback, short-lived
+association queue, Registry, and device transport. The two-tier trust design
+follows the offline root / online subordinate model described in
+[Smallstep CA architecture](https://smallstep.com/docs/step-ca/).
+This does not integrate the step-ca daemon or replace the existing PKI.
+Only an explicitly provisioned direct subordinate with clientAuth-only EKU
+and pathLen=0, verified against the configured transport trust roots, is
+accepted by the pairing code. The offline root is never accepted as the
+online issuer. Do not move the existing offline root key or provision a
+different production trust boundary without the maintainer's authorization.
+
+The new flag `-pair-config` is opt-in, requires HTTPS proxy and named
+standalone registry or MID mode, and requires `-device-bindings`.
+It replaces the read-only snapshot watcher with the server as sole
+snapshot writer. The binding state file must live in a dedicated private,
+writable directory, with no concurrent external writer. The same snapshot
+stores the device owner, active pin and retired pins. A persist failure
+before rename does not publish the new registry. The atomic rename is the
+publication point; a directory sync failure is logged as a storage durability
+risk, and whole-file rollback across restarts is still an operator risk.
+Never restore an older snapshot containing withdrawn pins.
+
+The configuration has one explicitly configured management owner and a
+list of existing device slots. No dynamic resource or consumer grants.
+For standalone, owner is a local management name and admin_token_file is
+a separate high-entropy management credential file, never an MCP consumer
+token. MID mode requires the exact allowed MID account as owner and
+rejects admin_token_file; it uses the existing verified MID login and a
+short-lived browser management session, revalidates upstream application
+sessions on approval and at the binding transaction, and never falls back
+to standalone. This does not register a controlled computer as a consuming
+MID terminal, nor grant its account additional MCP scope.
+The owner must already be permitted to log into the configured MID
+application. Other consumers can retain independently configured grants.
+Multiple independent management owners in one instance are not implemented.
+
+Pairing config fields: owner, slots, issuer_cert, issuer_key, and
+admin_token_file (standalone only). Issuer certificate and key paths and
+standalone management credential path are absolute operator-provided paths.
+No credential or CA provisioning is performed by deployment. A selected
+unpaired slot starts with an empty pin; an existing manually bound slot
+cannot be silently taken over. A revoked managed slot retains its owner.
+The leaf certificate lifetime is 30 days. Replacement is explicit
+revocation followed by fresh pairing; no automatic reissuance.
+
+User journey:
+
+```sh
+cloudpiercer pair -url https://<instance-host> -id <configured-slot> -dir <new-absolute-private-directory>
+cloudpiercer device -paired-dir <same-directory> -dc-config <existing-local-grant-config>
+```
+
+The CLI prints the approval URL, short code and local request fingerprint,
+then polls with the independent secret. The browser reviews the device
+and matching fingerprint before explicit approval. After the durable
+commit, the CLI validates the returned certificate chain and local key and
+publishes the credential directory by rename. The paired device command
+uses WSS and the received transport CA via the existing verified mTLS
+implementation; local DC grants are still required. If a response is lost
+or an interruption leaves the result uncertain, do not automatically
+repeat the pairing or overwrite an active binding. The owner can revoke
+the abandoned binding in the management page and start a new association.
+The page also permits explicit revocation of owned active slots, closing
+the old transport session. No user file or general shell access is granted
+by pairing itself.
+
+### Deployment profile (prepared, not applied)
+
+The production workflow retains legacy when no deployment-mode file is
+present on an existing legacy installation. For a managed installation,
+an explicit operator-owned deployment-mode file selects standalone or mid;
+missing mode for an already-managed service is rejected. Both managed modes
+require pairing.json and state/bindings.json in the existing config
+directory, plus registry.json or mid.json. Only the state directory is
+writable by the systemd service; configured issuer and identity material
+are read-only. The HTTPS proxy forwards only the specific pairing routes
+and, in MID mode, the existing application and broker routes. Ingress
+smoke verifies the appropriate unauthenticated pairing gate, not successful
+credential enrollment. The mode and authorized signing authority must be
+prepared separately before any promotion; no credentials were provisioned
+and no production change was made for this candidate.
+
+### Verification boundary
+
+Management-only regression tests TestManagedBindingOwnership,
+TestManagementHTTPBoundaries and TestMIDPairManagementSession exercise
+synthetic fingerprints, persistent owner and retirement state, failure
+to overwrite external edits, separate administrator authority, exact
+review, cross-origin denial, one-time association, verified MID PKCE
+application login using an isolated HTTPS contract fixture, cross-account
+denial, no Basic fallback, and MID session revocation before credential
+commit. They intentionally do not issue or install a device credential.
+
+The attempted isolated full pairing issuance / real DC E2E test was
+denied by the remote execution safety boundary and was not run. Do not
+retry that denied operation through a different tool. The newly wired
+issuer, certificate delivery, actual paired device WSS and external
+client path are **not accepted** by the above tests. The candidate is not
+ready for general production use. Before promotion, an authorized
+environment must verify the complete new issuance and device workflow,
+including real MID application registration and approval, Windows and
+Termux on one instance, authenticated MCP discovery/invocation and
+revocation/reconnect; preserve the original Mac pilot. This is not
+REL-010 completion.

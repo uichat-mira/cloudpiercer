@@ -277,3 +277,18 @@ func (a *Application) checkLogin(ctx context.Context, l Login) bool {
 	var verified appIdentity
 	return a.exchange(ctx, "GET", "/v1/oauth/application-session", "", l.token, &verified) == nil && a.validIdentity(verified) && verified.Subject == l.Subject && verified.ExpiresAt.Equal(l.ExpiresAt) && a.allowed(l.Subject)
 }
+
+// BeginManagementLogin shares the existing MID authorization-code/PKCE flow.
+// The callback receives only a verified application session.
+func (a *Application) BeginManagementLogin(w http.ResponseWriter, r *http.Request, complete func(http.ResponseWriter, *http.Request, Login)) {
+	a.begin(w, r, complete)
+}
+
+// RevalidateManagementLogin does not issue a resource credential. The caller
+// must still enforce its independent device management policy.
+func (a *Application) RevalidateManagementLogin(ctx context.Context, login Login) bool {
+	return a.checkLogin(ctx, login)
+}
+func (a *Application) AllowsAccount(subject string) bool {
+	return identity(subject) && a.allowed(subject)
+}

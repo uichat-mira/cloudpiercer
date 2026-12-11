@@ -65,15 +65,53 @@ jobs:
           home="$(getent passwd "$svc" | cut -d: -f6)"
           test "$home" = /var/lib/mira-dc-poc
           cfg="$home/.config/cloudpiercer"
-          for name in server.pem server.key ca.pem device-pin token; do
-            runuser -u "$svc" -- test -r "$cfg/$name"
-          done
-          pin="$(cat "$cfg/device-pin")"
-          [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
           caddyfile=/etc/caddy/Caddyfile
           site=/etc/caddy/cloudpiercer.caddy
           unit=/etc/systemd/system/cloudpiercer.service
           binary=/opt/cloudpiercer/bin/cloudpiercer
+          for name in server.pem server.key ca.pem; do
+            runuser -u "$svc" -- test -r "$cfg/$name"
+          done
+          mode=legacy
+          if [ -e "$cfg/deployment-mode" ]; then
+            mode="$(cat "$cfg/deployment-mode")"
+          elif [ -f "$unit" ] && grep -Eq -- ' -(mid-config|registry) ' "$unit"; then
+            echo 'Explicit deployment-mode required for existing managed deployment'
+            exit 1
+          fi
+          routes='/mcp /device'
+          writable=''
+          case "$mode" in
+            legacy)
+              for name in device-pin token; do
+                runuser -u "$svc" -- test -r "$cfg/$name"
+              done
+              pin="$(cat "$cfg/device-pin")"
+              [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
+              mode_args="-device-pin $pin -token-file token"
+              ;;
+            standalone|mid)
+              for name in pairing.json state/bindings.json; do
+                runuser -u "$svc" -- test -r "$cfg/$name"
+              done
+              runuser -u "$svc" -- test -w "$cfg/state"
+              routes="$routes /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke"
+              writable="ReadWritePaths=$cfg/state"
+              mode_args='-device-bindings state/bindings.json -pair-config pairing.json'
+              if [ "$mode" = standalone ]; then
+                runuser -u "$svc" -- test -r "$cfg/registry.json"
+                mode_args="-registry registry.json $mode_args"
+              else
+                runuser -u "$svc" -- test -r "$cfg/mid.json"
+                mode_args="-mid-config mid.json $mode_args"
+                routes="$routes / /.well-known/mira-application /mira/verify-registration /auth/login /auth/callback /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server /register /authorize /oauth/consent /token /revoke"
+              fi
+              ;;
+            *)
+              echo 'Invalid explicit Cloudpiercer deployment mode'
+              exit 1
+              ;;
+          esac
           systemctl is-active --quiet caddy
           ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
           test -n "$ip"
@@ -116,13 +154,14 @@ jobs:
           User=mira-dc-poc
           Group=mira-dc-poc
           WorkingDirectory=$cfg
-          ExecStart=$binary server -https-proxy -public-host cloud-piercer.tomzlab.cn -work 127.0.0.1:18443 -http 127.0.0.1:18444 -cert server.pem -key server.key -ca ca.pem -device-pin $pin -token-file token
+          ExecStart=$binary server -https-proxy -public-host cloud-piercer.tomzlab.cn -work 127.0.0.1:18443 -http 127.0.0.1:18444 -cert server.pem -key server.key -ca ca.pem $mode_args
           Restart=on-failure
           RestartSec=3
           NoNewPrivileges=true
           PrivateTmp=true
           ProtectSystem=strict
           ProtectHome=true
+          $writable
 
           [Install]
           WantedBy=multi-user.target
@@ -139,7 +178,7 @@ jobs:
           cat > "$site.new" <<SITE
           cloud-piercer.tomzlab.cn {
               bind $ip
-              @cloudpiercer path /mcp /device
+              @cloudpiercer path $routes
               handle @cloudpiercer {
                   reverse_proxy 127.0.0.1:18444
               }
@@ -161,6 +200,16 @@ jobs:
             sleep 5
           done
           test "$status" = 401
+          if [ "$mode" != legacy ]; then
+            expected=401
+            if [ "$mode" = mid ]; then expected=303; fi
+            status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/pair/verify)"
+            test "$status" = "$expected"
+            if [ "$mode" = mid ]; then
+              status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/.well-known/mira-application)"
+              test "$status" = 200
+            fi
+          fi
           curl -fsS --max-time 5 http://127.0.0.1:3000/api/status >/dev/null
           systemctl is-active --quiet cloudpiercer
           systemctl is-active --quiet caddy

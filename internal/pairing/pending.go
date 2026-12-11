@@ -41,15 +41,17 @@ type Ticket struct {
 // Approval is an association decision only, not a device credential or a grant.
 type Approval struct {
 	Request
-	Subject string
+	Subject   string
+	Reference string
 }
 
 type pending struct {
-	request  Request
-	code     string
-	expires  time.Time
-	nextPoll time.Time
-	subject  string
+	request   Request
+	code      string
+	expires   time.Time
+	nextPoll  time.Time
+	subject   string
+	reference string
 }
 
 // Queue owns only short-lived pairing requests for one server instance.
@@ -166,6 +168,14 @@ func (q *Queue) Review(subject, code string) (Request, error) {
 
 // Approve requires the exact request the authenticated operator reviewed.
 func (q *Queue) Approve(subject, code string, reviewed Request) error {
+	return q.ApproveWithReference(subject, code, reviewed, "")
+}
+
+// Reference is an opaque management-session identifier, never a bearer token.
+func (q *Queue) ApproveWithReference(subject, code string, reviewed Request, reference string) error {
+	if len(reference) > 128 {
+		return ErrUnavailable
+	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	p, err := q.review(subject, code, q.now())
@@ -176,6 +186,7 @@ func (q *Queue) Approve(subject, code string, reviewed Request) error {
 		return ErrUnavailable
 	}
 	p.subject = subject
+	p.reference = reference
 	return nil
 }
 
@@ -183,6 +194,15 @@ func (q *Queue) Approve(subject, code string, reviewed Request) error {
 // changes a binding, or starts a connection. Those require a separate durable
 // transaction that revalidates resource authority at its commit boundary.
 func (q *Queue) Claim(secret string) (Approval, error) {
+	return q.claim(secret, nil)
+}
+
+// ClaimFor checks the immutable CSR association before consuming the ticket.
+func (q *Queue) ClaimFor(secret string, request Request) (Approval, error) {
+	return q.claim(secret, &request)
+}
+
+func (q *Queue) claim(secret string, request *Request) (Approval, error) {
 	if len(secret) < 26 || len(secret) > 128 {
 		return Approval{}, ErrUnavailable
 	}
@@ -192,7 +212,7 @@ func (q *Queue) Claim(secret string) (Approval, error) {
 	q.prune(now)
 	hash := sha256.Sum256([]byte(secret))
 	p := q.bySecret[hash]
-	if p == nil {
+	if p == nil || (request != nil && p.request != *request) {
 		return Approval{}, ErrUnavailable
 	}
 	if now.Before(p.nextPoll) {
@@ -207,5 +227,5 @@ func (q *Queue) Claim(secret string) (Approval, error) {
 		return Approval{}, ErrUnavailable
 	}
 	q.remove(hash, p)
-	return Approval{Request: p.request, Subject: p.subject}, nil
+	return Approval{Request: p.request, Subject: p.subject, Reference: p.reference}, nil
 }

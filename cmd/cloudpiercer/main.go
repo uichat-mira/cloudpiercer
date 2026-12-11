@@ -33,7 +33,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) < 2 {
-		log.Fatal("usage: cloudpiercer server|device|smoke|pair-request|pair-approve [flags]")
+		log.Fatal("usage: cloudpiercer server|device|smoke|pair|pair-request|pair-approve [flags]")
 	}
 	var err error
 	switch os.Args[1] {
@@ -43,6 +43,8 @@ func main() {
 		err = device(ctx, os.Args[2:])
 	case "smoke":
 		err = smoke(ctx, os.Args[2:])
+	case "pair":
+		err = pairClient(ctx, os.Args[2:])
 	case "pair-request":
 		err = pairRequest(os.Args[2:])
 	case "pair-approve":
@@ -141,6 +143,7 @@ func server(ctx context.Context, args []string) error {
 	registryFile := f.String("registry", "", "explicit standalone multi-device and consumer grant JSON file")
 	bindingsFile := f.String("device-bindings", "", "operator-managed complete live device pin snapshot (non-legacy)")
 	midFile := f.String("mid-config", "", "explicit MID resource server configuration")
+	pairFile := f.String("pair-config", "", "opt-in device pairing configuration")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
 	publicHost := f.String("public-host", "", "expected public HTTPS hostname in proxy mode")
@@ -219,13 +222,25 @@ func server(ctx context.Context, args []string) error {
 	defer hl.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if bindings != nil {
+	var pairingAPI *pairHTTP
+	if *pairFile != "" {
+		if legacy || !*proxy || bindings == nil {
+			return errors.New("pair-config requires named registry or MID, HTTPS proxy and device-bindings")
+		}
+		pairingAPI, err = newPairHTTP(*pairFile, "https://"+*publicHost, *ca, config, bindings, srv.Disconnect, application)
+		if err != nil {
+			return err
+		}
+	} else if bindings != nil {
 		go bindings.watch(ctx, srv.Disconnect)
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, listener) }()
 	log.Printf("reverse transport %s; waiting for registered devices", listener.Addr())
 	mux := http.NewServeMux()
+	if pairingAPI != nil {
+		pairingAPI.register(mux)
+	}
 	if *proxy {
 		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))
 	}
@@ -285,8 +300,22 @@ func device(ctx context.Context, args []string) error {
 	home := f.String("home", "", "isolated absolute trial home")
 	fixture := f.String("fixture", "", "absolute disposable fixture path")
 	dcConfig := f.String("dc-config", "", "absolute managed DC grant configuration")
+	pairedDir := f.String("paired-dir", "", "absolute directory from the pair command")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if *pairedDir != "" {
+		if *wan || *cert != "" || *key != "" || *ca != "" || *addr != "127.0.0.1:18443" {
+			return errors.New("paired-dir excludes manual connection and credential flags")
+		}
+		meta, err := loadPaired(*pairedDir)
+		if err != nil {
+			return err
+		}
+		*addr = "wss://" + strings.TrimPrefix(meta.Origin, "https://") + "/device"
+		*cert = filepath.Join(*pairedDir, "credentials", "device.pem")
+		*key = filepath.Join(*pairedDir, "credentials", "device.key")
+		*ca = filepath.Join(*pairedDir, "credentials", "ca.pem")
 	}
 	if !*wan && !strings.HasPrefix(*addr, "wss://") {
 		if err := loopback(*addr); err != nil {

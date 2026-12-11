@@ -151,24 +151,31 @@ func pairApprove(args []string) error {
 	if e != nil || e2 != nil || !bytes.Equal(expectedKey, actualKey) {
 		return errors.New("CA key mismatch")
 	}
-	now := time.Now()
-	expiry := now.Add(time.Duration(*days) * 24 * time.Hour)
-	if now.Before(parent.NotBefore) || !expiry.Before(parent.NotAfter) {
-		return errors.New("requested lifetime exceeds CA validity")
-	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	signed, err := issueDeviceLeaf(parent, signer, csr, *id, time.Duration(*days)*24*time.Hour)
 	if err != nil {
 		return err
 	}
-	serial.Add(serial, big.NewInt(1))
-	cert := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: *id}, NotBefore: now.Add(-time.Minute), NotAfter: expiry, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, BasicConstraintsValid: true}
-	signed, err := x509.CreateCertificate(rand.Reader, cert, parent, pub, signer)
-	if err != nil {
-		return err
-	}
+
 	if err := exclusivePEM(*out, "CERTIFICATE", signed, 0600); err != nil {
 		return err
 	}
 	fmt.Printf("Approved device %s leaf pin: %x\n", *id, sha256.Sum256(signed))
 	return nil
+}
+
+// Shared by offline approval and an explicitly configured dedicated device
+// issuer. Only the requested slot identity and public key are copied.
+func issueDeviceLeaf(parent *x509.Certificate, signer crypto.Signer, csr *x509.CertificateRequest, id string, ttl time.Duration) ([]byte, error) {
+	now := time.Now()
+	expiry := now.Add(ttl)
+	if now.Before(parent.NotBefore) || !expiry.Before(parent.NotAfter) {
+		return nil, errors.New("requested lifetime exceeds CA validity")
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, err
+	}
+	serial.Add(serial, big.NewInt(1))
+	cert := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: id}, NotBefore: now.Add(-time.Minute), NotAfter: expiry, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, BasicConstraintsValid: true}
+	return x509.CreateCertificate(rand.Reader, cert, parent, csr.PublicKey, signer)
 }

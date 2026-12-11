@@ -8,6 +8,9 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
+	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
@@ -15,12 +18,14 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
-// The operator-owned file is the sole live pin snapshot; account and tool
-// authorization remain in the registry configuration. No public admin API.
+// One durable snapshot owns active and retired credentials and managed owners.
+// Consumer and tool grants remain in the independent registry configuration.
 type liveBindings struct {
 	path     string
 	registry *gateway.Registry
 	applied  [32]byte
+	mu       sync.Mutex
+	snapshot pinSnapshot
 }
 
 func newLiveBindings(path string, r *gateway.Registry) (*liveBindings, error) {
@@ -31,6 +36,8 @@ func newLiveBindings(path string, r *gateway.Registry) (*liveBindings, error) {
 	return b, nil
 }
 func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	data, err := mid.ReadConfigFile(b.path)
 	if err != nil {
 		return err
@@ -39,16 +46,7 @@ func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
 	if digest == b.applied {
 		return nil
 	}
-	var snapshot struct {
-		Devices []struct {
-			ID  string  `json:"id"`
-			Pin *string `json:"pin"`
-		} `json:"devices"`
-		Retired *[]struct {
-			ID  string `json:"id"`
-			Pin string `json:"pin"`
-		} `json:"retired"`
-	}
+	var snapshot pinSnapshot
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&snapshot); err != nil {
@@ -57,28 +55,11 @@ func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
 	if err := d.Decode(new(any)); err != io.EOF {
 		return errors.New("invalid trailing pin snapshot")
 	}
-	bindings := make([]gateway.DeviceBinding, 0, len(snapshot.Devices))
-	for _, v := range snapshot.Devices {
-		if v.Pin == nil {
-			return errors.New("explicit pin or empty pin required")
-		}
-		p, err := parseOptionalPin(*v.Pin)
-		if err != nil {
-			return err
-		}
-		bindings = append(bindings, gateway.DeviceBinding{ID: v.ID, Principal: p})
+	bindings, history, err := snapshot.bindings()
+	if err != nil {
+		return err
 	}
-	if snapshot.Retired == nil {
-		return errors.New("explicit retired credential ledger required")
-	}
-	history := make([]gateway.DeviceBinding, 0, len(*snapshot.Retired))
-	for _, v := range *snapshot.Retired {
-		p, err := parsePin(v.Pin)
-		if err != nil {
-			return err
-		}
-		history = append(history, gateway.DeviceBinding{ID: v.ID, Principal: p})
-	}
+
 	retired, err := b.registry.ReplacePinSnapshot(bindings, history)
 	if err != nil {
 		return err
@@ -86,6 +67,7 @@ func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
 	for _, p := range retired {
 		disconnect(p)
 	}
+	b.snapshot = snapshot
 	b.applied = digest
 	return nil
 }
@@ -109,4 +91,146 @@ func (b *liveBindings) watch(ctx context.Context, disconnect func(transport.Prin
 			}
 		}
 	}
+}
+
+// A managed server is the only writer; operator-managed mode retains its
+// existing read-only watcher. Ownership and retirement share the pin snapshot.
+type pinEntry struct {
+	ID    string  `json:"id"`
+	Pin   *string `json:"pin"`
+	Owner string  `json:"owner,omitempty"`
+}
+type retiredEntry struct {
+	ID  string `json:"id"`
+	Pin string `json:"pin"`
+}
+type pinSnapshot struct {
+	Devices []pinEntry      `json:"devices"`
+	Retired *[]retiredEntry `json:"retired"`
+}
+
+func (s pinSnapshot) bindings() ([]gateway.DeviceBinding, []gateway.DeviceBinding, error) {
+	active := make([]gateway.DeviceBinding, 0, len(s.Devices))
+	for _, v := range s.Devices {
+		if v.Pin == nil {
+			return nil, nil, errors.New("explicit pin or empty pin required")
+		}
+		p, err := parseOptionalPin(*v.Pin)
+		if err != nil {
+			return nil, nil, err
+		}
+		active = append(active, gateway.DeviceBinding{ID: v.ID, Principal: p})
+	}
+	if s.Retired == nil {
+		return nil, nil, errors.New("explicit retired credential ledger required")
+	}
+	history := make([]gateway.DeviceBinding, 0, len(*s.Retired))
+	for _, v := range *s.Retired {
+		p, err := parsePin(v.Pin)
+		if err != nil {
+			return nil, nil, err
+		}
+		history = append(history, gateway.DeviceBinding{ID: v.ID, Principal: p})
+	}
+	return active, history, nil
+}
+func (b *liveBindings) slot(id string) (pinEntry, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, v := range b.snapshot.Devices {
+		if v.ID == id {
+			return v, true
+		}
+	}
+	return pinEntry{}, false
+}
+func (b *liveBindings) change(id, owner, expected, replacement string, disconnect func(transport.Principal)) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	next := pinSnapshot{Devices: append([]pinEntry(nil), b.snapshot.Devices...)}
+	history := append([]retiredEntry{}, (*b.snapshot.Retired)...)
+	next.Retired = &history
+	found := false
+	for i, v := range next.Devices {
+		if v.ID != id {
+			continue
+		}
+		if v.Pin == nil || *v.Pin != expected || (v.Owner != "" && v.Owner != owner) || (expected != "" && v.Owner != owner) || owner == "" || expected == replacement {
+			return errors.New("device state changed or not owned")
+		}
+		if expected != "" {
+			history = append(history, retiredEntry{ID: id, Pin: expected})
+		}
+		next.Devices[i].Pin = &replacement
+		next.Devices[i].Owner = owner
+		found = true
+		break
+	}
+	if !found {
+		return errors.New("unknown device slot")
+	}
+	active, retired, err := next.bindings()
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	removed, err := b.registry.CommitPinSnapshot(active, retired, func() error {
+		return replaceBindingFile(b.path, b.applied, data)
+	})
+	if err != nil {
+		return err
+	}
+	b.snapshot = next
+	b.applied = sha256.Sum256(data)
+	for _, p := range removed {
+		disconnect(p)
+	}
+	return nil
+}
+func replaceBindingFile(path string, expected [32]byte, data []byte) error {
+	if len(data) > 1<<20 {
+		return errors.New("binding ledger exceeds limit")
+	}
+	// Detect accidental external edits; the directory must be owned by the
+	// server operator and not shared with another writer.
+	old, err := mid.ReadConfigFile(path)
+	if err != nil {
+		return err
+	}
+	if sha256.Sum256(old) != expected {
+		return errors.New("binding snapshot changed outside managed server")
+	}
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, ".bindings-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	if err = os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	// Rename is the publication point. Do not report a failed transaction
+	// after publishing a new authoritative file.
+	d, err := os.Open(dir)
+	if err == nil {
+		err = d.Sync()
+		_ = d.Close()
+	}
+	if err != nil {
+		log.Print("binding snapshot directory sync failed; check storage durability")
+	}
+	return nil
 }

@@ -417,16 +417,35 @@ func (r *Registry) admitted(p transport.Principal) bool {
 // disables an ID without reallocating its authorization. A previously bound
 // credential cannot move to another ID within this process lifetime.
 func (r *Registry) ReplacePins(bindings []DeviceBinding) ([]transport.Principal, error) {
-	return r.replacePins(bindings, nil, false)
+	return r.replacePins(bindings, nil, false, nil)
 }
 
 // ReplacePinSnapshot restores and advances the authoritative credential
 // ledger. Retired fingerprints must remain recorded, even across restart.
 func (r *Registry) ReplacePinSnapshot(bindings, retired []DeviceBinding) ([]transport.Principal, error) {
-	return r.replacePins(bindings, retired, true)
+	return r.replacePins(bindings, retired, true, nil)
 }
 
-func (r *Registry) replacePins(bindings, history []DeviceBinding, durable bool) ([]transport.Principal, error) {
+// CommitPinSnapshot validates the same ledger, persists it, then publishes it
+// under the registry lock. A failed persistence must not change admission.
+func (r *Registry) CommitPinSnapshot(bindings, retired []DeviceBinding, persist func() error) ([]transport.Principal, error) {
+	if persist == nil {
+		return nil, errors.New("persistence required")
+	}
+	return r.replacePins(bindings, retired, true, persist)
+}
+
+func (r *Registry) IsConsumerToken(token string) bool {
+	hash := sha256.Sum256([]byte("Bearer " + token))
+	for _, grant := range r.grants {
+		if subtle.ConstantTimeCompare(hash[:], grant.TokenHash[:]) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Registry) replacePins(bindings, history []DeviceBinding, durable bool, persist func() error) ([]transport.Principal, error) {
 	r.pinMu.Lock()
 	defer r.pinMu.Unlock()
 	if len(bindings) != len(r.devices) {
@@ -476,6 +495,11 @@ func (r *Registry) replacePins(bindings, history []DeviceBinding, durable bool) 
 			if !pins[p] && ledger[p] != id {
 				return nil, errors.New("snapshot omitted retired credential")
 			}
+		}
+	}
+	if persist != nil {
+		if err := persist(); err != nil {
+			return nil, err
 		}
 	}
 	var retired []transport.Principal
