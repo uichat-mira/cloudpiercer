@@ -139,9 +139,14 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), fp) {
 		t.Fatal("review failed", w.Code)
 	}
+	if w.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Fatal("native form must preserve same-origin Origin", w.Header().Get("Referrer-Policy"))
+	}
 	form := url.Values{"code": {ticket.UserCode}, "id": {"win"}, "fingerprint": {fp}}
-	if w = call("POST", "/pair/approve", "admin", "https://foreign.invalid", form); w.Code != 403 {
-		t.Fatal("cross-origin approval", w.Code)
+	for _, origin := range []string{"https://foreign.invalid", "null", ""} {
+		if w = call("POST", "/pair/approve", "admin", origin, form); w.Code != 403 {
+			t.Fatal("untrusted approval origin", origin, w.Code)
+		}
 	}
 	form.Set("id", "other")
 	if w = call("POST", "/pair/approve", "admin", p.origin, form); w.Code != 403 {

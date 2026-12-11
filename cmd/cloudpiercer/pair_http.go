@@ -349,6 +349,10 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			data.Device = req.DeviceID
 			data.Fingerprint = hex.EncodeToString(req.Fingerprint[:])
 		}
+		// A no-referrer policy serializes Origin as null on native HTML POST
+		// navigation. Keep referrers same-origin only so legitimate forms
+		// carry the exact Origin required by the management CSRF gate.
+		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = reviewTemplate.Execute(w, data)
 		return
