@@ -412,3 +412,22 @@ No long-lived upstream session or new account system is introduced.
 
 The first-stage DCR fix cannot recover previously lost client registrations;
 a client with a pre-upgrade ID must perform fresh DCR once.
+
+
+### Consent form submission regression
+
+A real ChatGPT browser retry after fresh DCR reached consent but returned
+consent_session_missing on submission. The exact error was reproduced in
+Chromium by deliberately deleting the per-flow cookie after a successful
+authenticated consent GET. This models the observed failure; it does not
+establish why the production browser omitted its cookie.
+
+Opening consent still requires the original per-flow secure HttpOnly
+cookie. A verified GET creates a separate random one-time form proof and
+stores its digest; the cookie secret is not rendered into the page.
+POST requires the exact same-origin Origin, the current proof and the
+original flow ID; any presented cookie must match and duplicates are
+rejected. No unrendered, expired, forged, cross-origin or replayed form can
+complete authorization. A browser that loses the cookie only after the
+verified GET can complete that rendered form. PKCE, MID revalidation,
+device snapshot, explicit allow/deny and callback checks are unchanged.

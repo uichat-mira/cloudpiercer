@@ -26,7 +26,7 @@ const origin = process.argv[2];
     const anonymous=await browser.newContext({ignoreHTTPSErrors:true});
     assert.equal((await anonymous.request.get(consentURL)).status(),403);
     await anonymous.close();
-    const fields=await page.locator('form').first().locator('input[type=hidden]').evaluateAll(els=>Object.fromEntries(els.map(e=>[e.name,e.value])));
+    let fields=await page.locator('form').first().locator('input[type=hidden]').evaluateAll(els=>Object.fromEntries(els.map(e=>[e.name,e.value])));
     assert.equal(fields.decision,"allow");
     assert.equal((await context.request.post(origin+"/oauth/consent",{form:{...fields,decision:"wrong"}})).status(),403);
     const second=await context.newPage();
@@ -38,11 +38,23 @@ const origin = process.argv[2];
     await second.close();
     await page.reload();
     await page.getByRole("button",{name:"批准",exact:true}).waitFor();
+    const stale=fields;
+    fields=await page.locator('form').first().locator('input[type=hidden]').evaluateAll(els=>Object.fromEntries(els.map(e=>[e.name,e.value])));
+    assert.notEqual(fields.proof,stale.proof);
+    const submit=(form,headers={Origin:origin})=>context.request.post(origin+"/oauth/consent",{form,headers,maxRedirects:0});
+    assert.equal((await submit(stale)).status(),403);
+    assert.equal((await submit({...fields,proof:"a".repeat(43)})).status(),403);
+    assert.equal((await submit(fields,{Origin:"https://foreign.example"})).status(),403);
+    assert.equal((await submit(fields,{})).status(),403);
+    // Reproduce the observed production failure: consent GET succeeded but
+    // the corresponding cookie is not present on the subsequent POST.
+    await context.clearCookies({name:"__Host-cloudpiercer-consent-"+fields.flow});
+    assert.equal((await context.cookies(origin)).some(c=>c.name==="__Host-cloudpiercer-consent-"+fields.flow),false);
     page.on("request",r=>{if(r.url()===origin+"/oauth/consent"){const d=new URLSearchParams(r.postData());console.log("form fields:",[...d.keys()].join(","),"decision:",d.get("decision"));}});
     await page.getByRole("button",{name:"批准",exact:true}).click();
     assert.equal(await page.locator("body").innerText(),"FIXTURE_CALLBACK_OK","native browser submit");
-    assert.equal((await context.request.post(origin+"/oauth/consent",{form:fields})).status(),403);
-    console.log("NATIVE_OAUTH_CONSENT_OK; parallel consent isolation, missing cookie, mismatched flow, malformed decision and replay denied");
+    assert.equal((await submit(fields)).status(),403);
+    console.log("NATIVE_OAUTH_CONSENT_OK; parallel consent isolation, cookie loss on POST recovered, anonymous GET, stale proof, wrong origin and replay denied");
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

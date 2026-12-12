@@ -58,12 +58,13 @@ type authorization struct {
 	redirect, state, challenge string
 }
 type consent struct {
-	request authorization
-	login   Login
-	expires time.Time
-	devices []string
-	pins    map[string][32]byte
-	viewID  string
+	request     authorization
+	login       Login
+	expires     time.Time
+	devices     []string
+	pins        map[string][32]byte
+	cookieNonce string
+	formProof   [32]byte
 }
 type grant struct {
 	id              string
@@ -317,7 +318,7 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.lastUsed = time.Now()
-		b.pending[nonce] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...), pins: pins, viewID: viewID}
+		b.pending[viewID] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...), pins: pins, cookieNonce: nonce}
 		b.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: consentCookiePrefix + viewID, Value: nonce, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 		// The MID callback URL contains a spent authorization code. Render
@@ -354,22 +355,30 @@ func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
 		consentCookieError(w, r, len(cookies))
 		return
 	}
-	nonce := cookies[0].Value
+	flowID := q.Get("flow")
 	b.mu.Lock()
 	b.cleanup()
-	p, ok := b.pending[nonce]
-	b.mu.Unlock()
+	p, ok := b.pending[flowID]
 	if !ok {
+		b.mu.Unlock()
 		consentError(w, "consent_expired")
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(p.viewID), []byte(q.Get("flow"))) != 1 {
+	if subtle.ConstantTimeCompare([]byte(p.cookieNonce), []byte(cookies[0].Value)) != 1 {
+		b.mu.Unlock()
 		consentError(w, "consent_session_mismatch")
 		return
 	}
+	// The cookie is a prerequisite for opening the consent page. The
+	// same-origin form receives a different, single-use secret which is
+	// never placed in a URL or cookie. Reload invalidates the old form.
+	proof := randomValue()
+	p.formProof = sha256.Sum256([]byte(proof))
+	b.pending[flowID] = p
+	b.mu.Unlock()
 	webui.Render(w, http.StatusOK, webui.Page{
 		View: "oauth-consent", Title: "连接授权", Hosted: true,
-		ConsentNonce: nonce, ConsentFlow: p.viewID, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
+		ConsentProof: proof, ConsentFlow: flowID, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
 		ConsentSubject: p.login.Subject, ConsentDevices: p.devices,
 	})
 }
@@ -398,34 +407,46 @@ func (b *Broker) redirect(w http.ResponseWriter, r *http.Request, a authorizatio
 }
 func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	f, ok := form(w, r)
-	if !ok || len(f) != 3 || !challengePattern.MatchString(f.Get("flow")) || !challengePattern.MatchString(f.Get("nonce")) || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
+	if !ok || len(f) != 3 || !challengePattern.MatchString(f.Get("flow")) || !challengePattern.MatchString(f.Get("proof")) || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
 		consentError(w, "consent_form_invalid")
 		return
 	}
-	cookies := r.CookiesNamed(consentCookiePrefix + f.Get("flow"))
-	if len(cookies) != 1 {
+	// A form issued by an authenticated consent GET may survive a browser
+	// dropping cookies on POST. Never accept an absent/mismatched Origin,
+	// an unrendered flow, or a conflicting cookie in its place.
+	origins := r.Header.Values("Origin")
+	if len(origins) != 1 || origins[0] != b.app.origin {
+		consentError(w, "consent_origin_invalid")
+		return
+	}
+	flowID := f.Get("flow")
+	cookies := r.CookiesNamed(consentCookiePrefix + flowID)
+	if len(cookies) > 1 {
 		consentCookieError(w, r, len(cookies))
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(f.Get("nonce")), []byte(cookies[0].Value)) != 1 {
-		consentError(w, "consent_session_mismatch")
-		return
-	}
+	proof := sha256.Sum256([]byte(f.Get("proof")))
 	b.mu.Lock()
 	b.cleanup()
-	p, ok := b.pending[f.Get("nonce")]
-	if ok && subtle.ConstantTimeCompare([]byte(p.viewID), []byte(f.Get("flow"))) != 1 {
+	p, ok := b.pending[flowID]
+	if !ok {
+		b.mu.Unlock()
+		consentError(w, "consent_expired")
+		return
+	}
+	if len(cookies) == 1 && subtle.ConstantTimeCompare([]byte(cookies[0].Value), []byte(p.cookieNonce)) != 1 {
 		b.mu.Unlock()
 		consentError(w, "consent_session_mismatch")
 		return
 	}
-	delete(b.pending, f.Get("nonce"))
-	b.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: consentCookiePrefix + f.Get("flow"), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-	if !ok {
-		consentError(w, "consent_expired")
+	if p.formProof == ([32]byte{}) || subtle.ConstantTimeCompare(proof[:], p.formProof[:]) != 1 {
+		b.mu.Unlock()
+		consentError(w, "consent_proof_invalid")
 		return
 	}
+	delete(b.pending, flowID)
+	b.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: consentCookiePrefix + flowID, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	if f.Get("decision") == "deny" {
 		b.redirect(w, r, p.request, "error", "access_denied")
 		return

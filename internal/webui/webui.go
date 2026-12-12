@@ -35,7 +35,7 @@ type Page struct {
 	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin                         string
 	Code, Device, Fingerprint, Error                                          string
 	Devices                                                                   []Device
-	ConsentNonce, ConsentFlow, ConsentClient, ConsentRedirect, ConsentSubject string
+	ConsentProof, ConsentFlow, ConsentClient, ConsentRedirect, ConsentSubject string
 	ConsentDevices                                                            []string
 }
 

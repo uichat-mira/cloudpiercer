@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -498,7 +499,12 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			if consent == nil {
 				t.Fatal("consent cookie missing")
 			}
-			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "nonce": {consent.Value}, "decision": {"allow"}}, consent, false)
+			show := request("GET", cb.Header().Get("Location"), nil, consent, false)
+			proof := regexp.MustCompile("name=\"proof\" value=\"([A-Za-z0-9_-]{43})\"").FindStringSubmatch(show.Body.String())
+			if show.Code != 200 || len(proof) != 2 {
+				t.Fatal("consent page unavailable", show.Code)
+			}
+			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "proof": {proof[1]}, "decision": {"allow"}}, consent, false)
 			loc, e = url.Parse(approval.Header().Get("Location"))
 			if e != nil || approval.Code != 303 || loc.Query().Get("code") == "" {
 				t.Fatal("consent", approval.Code, e)

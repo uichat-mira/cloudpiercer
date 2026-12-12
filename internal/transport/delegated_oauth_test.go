@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -273,7 +274,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 					t.Fatalf("consent scope for %s: %s", id, content)
 				}
 			}
-			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {consent.Value}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}}.Encode()))
+			proof := regexp.MustCompile("name=\"proof\" value=\"([A-Za-z0-9_-]{43})\"").FindStringSubmatch(string(content))
+			if len(proof) != 2 {
+				t.Fatal("missing rendered consent proof")
+			}
+			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}}.Encode()))
 			if err != nil {
 				return nil, err
 			}
@@ -601,7 +606,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 		}
 		res := begin()
+		content, err := io.ReadAll(res.Body)
 		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if res.StatusCode != 200 {
 			t.Fatalf("expected consent: %d", res.StatusCode)
 		}
@@ -614,7 +623,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		if cookie == nil {
 			t.Fatal("consent cookie missing")
 		}
-		req, err := http.NewRequest("POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {cookie.Value}, "flow": {strings.TrimPrefix(cookie.Name, "__Host-cloudpiercer-consent-")}, "decision": {"deny"}}.Encode()))
+		proof := regexp.MustCompile("name=\"proof\" value=\"([A-Za-z0-9_-]{43})\"").FindStringSubmatch(string(content))
+		if len(proof) != 2 {
+			t.Fatal("missing rendered denial proof")
+		}
+		req, err := http.NewRequest("POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(cookie.Name, "__Host-cloudpiercer-consent-")}, "decision": {"deny"}}.Encode()))
 		if err != nil {
 			t.Fatal(err)
 		}

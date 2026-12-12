@@ -55,8 +55,8 @@
 <label class="field">回调地址<code class="code">{{.ConsentRedirect}}</code></label>
 <div><h2>设备访问范围</h2><p class="muted">客户端可以操作以下设备的已授权工具，包括可能的主机命令执行。</p><ul>{{range .ConsentDevices}}<li>{{.}}</li>{{end}}</ul><p class="muted">之后新增的设备不会自动加入本次授权。</p></div>
 <div class="actions">
-<form method="post" action="/oauth/consent"><input type="hidden" name="nonce" value="{{.ConsentNonce}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="allow"><button class="primary" type="submit">批准</button></form>
-<form method="post" action="/oauth/consent"><input type="hidden" name="nonce" value="{{.ConsentNonce}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="deny"><button type="submit">拒绝</button></form>
+<form method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="allow"><button class="primary" type="submit">批准</button></form>
+<form method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="deny"><button type="submit">拒绝</button></form>
 </div>
 </section></main>
 {{else if eq .View "home"}}

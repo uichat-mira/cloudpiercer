@@ -107,11 +107,12 @@ func TestConsentCookieDiagnostics(t *testing.T) {
 	for _, tc := range []struct{ method, query, cookie, reason string }{
 		{"GET", "", "", "consent_flow_invalid"},
 		{"GET", "?flow=" + strings.Repeat("a", 43), "", "consent_session_missing"},
-		{"POST", "", "", "consent_session_missing"},
+		{"POST", "", "", "consent_expired"},
 		{"POST", "", consentCookiePrefix + strings.Repeat("a", 43) + "=a; " + consentCookiePrefix + strings.Repeat("a", 43) + "=b", "consent_session_duplicate"},
 	} {
-		req := httptest.NewRequest(tc.method, "https://fixture.invalid/oauth/consent"+tc.query, strings.NewReader("nonce="+strings.Repeat("b", 43)+"&flow="+strings.Repeat("a", 43)+"&decision=deny"))
+		req := httptest.NewRequest(tc.method, "https://fixture.invalid/oauth/consent"+tc.query, strings.NewReader("proof="+strings.Repeat("b", 43)+"&flow="+strings.Repeat("a", 43)+"&decision=deny"))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", b.app.origin)
 		if tc.cookie != "" {
 			req.Header.Set("Cookie", tc.cookie)
 		}
