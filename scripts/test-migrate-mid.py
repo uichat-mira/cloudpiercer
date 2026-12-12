@@ -132,5 +132,55 @@ class MigrationTest(unittest.TestCase):
             m.apply(self.cfg,self.backup)
         self.assertFalse((self.cfg/"mid.json").exists())
 
+    def test_account_owned_migration_and_rollback(self):
+        m.prepare(self.cfg,self.stage,self.backup,lambda:self.owner)
+        m.apply(self.cfg,self.backup)
+        previous=m.read(self.cfg/"state/bindings.json")
+        mid_before=m.read(self.cfg/"mid.json")
+        pair_before=m.read(self.cfg/"pairing.json")
+        registration=(self.cfg/"registration-secret").read_bytes()
+        backup=self.stage/"owned-backup"
+        backup.mkdir()
+        mapping=self.stage/"owned-device-owners.json"
+        mapping.write_text("{}")
+        with self.assertRaises(ValueError):
+            m.prepare_owned(self.cfg,self.stage,backup)
+        mapping.write_bytes(m.dump({"pilot":self.owner["account_id"]}))
+        m.prepare_owned(self.cfg,self.stage,backup)
+        m.switch_owned(self.cfg,backup)
+        after=m.read(self.cfg/"state/bindings.json")
+        self.assertEqual(after["retired"],previous["retired"])
+        self.assertEqual([(x["id"],x["pin"]) for x in after["devices"]],[(x["id"],x["pin"]) for x in previous["devices"]])
+        self.assertTrue(all(x["owner"]==self.owner["account_id"] for x in after["devices"]))
+        cfg=m.read(self.cfg/"mid.json")
+        self.assertTrue(cfg["account_owned_devices"])
+        self.assertNotIn("devices",cfg)
+        self.assertNotIn("consumers",cfg)
+        self.assertEqual(cfg["app_id"],mid_before["app_id"])
+        self.assertEqual(m.read(self.cfg/"pairing.json"),{"issuer_cert":pair_before["issuer_cert"],"issuer_key":pair_before["issuer_key"]})
+        self.assertEqual((self.cfg/"registration-secret").read_bytes(),registration)
+        m.switch_owned(self.cfg,backup,restore=True)
+        self.assertEqual(m.read(self.cfg/"state/bindings.json"),previous)
+        self.assertEqual(m.read(self.cfg/"mid.json"),mid_before)
+        m.switch_owned(self.cfg,backup)
+        after["retired"].append({"id":"pilot","pin":"a"*64})
+        after["devices"][0]["pin"]=""
+        (self.cfg/"state/bindings.json").write_bytes(m.dump(after))
+        with self.assertRaises(ValueError):
+            m.switch_owned(self.cfg,backup,restore=True)
+        self.assertEqual(m.read(self.cfg/"state/bindings.json"),after)
+
+    def test_account_owned_refuses_implicit_grant_or_owner_change(self):
+        cfg,pair,bindings=m.build(self.registry,self.pairing,self.bindings,self.owner,self.jwks)
+        mapping={"pilot":self.owner["account_id"]}
+        with self.assertRaises(ValueError):
+            m.build_owned(cfg,pair,bindings,{"pilot":"other-account"})
+        with self.assertRaises(ValueError):
+            m.build_owned(cfg,pair,bindings,{**mapping,"windows":"other-account"})
+        cfg["consumers"][0]["devices"]=["pilot"]
+        cfg["consumers"][1]["devices"]=["pilot"]
+        with self.assertRaises(ValueError):
+            m.build_owned(cfg,pair,bindings,mapping)
+
 if __name__ == "__main__":
     unittest.main()
