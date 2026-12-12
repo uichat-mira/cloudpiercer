@@ -305,3 +305,44 @@ A failed deployment restores the prior configuration only if the ledger has
 not advanced. Never roll back a newly paired or revoked device by restoring
 an older ledger. This is a production change requiring separate promotion and
 explicit ownership confirmation; the dev candidate does not perform it.
+
+
+## REL-010-C account-owned third-party OAuth (dev candidate)
+
+The existing MCP OAuth broker is enabled automatically in account-owned MID
+mode, with no static external_consumers list. Its consent page displays the
+exact currently active device IDs for the verified MID subject. A new grant
+captures their current credential fingerprints under the registry lock and has
+its own consumer handle namespace. At invocation the current owner and pin
+must still match. Adding devices, retiring a pin, re-pairing a device with a
+replacement pin, or refreshing a delegated token does not enlarge that grant.
+Reauthorization explicitly presents the new set. Device-local tool grants are
+unchanged. An empty account or user denial returns OAuth access_denied to the
+validated callback, preserving state and issuer. Native MID tickets retain
+their existing independent verification path.
+
+The actual Go MCP SDK client negotiates 401 discovery, DCR, PKCE, MID session
+verification, consent, token exchange, SDK tool listing and an actual DC file
+read in the isolated real-DC test. It also checks foreign resources, newly
+paired devices, retirement/re-pairing, refresh without scope growth, explicit
+denial, empty accounts, token rotation/replay, and revocation. The production
+workflow checks public OAuth discovery and the resource challenge in owned mode.
+
+DCR remains a compatibility option for ChatGPT and Codex per the current
+[OpenAI authentication guide](https://developers.openai.com/plugins/build/auth).
+The [MCP 2026-07-28 release](https://blog.modelcontextprotocol.io/posts/2026-07-28/)
+deprecates DCR in favor of CIMD; this minimal slice does not implement CIMD
+or accept arbitrary client metadata URL fetches. Use DCR for this candidate.
+No live ChatGPT/Codex production login has been accepted here.
+
+The broker is deliberately process-local, with access tokens at most 300 s,
+refresh bounded by the original MID application session (at most 3600 s),
+and restart invalidation. Client registration and grant persistence, longer
+delegation, account UI and service-level revocation are REL-011-B boundaries.
+The current MID application-session endpoint verifies session validity, not
+individual service-grant status; full application revocation is checked
+online, but service-only revocation is not claimed to invalidate delegated
+grants instantly. See the actual cloud-auth prod
+[OAuth contract](https://github.com/uichat-mira/cloud-auth/blob/prod/docs/application-oauth-v1.md)
+and [service credential contract](https://github.com/uichat-mira/cloud-auth/blob/prod/docs/open-platform-service-credentials-v1.md).
+Do not mint a permanent MID session or silently bypass these limits.

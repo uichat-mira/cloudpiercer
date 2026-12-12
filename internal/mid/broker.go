@@ -76,8 +76,9 @@ type codeRecord struct {
 	expires time.Time
 }
 
-// DelegationPolicy returns an exact locally configured list and creates a
-// fresh consumer identity per approval, never impersonating a MID terminal.
+// DelegationPolicy returns an exact current resource list and creates a
+// fresh, independently constrained consumer identity per approval, never
+// impersonating a MID terminal. The handler must enforce live revocation.
 type DelegationPolicy struct {
 	Devices func(subject string) []string
 	Handler func(subject string, devices []string) http.Handler
@@ -267,7 +268,7 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 	b.app.begin(w, r, func(w http.ResponseWriter, r *http.Request, l Login) {
 		devices := b.policy.Devices(l.Subject)
 		if len(devices) == 0 {
-			http.Error(w, "resource not authorized", 403)
+			b.redirect(w, r, req, "error", "access_denied")
 			return
 		}
 		nonce := randomValue()
@@ -340,12 +341,12 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	}
 	devices := b.policy.Devices(p.login.Subject)
 	if len(devices) == 0 || !slices.Equal(devices, p.devices) || !b.app.checkLogin(r.Context(), p.login) {
-		http.Error(w, "resource not authorized", 403)
+		b.redirect(w, r, p.request, "error", "access_denied")
 		return
 	}
 	h := b.policy.Handler(p.login.Subject, devices)
 	if h == nil {
-		http.Error(w, "resource not authorized", 403)
+		b.redirect(w, r, p.request, "error", "access_denied")
 		return
 	}
 	b.mu.Lock()

@@ -302,6 +302,13 @@ jobs:
             if [ "$mode" = mid ]; then
               status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/.well-known/mira-application)"
               test "$status" = 200
+              if [ "$(python3 -c 'import json,sys; print("yes" if json.load(open(sys.argv[1])).get("account_owned_devices") is True else "no")' "$cfg/mid.json")" = yes ]; then
+                origin=https://cloud-piercer.tomzlab.cn
+                curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" "$origin/.well-known/oauth-protected-resource/mcp" | python3 -c 'import json,sys; d=json.load(sys.stdin); o=sys.argv[1]; assert d["resource"] == o+"/mcp" and d["authorization_servers"] == [o] and "cloudpiercer.access" in d["scopes_supported"]' "$origin"
+                curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" "$origin/.well-known/oauth-authorization-server" | python3 -c 'import json,sys; d=json.load(sys.stdin); o=sys.argv[1]; assert d["issuer"] == o and d["authorization_endpoint"] == o+"/authorize" and d["token_endpoint"] == o+"/token" and d["registration_endpoint"] == o+"/register" and "S256" in d["code_challenge_methods_supported"] and d["authorization_response_iss_parameter_supported"] is True' "$origin"
+                curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -D - -o /dev/null "$origin/mcp" | grep -i '^www-authenticate:' | grep -F "resource_metadata=\"$origin/.well-known/oauth-protected-resource/mcp\"" >/dev/null
+                echo 'CLOUDPIERCER_OAUTH_DISCOVERY_READY=YES'
+              fi
             fi
           fi
           if [ "$migrate" = 1 ]; then

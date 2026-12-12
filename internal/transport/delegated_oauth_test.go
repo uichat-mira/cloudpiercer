@@ -27,22 +27,41 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
-func TestDelegatedOAuth(t *testing.T) { testDelegatedOAuth(t, "") }
+func TestDelegatedOAuth(t *testing.T)      { testDelegatedOAuth(t, "", false) }
+func TestOwnedDelegatedOAuth(t *testing.T) { testDelegatedOAuth(t, "", true) }
 func TestDelegatedOAuthRealDC(t *testing.T) {
 	entry := os.Getenv("CLOUDPIERCER_DC_ENTRY")
 	if entry == "" {
 		t.Skip("set CLOUDPIERCER_DC_ENTRY")
 	}
-	testDelegatedOAuth(t, entry)
+	testDelegatedOAuth(t, entry, false)
+}
+func TestOwnedDelegatedOAuthRealDC(t *testing.T) {
+	entry := os.Getenv("CLOUDPIERCER_DC_ENTRY")
+	if entry == "" {
+		t.Skip("set CLOUDPIERCER_DC_ENTRY")
+	}
+	testDelegatedOAuth(t, entry, true)
+}
+
+type delegatedBearer struct {
+	token string
+	base  http.RoundTripper
+}
+
+func (b delegatedBearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return b.base.RoundTrip(r)
 }
 
 // The remote OAuth and MCP client are real SDK components; only the upstream
 // MID identity/session issuer is an isolated contract fixture.
-func testDelegatedOAuth(t *testing.T, entry string) {
+func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	mux := http.NewServeMux()
-	public := httptest.NewUnstartedServer(mux)
+	public := httptest.NewUnstartedServer(http.NewCrossOriginProtection().Handler(mux))
 	defer public.Close()
 	origin := "https://" + public.Listener.Addr().String()
 	resource := origin + "/mcp"
@@ -52,9 +71,11 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 	expiry := time.Now().Add(20 * time.Minute).UTC().Truncate(time.Second)
 	var midChallenge atomic.Value
 	var revoked atomic.Bool
-	identity := map[string]any{"issuer": mid.Issuer, "subject": "account-a", "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
+	var subject atomic.Value
+	subject.Store("account-a")
 	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		identity := map[string]any{"issuer": mid.Issuer, "subject": subject.Load().(string), "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
 		switch r.URL.Path {
 		case "/v1/oauth/token":
 			if r.ParseForm() != nil || r.PostForm.Get("code") != code || r.PostForm.Get("client_id") != origin+"/oauth-client" || r.PostForm.Get("redirect_uri") != origin+mid.CallbackPath {
@@ -92,13 +113,24 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc, devCfg, pins := multiCredentials(t, 2)
-	registry, err := gateway.NewMIDRegistry([]gateway.DeviceBinding{{ID: "a", Principal: pins[0]}, {ID: "b", Principal: pins[1]}}, []gateway.MIDGrant{{AccountID: "account-a", DeviceID: "terminal-a", Devices: []string{"b"}}}, verifier)
-	if err != nil {
-		t.Fatal(err)
+	sc, devCfg, pins := multiCredentials(t, 4)
+	bindings := []gateway.DeviceBinding{
+		{ID: "a", Principal: pins[0], Owner: "account-a"},
+		{ID: "b", Principal: pins[1], Owner: "account-b"},
 	}
-	// Third-party access to A must not implicitly inherit first-party B.
-	if err := registry.ConfigureExternal([]gateway.ExternalGrant{{AccountID: "account-a", Devices: []string{"a"}}}); err != nil {
+	var registry *gateway.MIDRegistry
+	if owned {
+		registry, err = gateway.NewOwnedMIDRegistry(verifier)
+		if err == nil {
+			_, err = registry.Registry().ReplacePinSnapshot(bindings, nil)
+		}
+	} else {
+		registry, err = gateway.NewMIDRegistry(bindings, []gateway.MIDGrant{{AccountID: "account-a", DeviceID: "terminal-a", Devices: []string{"b"}}}, verifier)
+		if err == nil {
+			err = registry.ConfigureExternal([]gateway.ExternalGrant{{AccountID: "account-a", Devices: []string{"a"}}})
+		}
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	srv, err := transport.NewServer(registry.Registry().TransportTLS(sc))
@@ -135,7 +167,7 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	application, err := mid.NewApplication(appID, origin, issuer.URL, enc(make([]byte, 32)), 1, func(s string) bool { return s == "account-a" }, issuer.Client().Transport)
+	application, err := mid.NewApplication(appID, origin, issuer.URL, enc(make([]byte, 32)), 1, func(s string) bool { return owned || s == "account-a" }, issuer.Client().Transport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +186,7 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 	browser := *public.Client()
 	browser.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	var clientID string
+	consentDevices := []string{"a"}
 	handler, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
 		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
 			ClientName: "SDK OAuth test", RedirectURIs: []string{"http://127.0.0.1:12345/callback"}, ApplicationType: "native", TokenEndpointAuthMethod: "none", GrantTypes: []string{"authorization_code", "refresh_token"},
@@ -190,8 +223,17 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 			}
 			content, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != 200 || !strings.Contains(string(content), "<li>a</li>") || strings.Contains(string(content), "<li>b</li>") {
+			if res.StatusCode != 200 || strings.Contains(string(content), "<li>b</li>") {
 				t.Fatalf("consent scope: %d %s", res.StatusCode, content)
+			}
+			for _, id := range []string{"a", "c"} {
+				want := false
+				for _, allowed := range consentDevices {
+					want = want || id == allowed
+				}
+				if strings.Contains(string(content), "<li>"+id+"</li>") != want {
+					t.Fatalf("consent scope for %s: %s", id, content)
+				}
 			}
 			var consent *http.Cookie
 			for _, c := range res.Cookies() {
@@ -207,6 +249,7 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 				return nil, err
 			}
 			approval.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			approval.Header.Set("Origin", origin)
 			approval.AddCookie(consent)
 			done, err := browser.Do(approval)
 			if err != nil {
@@ -256,8 +299,8 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 		t.Fatal(err)
 	}
 	token, err := ts.Token()
-	if err != nil || token.RefreshToken == "" || token.AccessToken == midToken {
-		t.Fatal("invalid resource credentials")
+	if err != nil || token.RefreshToken == "" || token.AccessToken == midToken || token.Expiry.After(expiry) || time.Until(token.Expiry) > 300*time.Second {
+		t.Fatal("invalid resource credentials or lifetime")
 	}
 	check := func(bearer string, want int) {
 		t.Helper()
@@ -326,6 +369,101 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 	if err != nil || fresh.AccessToken == rotated.Access {
 		t.Fatal("fresh grant unavailable")
 	}
+	if owned {
+		bindings = append(bindings, gateway.DeviceBinding{ID: "c", Principal: pins[2], Owner: "account-a"})
+		if _, err := registry.Registry().ReplacePinSnapshot(bindings, nil); err != nil {
+			t.Fatal(err)
+		}
+		deviceList := func(want []string) {
+			t.Helper()
+			r := call("list_devices", map[string]any{})
+			var devices []struct {
+				ID string `json:"device_id"`
+			}
+			if err := json.Unmarshal([]byte(r.Content[0].(*mcp.TextContent).Text), &devices); err != nil {
+				t.Fatal(err)
+			}
+			if len(devices) != len(want) {
+				t.Fatalf("device set: %v want %v", devices, want)
+			}
+			for i, id := range want {
+				if devices[i].ID != id {
+					t.Fatalf("device set: %v want %v", devices, want)
+				}
+			}
+		}
+		reject := func(id string) {
+			t.Helper()
+			r, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": id, "name": "read_file", "arguments": map[string]any{"path": path}}})
+			if err == nil && r != nil && !r.IsError {
+				t.Fatalf("unexpected access to %s", id)
+			}
+			if err == nil || !strings.Contains(err.Error(), "device not authorized") {
+				t.Fatalf("expected authorization denial for %s, got %v %v", id, r, err)
+			}
+		}
+		deviceList([]string{"a"})
+		reject("c")
+		retired := []gateway.DeviceBinding{bindings[0]}
+		bindings[0].Principal = transport.Principal{}
+		removed, err := registry.Registry().ReplacePinSnapshot(bindings, retired)
+		if err != nil || len(removed) != 1 || removed[0] != pins[0] {
+			t.Fatalf("retirement: %v %v", removed, err)
+		}
+		for _, p := range removed {
+			srv.Disconnect(p)
+		}
+		deviceList(nil)
+		reject("a")
+		bindings[0].Principal = pins[3]
+		if _, err := registry.Registry().ReplacePinSnapshot(bindings, retired); err != nil {
+			t.Fatal(err)
+		}
+		replacement, err := transport.NewDevice(l.Addr().String(), devCfg[3])
+		if err != nil {
+			t.Fatal(err)
+		}
+		replacementCtx, replacementStop := context.WithCancel(ctx)
+		replacementDone := make(chan error, 1)
+		go func() { replacementDone <- replacement.Run(replacementCtx, provider.ServeWork) }()
+		defer func() { replacementStop(); <-replacementDone }()
+		for deadline := time.Now().Add(5 * time.Second); ; {
+			if _, ok := srv.Lookup(pins[3]); ok {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("replacement offline")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		deviceList(nil)
+		reject("a")
+		reject("c")
+		// Refresh after the device set changes preserves the original grant.
+		refresh.Set("refresh_token", fresh.RefreshToken)
+		status, data := post("/token", refresh)
+		if status != 200 {
+			t.Fatalf("restricted grant refresh: %d", status)
+		}
+		var restricted struct {
+			Access  string `json:"access_token"`
+			Refresh string `json:"refresh_token"`
+		}
+		if err := json.Unmarshal(data, &restricted); err != nil || restricted.Access == "" || restricted.Refresh == "" {
+			t.Fatal("restricted refresh failed")
+		}
+		client, err := mcp.NewClient(&mcp.Implementation{Name: "refreshed grant", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: resource, HTTPClient: &http.Client{Transport: delegatedBearer{token: restricted.Access, base: public.Client().Transport}}, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "list_devices", Arguments: map[string]any{}})
+		client.Close()
+		if err != nil || r == nil || r.IsError || r.Content[0].(*mcp.TextContent).Text != "[]" {
+			t.Fatalf("refresh widened scope: %v %v", r, err)
+		}
+		fresh.AccessToken, fresh.RefreshToken = restricted.Access, restricted.Refresh
+		consentDevices = []string{"a", "c"}
+	}
 	if status, _ := post("/revoke", url.Values{"client_id": {clientID}, "token": {fresh.RefreshToken}}); status != 200 {
 		t.Fatal("explicit revocation failed")
 	}
@@ -335,5 +473,73 @@ func testDelegatedOAuth(t *testing.T, entry string) {
 		t.Fatal("revoked refresh accepted")
 	}
 
+	if owned {
+		r := call("call_device_tool", map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}})
+		data, _ := json.Marshal(r)
+		if !strings.Contains(string(data), marker) {
+			t.Fatalf("new consent did not authorize the replacement: %s", data)
+		}
+		ch := sha256.Sum256([]byte(strings.Repeat("v", 43)))
+		query := url.Values{"client_id": {clientID}, "redirect_uri": {"http://127.0.0.1:12345/callback"}, "response_type": {"code"}, "scope": {mid.Scope}, "state": {"denial-state"}, "code_challenge": {enc(ch[:])}, "code_challenge_method": {"S256"}, "resource": {resource}}
+		begin := func() *http.Response {
+			t.Helper()
+			start, err := browser.Get(origin + "/authorize?" + query.Encode())
+			if err != nil {
+				t.Fatal(err)
+			}
+			start.Body.Close()
+			loc, err := start.Location()
+			if err != nil || start.StatusCode != 303 || len(start.Cookies()) != 1 {
+				t.Fatalf("denial flow start %d %v", start.StatusCode, err)
+			}
+			midChallenge.Store(loc.Query().Get("code_challenge"))
+			req, err := http.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.AddCookie(start.Cookies()[0])
+			res, err := browser.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return res
+		}
+		denied := func(res *http.Response) {
+			t.Helper()
+			defer res.Body.Close()
+			loc, err := res.Location()
+			if err != nil || res.StatusCode != 303 || loc.Host != "127.0.0.1:12345" || loc.Query().Get("error") != "access_denied" || loc.Query().Get("state") != "denial-state" || loc.Query().Has("code") {
+				t.Fatalf("expected OAuth access_denied redirect: %d %v", res.StatusCode, err)
+			}
+		}
+		res := begin()
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("expected consent: %d", res.StatusCode)
+		}
+		var cookie *http.Cookie
+		for _, c := range res.Cookies() {
+			if c.Name == "__Host-cloudpiercer-consent" {
+				cookie = c
+			}
+		}
+		if cookie == nil {
+			t.Fatal("consent cookie missing")
+		}
+		req, err := http.NewRequest("POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {cookie.Value}, "decision": {"deny"}}.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", origin)
+		req.AddCookie(cookie)
+		res, err = browser.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		denied(res)
+		subject.Store("account-without-devices")
+		denied(begin())
+	}
 	t.Log("SDK OAuth discovery/DCR/PKCE/consent, real MCP device call, independent policy, refresh rotation and revocation")
 }

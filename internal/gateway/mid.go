@@ -167,6 +167,30 @@ func (m *MIDRegistry) ConfigureExternal(grants []ExternalGrant) error {
 	return nil
 }
 func (m *MIDRegistry) DelegationPolicy(lookup lookupFunc, proxy bool) (mid.DelegationPolicy, bool) {
+	if m.registry.AccountOwned() {
+		return mid.DelegationPolicy{
+			Devices: m.registry.ownedDevices,
+			Handler: func(subject string, devices []string) http.Handler {
+				// Capture the exact owned credentials approved for this client.
+				// A new device, or a revoked ID re-paired with a new credential,
+				// must never silently join an existing delegated grant.
+				pins, ok := m.registry.delegatedPins(subject, devices)
+				if !ok {
+					return nil
+				}
+				owner := rand.Text()
+				s := m.registry.routedServer(lookup,
+					func(context.Context) []string { return devices },
+					func(_ context.Context, id string) (transport.Principal, bool) {
+						approved, exists := pins[id]
+						current, owned := m.registry.ownedPin(subject, id)
+						return current, exists && owned && current == approved
+					},
+					func(context.Context) string { return owner })
+				return delegatedHandler(s, proxy)
+			},
+		}, true
+	}
 	if len(m.external) == 0 {
 		return mid.DelegationPolicy{}, false
 	}
@@ -178,13 +202,17 @@ func (m *MIDRegistry) DelegationPolicy(lookup lookupFunc, proxy bool) (mid.Deleg
 				return nil
 			}
 			s := m.registry.multiServer(g, lookup, rand.Text())
-			h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
-			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == "POST" {
-					r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
-				}
-				h.ServeHTTP(w, r)
-			})
+			return delegatedHandler(s, proxy)
 		},
 	}, true
+}
+
+func delegatedHandler(s *mcp.Server, proxy bool) http.Handler {
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
+		}
+		h.ServeHTTP(w, r)
+	})
 }
