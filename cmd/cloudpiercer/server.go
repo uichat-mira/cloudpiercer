@@ -216,12 +216,15 @@ func server(ctx context.Context, args []string) error {
 			var broker *mid.Broker
 			var err error
 			if registry.AccountOwned() {
-				broker, err = mid.NewDurableBroker(application, policy, filepath.Join(filepath.Dir(*bindingsFile), "oauth-clients.json"))
+				broker, err = mid.NewPersistentBroker(application, policy, filepath.Join(filepath.Dir(*bindingsFile), "oauth-clients.json"))
 			} else {
 				broker, err = mid.NewBroker(application, policy)
 			}
 			if err != nil {
 				return err
+			}
+			if pairingAPI != nil && registry.AccountOwned() {
+				pairingAPI.broker = broker
 			}
 			broker.Register(mux)
 			mux.Handle("/mcp", broker.Protect(hosted.Handler(srv.Lookup, *proxy, broker.Challenge())))

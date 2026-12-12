@@ -76,8 +76,8 @@
 <section class="section"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code><p class="muted">连接地址不是访问凭据。设备和工具仍受明确授权限制。</p></div></section>
 </div></main>
 {{else if eq .View "manage"}}
-<nav class="nav" aria-label="穿云管理"><a href="#devices">设备</a><a href="#pairing">配对</a><a href="#connection">接入</a></nav>
-<main><h1>我的设备</h1><p class="muted">管理本实例中你有权配对及撤销的设备。</p>
+<nav class="nav" aria-label="穿云管理"><a href="#devices">设备</a><a href="#pairing">配对</a>{{if .DelegationEnabled}}<a href="#authorizations">授权</a>{{end}}<a href="#connection">接入</a></nav>
+<main><div class="device-head"><h1>我的设备</h1>{{if .Hosted}}<form method="post" action="/pair/logout"><button type="submit">退出</button></form>{{end}}</div><p class="muted">管理本实例中你有权配对及撤销的设备。{{if .Account}} · Mira ID：{{.Account}}{{end}}</p>
 <div class="layout {{if .Code}}reviewing{{end}}">
 <section class="section" id="devices"><h2>设备</h2><div class="stack">
 {{range .Devices}}<article class="panel">
@@ -96,7 +96,16 @@
 <form class="form" method="post" action="/pair/approve"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="id" value="{{.Device}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><button class="primary" type="submit">确认配对</button></form>
 <p class="muted">配对仅建立设备连接，不扩大智能体访问权限。</p></div>{{end}}
 </div></section>
-<section class="section" id="connection"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code>{{if .Hosted}}<p class="muted">账号授权由 Mira ID 管理，设备访问范围由当前实例配置。</p><div class="actions"><a class="button" href="/auth/login">授权 Mira 终端</a><a class="button" href="{{.AuthOrigin}}/account/services">管理账号授权</a></div>{{else}}<p class="muted">使用部署者配置的独立消费凭据；管理密码不能用于 MCP。</p>{{end}}</div></section>
+{{if .DelegationEnabled}}<section class="section" id="authorizations"><h2>第三方授权</h2><div class="stack">
+{{range .Authorizations}}<article class="panel stack"><div class="device-head"><h3>{{.Client}}</h3><span class="status">有效期内</span></div>
+<p class="muted">客户端名称为自行声明。截止 {{.Expires}}；实际调用仍复核 Mira ID 与设备凭据。</p>
+<label class="field">登记回调地址<code class="code">{{.Callback}}</code></label>
+<div><h3>已批准设备</h3><ul>{{range .Devices}}<li>{{.}}</li>{{end}}</ul></div>
+<details><summary>撤销授权</summary><p class="muted">仅撤销此客户端连接，不删除设备或其他授权。</p><form method="post" action="/pair/authorization/revoke"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" type="submit">确认撤销</button></form></details>
+</article>{{else}}<div class="panel muted">暂无有效的第三方授权。</div>{{end}}
+<p class="muted">授权到期后需从客户端重新登录。新增设备不会自动加入旧授权。</p>
+</div></section>{{end}}
+<section class="section" id="connection"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code>{{if .Hosted}}<p class="muted">原生授权由 Mira ID 管理。第三方智能体可直接使用此地址，通过 OAuth 登录并批准设备访问。</p><div class="actions"><a class="button" href="/auth/login">授权 Mira 终端</a><a class="button" href="{{.AuthOrigin}}/account/services">管理账号授权</a></div>{{else}}<p class="muted">使用部署者配置的独立消费凭据；管理密码不能用于 MCP。</p>{{end}}</div></section>
 </div></div></main>
 {{else}}
 <main class="section"><section class="panel"><h1>{{.Title}}</h1><p class="muted">{{.Message}}</p><div class="actions"><a class="button primary" href="{{.Back}}">返回{{if .Managed}}设备{{else}}首页{{end}}</a></div></section></main>

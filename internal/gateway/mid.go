@@ -168,27 +168,47 @@ func (m *MIDRegistry) ConfigureExternal(grants []ExternalGrant) error {
 }
 func (m *MIDRegistry) DelegationPolicy(lookup lookupFunc, proxy bool) (mid.DelegationPolicy, bool) {
 	if m.registry.AccountOwned() {
+		snapshot := func(subject string, devices []string) map[string][32]byte {
+			pins, ok := m.registry.delegatedPins(subject, devices)
+			if !ok {
+				return nil
+			}
+			out := make(map[string][32]byte, len(pins))
+			for id, pin := range pins {
+				out[id] = [32]byte(pin)
+			}
+			return out
+		}
+		restore := func(subject string, pins map[string][32]byte) http.Handler {
+			if len(pins) == 0 || !validAccount(subject) {
+				return nil
+			}
+			devices := make([]string, 0, len(pins))
+			for id, pin := range pins {
+				if !validID.MatchString(id) || pin == ([32]byte{}) {
+					return nil
+				}
+				devices = append(devices, id)
+			}
+			slices.Sort(devices)
+			// A restart invalidates handles, never expands the approved pins.
+			owner := rand.Text()
+			s := m.registry.routedServer(lookup,
+				func(context.Context) []string { return devices },
+				func(_ context.Context, id string) (transport.Principal, bool) {
+					approved, exists := pins[id]
+					current, owned := m.registry.ownedPin(subject, id)
+					return current, exists && owned && current == transport.Principal(approved)
+				},
+				func(context.Context) string { return owner })
+			return delegatedHandler(s, proxy)
+		}
 		return mid.DelegationPolicy{
 			Devices: m.registry.ownedDevices,
 			Handler: func(subject string, devices []string) http.Handler {
-				// Capture the exact owned credentials approved for this client.
-				// A new device, or a revoked ID re-paired with a new credential,
-				// must never silently join an existing delegated grant.
-				pins, ok := m.registry.delegatedPins(subject, devices)
-				if !ok {
-					return nil
-				}
-				owner := rand.Text()
-				s := m.registry.routedServer(lookup,
-					func(context.Context) []string { return devices },
-					func(_ context.Context, id string) (transport.Principal, bool) {
-						approved, exists := pins[id]
-						current, owned := m.registry.ownedPin(subject, id)
-						return current, exists && owned && current == approved
-					},
-					func(context.Context) string { return owner })
-				return delegatedHandler(s, proxy)
+				return restore(subject, snapshot(subject, devices))
 			},
+			Snapshot: snapshot, Restore: restore,
 		}, true
 	}
 	if len(m.external) == 0 {

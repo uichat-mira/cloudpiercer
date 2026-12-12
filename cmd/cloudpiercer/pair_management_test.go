@@ -430,6 +430,123 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	if err != nil || a.Reference == "" || !p.validApproval(context.Background(), a) {
 		t.Fatal("MID reference invalid", err)
 	}
+	if owned {
+		// Exercise actual DCR, MID callback, consent, exchange and management
+		// route with the same verified browser identity as device management.
+		pin := sha256.Sum256([]byte("synthetic approved resource"))
+		policy := mid.DelegationPolicy{
+			Devices: func(s string) []string {
+				if s == "account-owner" {
+					return []string{"win"}
+				}
+				return nil
+			},
+			Handler: func(string, []string) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+			},
+			Snapshot: func(s string, ids []string) map[string][32]byte {
+				if s == "account-owner" && len(ids) == 1 && ids[0] == "win" {
+					return map[string][32]byte{"win": pin}
+				}
+				return nil
+			},
+			Restore: func(s string, pins map[string][32]byte) http.Handler {
+				if s == "account-owner" && pins["win"] == pin {
+					return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+				}
+				return nil
+			},
+		}
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		p.broker, err = mid.NewPersistentBroker(app, policy, filepath.Join(dir, "oauth-clients.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.broker.Register(mux)
+		reg := httptest.NewRequest("POST", origin+"/register", strings.NewReader("{\"client_name\":\"Fixture MCP client\",\"redirect_uris\":[\"https://client.example/callback\"],\"token_endpoint_auth_method\":\"none\",\"grant_types\":[\"authorization_code\",\"refresh_token\"]}"))
+		reg.Header.Set("Content-Type", "application/json")
+		rw := httptest.NewRecorder()
+		mux.ServeHTTP(rw, reg)
+		var registration map[string]any
+		if rw.Code != 201 || json.Unmarshal(rw.Body.Bytes(), &registration) != nil {
+			t.Fatal("DCR", rw.Code)
+		}
+		verifier := strings.Repeat("v", 43)
+		digest := sha256.Sum256([]byte(verifier))
+		query := url.Values{"client_id": {registration["client_id"].(string)}, "redirect_uri": {"https://client.example/callback"}, "state": {"fixture-state"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(digest[:])}, "resource": {origin + "/mcp"}, "scope": {mid.Scope}}
+		issue := func() {
+			t.Helper()
+			start := request("GET", "/authorize?"+query.Encode(), nil, nil, false)
+			loc, e := url.Parse(start.Header().Get("Location"))
+			if e != nil || start.Code != 303 {
+				t.Fatal("authorize", start.Code, e)
+			}
+			challenge = loc.Query().Get("code_challenge")
+			cb := request("GET", mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil, start.Result().Cookies()[0], false)
+			if cb.Code != 303 {
+				t.Fatal("callback", cb.Code)
+			}
+			var consent *http.Cookie
+			for _, c := range cb.Result().Cookies() {
+				if strings.HasPrefix(c.Name, "__Host-cloudpiercer-consent-") {
+					consent = c
+				}
+			}
+			if consent == nil {
+				t.Fatal("consent cookie missing")
+			}
+			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "nonce": {consent.Value}, "decision": {"allow"}}, consent, false)
+			loc, e = url.Parse(approval.Header().Get("Location"))
+			if e != nil || approval.Code != 303 || loc.Query().Get("code") == "" {
+				t.Fatal("consent", approval.Code, e)
+			}
+			result := request("POST", "/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {registration["client_id"].(string)}, "redirect_uri": {"https://client.example/callback"}, "code_verifier": {verifier}, "code": {loc.Query().Get("code")}, "resource": {origin + "/mcp"}}, nil, false)
+			if result.Code != 200 {
+				t.Fatal("token exchange", result.Code)
+			}
+		}
+		issue()
+		issue()
+		grants := p.broker.Authorizations("account-owner")
+		if len(grants) != 2 {
+			t.Fatal("grant list", len(grants))
+		}
+		if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "Fixture MCP client") || !strings.Contains(w.Body.String(), grants[0].ID) {
+			t.Fatal("management grant absent", w.Code)
+		}
+		subject.Store("account-foreign")
+		foreign := login(303)
+		if w := request("GET", "/pair/verify", nil, foreign, false); w.Code != 200 || strings.Contains(w.Body.String(), "Fixture MCP client") {
+			t.Fatal("foreign grant exposed", w.Code)
+		}
+		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {grants[0].ID}}, foreign, false); w.Code != 404 {
+			t.Fatal("foreign revocation accepted", w.Code)
+		}
+		subject.Store("account-owner")
+		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {grants[0].ID}}, ownerCookie, false); w.Code != 403 {
+			t.Fatal("owner admin became authorization manager", w.Code)
+		}
+		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {grants[0].ID}}, cookie, false); w.Code != 303 {
+			t.Fatal("account revocation", w.Code)
+		}
+		remaining := p.broker.Authorizations("account-owner")
+		if len(remaining) != 1 || remaining[0].ID != grants[1].ID {
+			t.Fatal("independent revocation affected another grant")
+		}
+		if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
+			t.Fatal("logout", w.Code)
+		}
+		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {remaining[0].ID}}, cookie, false); w.Code != 403 {
+			t.Fatal("logged-out cookie retained access", w.Code)
+		}
+		if len(p.broker.Authorizations("account-owner")) != 1 {
+			t.Fatal("logout revoked independent grant")
+		}
+		cookie = login(303)
+	}
 	active.Store(false)
 	if p.validApproval(context.Background(), a) {
 		t.Fatal("revoked MID session remained authorized")

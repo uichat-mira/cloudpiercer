@@ -22,7 +22,14 @@ type Device struct {
 	Bound, Online  bool
 }
 
+type Authorization struct {
+	ID, Client, Callback, Expires string
+	Devices                       []string
+}
 type Page struct {
+	Account                                                                   string
+	DelegationEnabled                                                         bool
+	Authorizations                                                            []Authorization
 	View, Title, Message, Back, Endpoint, AuthOrigin                          string
 	Hosted, Managed, OwnerEnabled                                             bool
 	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin                         string

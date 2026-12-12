@@ -387,3 +387,28 @@ or service-grant introspection using an application bearer. Grant persistence,
 independent user revocation and the management UI remain separate REL-011-B
 work. Registry capacity management also remains to be completed before broad
 public distribution.
+
+
+### REL-011-B durable third-party grant lifecycle
+
+Account-owned production mode now keeps an instance-bound DCR registry and
+an authenticated-encrypted grant snapshot in the private state directory.
+The encryption key is local to the instance; protect it and the state
+directory as credentials. Access/refresh tokens are stored as digests;
+the upstream short-lived application session is encrypted for online
+revalidation. Rotation and revocation commit the new snapshot before
+acknowledgment. Restart restores only unexpired grants and their original
+approved credential fingerprints; old handles are not restored. Pending
+browser flows and unredeemed codes remain process-local.
+
+The user management page lists only the authenticated account's third-party
+grants and supports independent revocation and local logout. It shows the
+approved device IDs and the local expiration boundary, not an assertion
+that the upstream session is currently valid. Each tool call still checks
+the upstream session and current device binding. A changed device pin
+between consent display and approval is rejected. The MID one-hour limit,
+service-only revocation gap and need for explicit reauthorization remain.
+No long-lived upstream session or new account system is introduced.
+
+The first-stage DCR fix cannot recover previously lost client registrations;
+a client with a pre-upgrade ID must perform fresh DCR once.

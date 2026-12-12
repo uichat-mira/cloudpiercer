@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -61,9 +62,12 @@ type consent struct {
 	login   Login
 	expires time.Time
 	devices []string
+	pins    map[string][32]byte
 	viewID  string
 }
 type grant struct {
+	id              string
+	pins            map[string][32]byte
 	client          *client
 	login           Login
 	handler         http.Handler
@@ -83,8 +87,10 @@ type codeRecord struct {
 // fresh, independently constrained consumer identity per approval, never
 // impersonating a MID terminal. The handler must enforce live revocation.
 type DelegationPolicy struct {
-	Devices func(subject string) []string
-	Handler func(subject string, devices []string) http.Handler
+	Devices  func(subject string) []string
+	Handler  func(subject string, devices []string) http.Handler
+	Snapshot func(subject string, devices []string) map[string][32]byte
+	Restore  func(subject string, pins map[string][32]byte) http.Handler
 }
 type Broker struct {
 	app             *Application
@@ -98,6 +104,7 @@ type Broker struct {
 	grants          map[*grant]bool
 	limit           *rate.Limiter
 	clientPath      string
+	grantStore      *grantStore
 }
 
 func NewBroker(a *Application, policy DelegationPolicy) (*Broker, error) {
@@ -288,6 +295,14 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 			b.redirect(w, r, req, "error", "access_denied")
 			return
 		}
+		var pins map[string][32]byte
+		if b.grantStore != nil {
+			pins = b.policy.Snapshot(l.Subject, devices)
+			if len(pins) != len(devices) {
+				b.redirect(w, r, req, "error", "access_denied")
+				return
+			}
+		}
 		nonce, viewID := randomValue(), randomValue()
 		b.mu.Lock()
 		b.cleanup()
@@ -302,7 +317,7 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.lastUsed = time.Now()
-		b.pending[nonce] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...), viewID: viewID}
+		b.pending[nonce] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...), pins: pins, viewID: viewID}
 		b.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: consentCookiePrefix + viewID, Value: nonce, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 		// The MID callback URL contains a spent authorization code. Render
@@ -420,7 +435,18 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 		b.redirect(w, r, p.request, "error", "access_denied")
 		return
 	}
-	h := b.policy.Handler(p.login.Subject, devices)
+	var pins map[string][32]byte
+	var h http.Handler
+	if b.grantStore != nil {
+		pins = b.policy.Snapshot(p.login.Subject, devices)
+		if !maps.Equal(p.pins, pins) {
+			b.redirect(w, r, p.request, "error", "access_denied")
+			return
+		}
+		h = b.policy.Restore(p.login.Subject, p.pins)
+	} else {
+		h = b.policy.Handler(p.login.Subject, devices)
+	}
 	if h == nil {
 		b.redirect(w, r, p.request, "error", "access_denied")
 		return
@@ -439,7 +465,7 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), p.login.ExpiresAt)
-	g := &grant{client: p.request.client, login: p.login, handler: h, ctx: ctx, cancel: cancel}
+	g := &grant{id: randomValue(), pins: pins, client: p.request.client, login: p.login, handler: h, ctx: ctx, cancel: cancel}
 	b.grants[g] = true
 	code := randomValue()
 	b.codes[sha256.Sum256([]byte(code))] = codeRecord{request: p.request, grant: g, expires: time.Now().Add(flowTTL)}
@@ -503,6 +529,11 @@ func (b *Broker) drop(g *grant) {
 	delete(b.access, g.access)
 	delete(b.refresh, g.refresh)
 	delete(b.grants, g)
+	for key, c := range b.codes {
+		if c.grant == g {
+			delete(b.codes, key)
+		}
+	}
 	for _, key := range g.spent {
 		delete(b.spentRefresh, key)
 	}
@@ -522,7 +553,7 @@ func (b *Broker) cleanup() {
 		}
 	}
 	for g := range b.grants {
-		if g.ctx.Err() != nil {
+		if g.ctx.Err() != nil || (!g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
 			b.drop(g)
 		}
 	}
@@ -545,28 +576,52 @@ func (b *Broker) cleanup() {
 	}
 
 }
-func (b *Broker) mint(g *grant) map[string]any {
+
+// Mint commits the replacement before publishing any token or changing indexes.
+func (b *Broker) mint(g *grant) (map[string]any, error) {
+	next := *g
+	next.spent = append([][32]byte(nil), g.spent...)
+	if g.refresh != ([32]byte{}) {
+		next.spent = append(next.spent, g.refresh)
+	}
+	ttl := min(300, int(time.Until(g.login.ExpiresAt).Seconds()))
+	access := accessPrefix + randomValue()
+	next.access = sha256.Sum256([]byte(access))
+	next.accessExpiry = time.Now().Add(time.Duration(ttl) * time.Second)
+	if next.accessExpiry.After(g.login.ExpiresAt) {
+		next.accessExpiry = g.login.ExpiresAt
+	}
+	result := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": ttl, "scope": Scope}
+	if g.client.refresh {
+		refresh := refreshPrefix + randomValue()
+		next.refresh = sha256.Sum256([]byte(refresh))
+		result["refresh_token"] = refresh
+	}
+	if err := b.saveGrantChange(g, &next); err != nil {
+		return nil, err
+	}
 	delete(b.access, g.access)
 	if g.refresh != ([32]byte{}) {
 		delete(b.refresh, g.refresh)
 		b.spentRefresh[g.refresh] = g
-		g.spent = append(g.spent, g.refresh)
 	}
+	g.access, g.refresh, g.accessExpiry, g.spent = next.access, next.refresh, next.accessExpiry, next.spent
 	g.client.lastUsed = time.Now()
-	ttl := min(300, int(time.Until(g.login.ExpiresAt).Seconds()))
-	access := accessPrefix + randomValue()
-	g.access = sha256.Sum256([]byte(access))
-	g.accessExpiry = time.Now().Add(time.Duration(ttl) * time.Second)
 	b.access[g.access] = g
-	result := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": ttl, "scope": Scope}
-	if g.client.refresh {
-		refresh := refreshPrefix + randomValue()
-		g.refresh = sha256.Sum256([]byte(refresh))
+	if g.refresh != ([32]byte{}) {
 		b.refresh[g.refresh] = g
-		result["refresh_token"] = refresh
 	}
-	return result
+	return result, nil
 }
+
+func (b *Broker) removeGrant(g *grant) error {
+	if err := b.saveGrantChange(g, nil); err != nil {
+		return err
+	}
+	b.drop(g)
+	return nil
+}
+
 func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 	f, ok := form(w, r)
 	if !ok || !b.resourceMatches(f) || (f.Get("scope") != "" && f.Get("scope") != Scope) {
@@ -597,8 +652,12 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 		key = sha256.Sum256([]byte(f.Get("refresh_token")))
 		if c.refresh {
 			if previous := b.spentRefresh[key]; previous != nil && previous.client == c {
-				b.drop(previous)
+				err := b.removeGrant(previous)
 				b.mu.Unlock()
+				if err != nil {
+					oauthError(w, "temporarily_unavailable", 503)
+					return
+				}
 				oauthError(w, "invalid_grant", 400)
 				return
 			}
@@ -629,22 +688,35 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
-		delete(b.codes, key)
 	} else {
 		if b.refresh[key] != g {
 			if b.spentRefresh[key] == g {
-				b.drop(g)
+				if err := b.removeGrant(g); err != nil {
+					oauthError(w, "temporarily_unavailable", 503)
+					return
+				}
 			}
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
 		if len(g.spent) >= maxRefreshRotations {
-			b.drop(g)
+			if err := b.removeGrant(g); err != nil {
+				oauthError(w, "temporarily_unavailable", 503)
+				return
+			}
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
 	}
-	jsonReply(w, b.mint(g), 200)
+	result, err := b.mint(g)
+	if err != nil {
+		oauthError(w, "temporarily_unavailable", 503)
+		return
+	}
+	if mode == "authorization_code" {
+		delete(b.codes, key)
+	}
+	jsonReply(w, result, 200)
 }
 func (b *Broker) revoke(w http.ResponseWriter, r *http.Request) {
 	f, ok := form(w, r)
@@ -665,7 +737,11 @@ func (b *Broker) revoke(w http.ResponseWriter, r *http.Request) {
 		g = b.refresh[h]
 	}
 	if g != nil && g.client == c {
-		b.drop(g)
+		if err := b.removeGrant(g); err != nil {
+			b.mu.Unlock()
+			oauthError(w, "temporarily_unavailable", 503)
+			return
+		}
 	}
 	b.mu.Unlock()
 	w.WriteHeader(200)

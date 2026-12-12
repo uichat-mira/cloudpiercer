@@ -138,6 +138,7 @@ type pairHTTP struct {
 	adminRate  *rate.Limiter
 	deviceRate *rate.Limiter
 	app        *mid.Application
+	broker     *mid.Broker
 	sessionMu  sync.Mutex
 	sessions   map[string]pairSession
 }
@@ -207,7 +208,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 }
 
 func (p *pairHTTP) register(mux *http.ServeMux) {
-	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/approve", "/pair/revoke"} {
+	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke"} {
 		mux.Handle(path, p)
 	}
 }
@@ -270,6 +271,13 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, Endpoint: p.origin + "/mcp"}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
+		data.Account = subject
+		if p.broker != nil {
+			data.DelegationEnabled = true
+			for _, g := range p.broker.Authorizations(subject) {
+				data.Authorizations = append(data.Authorizations, webui.Authorization{ID: g.ID, Client: g.Client, Callback: g.Callback, Devices: g.Devices, Expires: g.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")})
+			}
+		}
 	}
 	var slots []pinEntry
 	if p.owned {
@@ -409,6 +417,34 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid management request", 400)
+		return
+	}
+	if r.URL.Path == "/pair/logout" {
+		if p.app == nil || len(r.PostForm) != 0 {
+			http.Error(w, "invalid logout", 400)
+			return
+		}
+		p.sessionMu.Lock()
+		delete(p.sessions, reference)
+		p.sessionMu.Unlock()
+		http.SetCookie(w, &http.Cookie{Name: managementCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+		http.Redirect(w, r, "/", 303)
+		return
+	}
+	if r.URL.Path == "/pair/authorization/revoke" {
+		if p.app == nil || p.broker == nil || len(r.PostForm) != 1 || len(r.PostForm["id"]) != 1 {
+			http.Error(w, "invalid authorization request", 400)
+			return
+		}
+		if err := p.broker.RevokeAuthorization(subject, r.PostForm.Get("id")); err != nil {
+			if errors.Is(err, mid.ErrAuthorizationNotFound) {
+				http.Error(w, "authorization not found", 404)
+			} else {
+				http.Error(w, "authorization storage unavailable", 503)
+			}
+			return
+		}
+		http.Redirect(w, r, "/pair/verify#authorizations", 303)
 		return
 	}
 	id := r.PostForm.Get("id")

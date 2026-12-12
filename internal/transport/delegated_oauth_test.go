@@ -60,8 +60,8 @@ func (b delegatedBearer) RoundTrip(r *http.Request) (*http.Response, error) {
 func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	mux := http.NewServeMux()
-	public := httptest.NewUnstartedServer(http.NewCrossOriginProtection().Handler(mux))
+	var activeMux atomic.Pointer[http.ServeMux]
+	public := httptest.NewUnstartedServer(http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { activeMux.Load().ServeHTTP(w, r) })))
 	defer public.Close()
 	origin := "https://" + public.Listener.Addr().String()
 	resource := origin + "/mcp"
@@ -175,13 +175,29 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	if !ok {
 		t.Fatal("delegation not configured")
 	}
-	broker, err := mid.NewBroker(application, policy)
-	if err != nil {
+	stateDir := t.TempDir()
+	if err := os.Chmod(stateDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	application.Register(mux)
-	broker.Register(mux)
-	mux.Handle("/mcp", broker.Protect(registry.Handler(srv.Lookup, true, broker.Challenge())))
+	var broker *mid.Broker
+	restart := func() {
+		t.Helper()
+		var err error
+		if owned {
+			broker, err = mid.NewPersistentBroker(application, policy, filepath.Join(stateDir, "oauth-clients.json"))
+		} else {
+			broker, err = mid.NewBroker(application, policy)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		application.Register(mux)
+		broker.Register(mux)
+		mux.Handle("/mcp", broker.Protect(registry.Handler(srv.Lookup, true, broker.Challenge())))
+		activeMux.Store(mux)
+	}
+	restart()
 	public.StartTLS()
 	browser := *public.Client()
 	browser.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -330,6 +346,18 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	}
 	check(midToken, 401)
 	check(token.RefreshToken, 401)
+	if owned {
+		restart()
+		if got := broker.Authorizations("account-a"); len(got) != 1 || len(got[0].Devices) != 1 || got[0].Devices[0] != "a" || len(broker.Authorizations("account-b")) != 0 {
+			t.Fatalf("restored authorization directory incorrect: %v", got)
+		}
+		// The same SDK session must continue to invoke its approved device.
+		r := call("call_device_tool", map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}})
+		raw, _ := json.Marshal(r)
+		if !strings.Contains(string(raw), marker) {
+			t.Fatal("restored access could not invoke device")
+		}
+	}
 	refresh := url.Values{"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {token.RefreshToken}, "resource": {resource}}
 	post := func(path string, values url.Values) (int, []byte) {
 		t.Helper()
@@ -357,12 +385,18 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	if json.Unmarshal(data, &rotated) != nil || rotated.Access == "" || rotated.Refresh == "" || rotated.Access == token.AccessToken || rotated.Refresh == token.RefreshToken {
 		t.Fatal("rotation failed")
 	}
+	if owned {
+		restart()
+	}
 	check(token.AccessToken, 401)
 	revoked.Store(true)
 	check(rotated.Access, 401)
 	revoked.Store(false)
 	if status, _ := post("/token", refresh); status != 400 {
 		t.Fatal("refresh replay accepted")
+	}
+	if owned {
+		restart()
 	}
 	check(rotated.Access, 401)
 	refresh.Set("refresh_token", rotated.Refresh)
@@ -449,6 +483,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
+		restart()
 		deviceList(nil)
 		reject("a")
 		reject("c")
@@ -477,7 +512,22 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		fresh.AccessToken, fresh.RefreshToken = restricted.Access, restricted.Refresh
 		consentDevices = []string{"a", "c"}
 	}
-	if status, _ := post("/revoke", url.Values{"client_id": {clientID}, "token": {fresh.RefreshToken}}); status != 200 {
+	if owned {
+		grants := broker.Authorizations("account-a")
+		if len(grants) != 1 {
+			t.Fatalf("expected one authorization: %v", grants)
+		}
+		if err := broker.RevokeAuthorization("account-b", grants[0].ID); err != mid.ErrAuthorizationNotFound {
+			t.Fatal("foreign account revoked grant")
+		}
+		if err := broker.RevokeAuthorization("account-a", grants[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		restart()
+		if len(broker.Authorizations("account-a")) != 0 {
+			t.Fatal("revocation lost on restart")
+		}
+	} else if status, _ := post("/revoke", url.Values{"client_id": {clientID}, "token": {fresh.RefreshToken}}); status != 200 {
 		t.Fatal("explicit revocation failed")
 	}
 	check(fresh.AccessToken, 401)

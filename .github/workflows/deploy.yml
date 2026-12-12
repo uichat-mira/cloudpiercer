@@ -202,7 +202,7 @@ jobs:
               runuser -u "$svc" -- test -w "$cfg/state"
               python3 "$stage/prepare-owner.py" "$cfg" "$svc" "$mode"
               runuser -u "$svc" -- test -w "$cfg/state/owner"
-              routes="$routes / /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png /brand/cloudpiercer/theme.css /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke /owner /owner/login /owner/setup /owner/password /owner/application /owner/application/reveal /owner/application/rotate /owner/logout"
+              routes="$routes / /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png /brand/cloudpiercer/theme.css /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke /pair/logout /pair/authorization/revoke /owner /owner/login /owner/setup /owner/password /owner/application /owner/application/reveal /owner/application/rotate /owner/logout"
               writable="ReadWritePaths=$cfg/state"
               mode_args='-device-bindings state/bindings.json -pair-config pairing.json -owner-dir state/owner'
               if [ "$mode" = standalone ]; then
