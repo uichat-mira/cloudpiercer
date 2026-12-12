@@ -74,6 +74,17 @@ func TestApplicationRegistrationAndPKCE(t *testing.T) {
 		app.ServeHTTP(w, r)
 		return w
 	}
+	for _, path := range []string{"/", "/?utm_source=chatgpt.com", "/?", "/?utm_source=chatgpt.com&next=https%3A%2F%2Fother.example"} {
+		w := request("GET", path, "", nil)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "/brand/cloudpiercer/theme.css") || w.Header().Get("Location") != "" || strings.Contains(w.Body.String(), "other.example") {
+			t.Fatalf("landing link failed: %s status=%d", path, w.Code)
+		}
+	}
+	for _, path := range []string{ManifestPath, ProofPath, StartPath} {
+		if w := request("GET", path+"?utm_source=chatgpt.com", "", nil); w.Code != 404 {
+			t.Fatalf("protocol query restriction changed: %s status=%d", path, w.Code)
+		}
+	}
 	manifest := request("GET", ManifestPath, "", nil)
 	if manifest.Code != 200 || strings.Contains(manifest.Body.String(), secret) {
 		t.Fatal("manifest invalid or leaked secret")

@@ -159,7 +159,7 @@ func server(ctx context.Context, args []string) error {
 		} else {
 			webui.Register(mux)
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/" || r.URL.RawQuery != "" || r.URL.ForceQuery {
+				if r.URL.Path != "/" {
 					http.NotFound(w, r)
 					return
 				}

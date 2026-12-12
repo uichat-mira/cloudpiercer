@@ -102,7 +102,8 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-	if r.URL.Path != CallbackPath && (r.URL.RawQuery != "" || r.URL.ForceQuery) {
+	// Public landing links may carry campaign parameters; protocol routes retain strict query validation.
+	if r.URL.Path != "/" && r.URL.Path != CallbackPath && (r.URL.RawQuery != "" || r.URL.ForceQuery) {
 		http.NotFound(w, r)
 		return
 	}

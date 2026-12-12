@@ -254,6 +254,8 @@ jobs:
                 *) echo 'Cloudpiercer web asset check failed'; false ;;
               esac
             done
+            status="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/?utm_source=chatgpt.com')"
+            test "$status" = 200
             echo 'CLOUDPIERCER_WEB_ASSETS_READY=YES'
             if [ "$mode" = mid ]; then
               status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/.well-known/mira-application)"
