@@ -26,13 +26,13 @@ import (
 )
 
 // The broker only delegates this instance's MCP resource; MID remains the
-// identity authority. Credentials and client registrations are deliberately
-// process-local. Restart revokes them instead of resurrecting stale grants.
+// identity authority. Delegated sessions remain process-local until grant
+// persistence is enabled; durable client registration is independent.
 const (
 	ResourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
 	serverMetadataPath   = "/.well-known/oauth-authorization-server"
 	consentPath          = "/oauth/consent"
-	consentCookie        = "__Host-cloudpiercer-consent"
+	consentCookiePrefix  = "__Host-cloudpiercer-consent-"
 	accessPrefix         = "cp_at_"
 	refreshPrefix        = "cp_rt_"
 	maxClients           = 200
@@ -97,6 +97,7 @@ type Broker struct {
 	spentRefresh    map[[32]byte]*grant
 	grants          map[*grant]bool
 	limit           *rate.Limiter
+	clientPath      string
 }
 
 func NewBroker(a *Application, policy DelegationPolicy) (*Broker, error) {
@@ -217,12 +218,23 @@ func (b *Broker) register(w http.ResponseWriter, r *http.Request) {
 	}
 	b.mu.Lock()
 	b.cleanup()
-	if len(b.clients) >= maxClients {
+	limit := maxClients
+	if b.clientPath != "" {
+		limit = durableClientLimit
+	}
+	if len(b.clients) >= limit {
 		b.mu.Unlock()
 		oauthError(w, "temporarily_unavailable", 503)
 		return
 	}
 	b.clients[c.id] = c
+	if err := b.saveClients(); err != nil {
+		delete(b.clients, c.id)
+		b.mu.Unlock()
+		slog.Error("OAuth client registration persistence failed")
+		oauthError(w, "temporarily_unavailable", 503)
+		return
+	}
 	b.mu.Unlock()
 	grants := []string{"authorization_code"}
 	if c.refresh {
@@ -292,7 +304,7 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 		c.lastUsed = time.Now()
 		b.pending[nonce] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...), viewID: viewID}
 		b.mu.Unlock()
-		http.SetCookie(w, &http.Cookie{Name: consentCookie, Value: nonce, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
+		http.SetCookie(w, &http.Cookie{Name: consentCookiePrefix + viewID, Value: nonce, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 		// The MID callback URL contains a spent authorization code. Render
 		// only after a fresh same-origin navigation to the consent endpoint.
 		http.Redirect(w, r, consentPath+"?flow="+viewID, http.StatusSeeOther)
@@ -306,11 +318,25 @@ func consentError(w http.ResponseWriter, reason string) {
 	webui.Render(w, http.StatusForbidden, webui.Page{Title: "授权未完成", Message: "授权请求无效或已过期，请返回原客户端重新发起连接。错误：" + reason, Back: "/", Hosted: true})
 }
 
+func consentCookieError(w http.ResponseWriter, r *http.Request, count int) {
+	reason := "consent_session_missing"
+	if count > 1 {
+		reason = "consent_session_duplicate"
+	}
+	// Log only the request method and number of matching cookies, not their values.
+	slog.Warn("OAuth consent cookie count", "method", r.Method, "count", count)
+	consentError(w, reason)
+}
+
 func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
-	cookies := r.CookiesNamed(consentCookie)
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(q) != 1 || len(q["flow"]) != 1 || !challengePattern.MatchString(q.Get("flow")) || len(cookies) != 1 {
-		consentError(w, "consent_session_missing")
+	if err != nil || len(q) != 1 || len(q["flow"]) != 1 || !challengePattern.MatchString(q.Get("flow")) {
+		consentError(w, "consent_flow_invalid")
+		return
+	}
+	cookies := r.CookiesNamed(consentCookiePrefix + q.Get("flow"))
+	if len(cookies) != 1 {
+		consentCookieError(w, r, len(cookies))
 		return
 	}
 	nonce := cookies[0].Value
@@ -328,7 +354,7 @@ func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
 	}
 	webui.Render(w, http.StatusOK, webui.Page{
 		View: "oauth-consent", Title: "连接授权", Hosted: true,
-		ConsentNonce: nonce, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
+		ConsentNonce: nonce, ConsentFlow: p.viewID, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
 		ConsentSubject: p.login.Subject, ConsentDevices: p.devices,
 	})
 }
@@ -357,13 +383,13 @@ func (b *Broker) redirect(w http.ResponseWriter, r *http.Request, a authorizatio
 }
 func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	f, ok := form(w, r)
-	cookies := r.CookiesNamed(consentCookie)
-	if !ok || len(f) != 2 || !f.Has("nonce") || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
+	if !ok || len(f) != 3 || !challengePattern.MatchString(f.Get("flow")) || !challengePattern.MatchString(f.Get("nonce")) || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
 		consentError(w, "consent_form_invalid")
 		return
 	}
+	cookies := r.CookiesNamed(consentCookiePrefix + f.Get("flow"))
 	if len(cookies) != 1 {
-		consentError(w, "consent_session_missing")
+		consentCookieError(w, r, len(cookies))
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(f.Get("nonce")), []byte(cookies[0].Value)) != 1 {
@@ -373,9 +399,14 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	b.cleanup()
 	p, ok := b.pending[f.Get("nonce")]
+	if ok && subtle.ConstantTimeCompare([]byte(p.viewID), []byte(f.Get("flow"))) != 1 {
+		b.mu.Unlock()
+		consentError(w, "consent_session_mismatch")
+		return
+	}
 	delete(b.pending, f.Get("nonce"))
 	b.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: consentCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: consentCookiePrefix + f.Get("flow"), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	if !ok {
 		consentError(w, "consent_expired")
 		return
@@ -495,7 +526,11 @@ func (b *Broker) cleanup() {
 			b.drop(g)
 		}
 	}
-	// Idle DCR records cannot permanently exhaust the bounded registry.
+	// Durable DCR registrations must survive user inactivity and restarts.
+	// The bounded in-memory fixture retains its original idle cleanup.
+	if b.clientPath != "" {
+		return
+	}
 	busy := map[*client]bool{}
 	for _, p := range b.pending {
 		busy[p.request.client] = true

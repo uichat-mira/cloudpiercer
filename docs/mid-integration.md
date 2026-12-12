@@ -359,3 +359,31 @@ session revalidation and resource checks remain mandatory. Rejection diagnostics
 record reason codes without credentials. The browser regression is opt-in via
 CLOUDPIERCER_PLAYWRIGHT_MODULE and CLOUDPIERCER_CHROME, running TestBrokerBrowser
 in internal/mid. Live ChatGPT retest remains necessary.
+
+
+## REL-011-B first slice: durable registration and isolated consent
+
+Account-owned MID startup opens state/oauth-clients.json alongside the
+authoritative binding ledger. DCR metadata and client-secret digests are
+committed atomically before a successful registration response. Restarts and
+idle users no longer delete registered clients. The store is instance-bound,
+private, bounded to 4096 records and validated on startup; a failed write
+returns 503 without issuing a client. No raw client secret is stored. Old
+process-local registrations already lost before this release cannot be
+reconstructed and require fresh registration.
+
+Each pending consent has its own __Host- cookie identified by its random
+flow ID. The independent nonce, flow ID, exact callback, PKCE, same-origin
+protection and MID session revalidation are retained. Completing one pending
+consent does not delete another. Diagnostics distinguish missing, duplicate,
+malformed and mismatched consent state without recording credentials.
+Chromium regression exercises two real pending approvals in the same browser.
+The specific production cookie failure has not yet been reproduced.
+
+This slice deliberately does not restore access/refresh grants across restart
+or extend MID application sessions. MID currently exposes session revalidation
+and full application revocation, not a long-term delegated session refresh
+or service-grant introspection using an application bearer. Grant persistence,
+independent user revocation and the management UI remain separate REL-011-B
+work. Registry capacity management also remains to be completed before broad
+public distribution.

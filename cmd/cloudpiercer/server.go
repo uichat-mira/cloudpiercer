@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -212,7 +213,13 @@ func server(ctx context.Context, args []string) error {
 	if hosted != nil {
 		application.Register(mux)
 		if policy, enabled := hosted.DelegationPolicy(srv.Lookup, *proxy); enabled {
-			broker, err := mid.NewBroker(application, policy)
+			var broker *mid.Broker
+			var err error
+			if registry.AccountOwned() {
+				broker, err = mid.NewDurableBroker(application, policy, filepath.Join(filepath.Dir(*bindingsFile), "oauth-clients.json"))
+			} else {
+				broker, err = mid.NewBroker(application, policy)
+			}
 			if err != nil {
 				return err
 			}

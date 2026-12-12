@@ -23,13 +23,13 @@ type Device struct {
 }
 
 type Page struct {
-	View, Title, Message, Back, Endpoint, AuthOrigin             string
-	Hosted, Managed, OwnerEnabled                                bool
-	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin            string
-	Code, Device, Fingerprint, Error                             string
-	Devices                                                      []Device
-	ConsentNonce, ConsentClient, ConsentRedirect, ConsentSubject string
-	ConsentDevices                                               []string
+	View, Title, Message, Back, Endpoint, AuthOrigin                          string
+	Hosted, Managed, OwnerEnabled                                             bool
+	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin                         string
+	Code, Device, Fingerprint, Error                                          string
+	Devices                                                                   []Device
+	ConsentNonce, ConsentFlow, ConsentClient, ConsentRedirect, ConsentSubject string
+	ConsentDevices                                                            []string
 }
 
 // Render keeps the original no-script policy. Only the exact same-origin

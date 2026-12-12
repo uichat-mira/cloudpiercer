@@ -226,7 +226,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 			var consent *http.Cookie
 			for _, c := range res.Cookies() {
-				if c.Name == "__Host-cloudpiercer-consent" {
+				if strings.HasPrefix(c.Name, "__Host-cloudpiercer-consent-") {
 					consent = c
 				}
 			}
@@ -257,7 +257,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 					t.Fatalf("consent scope for %s: %s", id, content)
 				}
 			}
-			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {consent.Value}, "decision": {"allow"}}.Encode()))
+			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {consent.Value}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}}.Encode()))
 			if err != nil {
 				return nil, err
 			}
@@ -520,7 +520,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 			var consent *http.Cookie
 			for _, c := range res.Cookies() {
-				if c.Name == "__Host-cloudpiercer-consent" {
+				if strings.HasPrefix(c.Name, "__Host-cloudpiercer-consent-") {
 					consent = c
 				}
 			}
@@ -557,14 +557,14 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		}
 		var cookie *http.Cookie
 		for _, c := range res.Cookies() {
-			if c.Name == "__Host-cloudpiercer-consent" {
+			if strings.HasPrefix(c.Name, "__Host-cloudpiercer-consent-") {
 				cookie = c
 			}
 		}
 		if cookie == nil {
 			t.Fatal("consent cookie missing")
 		}
-		req, err := http.NewRequest("POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {cookie.Value}, "decision": {"deny"}}.Encode()))
+		req, err := http.NewRequest("POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {cookie.Value}, "flow": {strings.TrimPrefix(cookie.Name, "__Host-cloudpiercer-consent-")}, "decision": {"deny"}}.Encode()))
 		if err != nil {
 			t.Fatal(err)
 		}
