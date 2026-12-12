@@ -7,8 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/webui"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -59,6 +61,7 @@ type consent struct {
 	login   Login
 	expires time.Time
 	devices []string
+	viewID  string
 }
 type grant struct {
 	client          *client
@@ -132,6 +135,8 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.register(w, r)
 	case r.URL.Path == "/authorize" && r.Method == "GET":
 		b.authorize(w, r)
+	case r.URL.Path == consentPath && r.Method == "GET":
+		b.showConsent(w, r)
 	case r.URL.Path == consentPath && r.Method == "POST":
 		b.approve(w, r)
 	case r.URL.Path == "/token" && r.Method == "POST":
@@ -271,7 +276,7 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 			b.redirect(w, r, req, "error", "access_denied")
 			return
 		}
-		nonce := randomValue()
+		nonce, viewID := randomValue(), randomValue()
 		b.mu.Lock()
 		b.cleanup()
 		if len(b.pending) >= maxPending {
@@ -285,16 +290,48 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.lastUsed = time.Now()
-		b.pending[nonce] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...)}
+		b.pending[nonce] = consent{request: req, login: l, expires: time.Now().Add(flowTTL), devices: append([]string(nil), devices...), viewID: viewID}
 		b.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: consentCookie, Value: nonce, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = consentPage.Execute(w, map[string]any{"Nonce": nonce, "Client": c.name, "Redirect": req.redirect, "Devices": devices, "Subject": l.Subject})
+		// The MID callback URL contains a spent authorization code. Render
+		// only after a fresh same-origin navigation to the consent endpoint.
+		http.Redirect(w, r, consentPath+"?flow="+viewID, http.StatusSeeOther)
 	})
 }
 
-var consentPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>穿云授权</title><h1>允许客户端访问穿云？</h1><p>账号：{{.Subject}}</p><p>客户端（自行声明）：{{.Client}}</p><p>回调：{{.Redirect}}</p><p>允许操作下列设备的已授权工具，包括可能的主机命令执行：</p><ul>{{range .Devices}}<li>{{.}}</li>{{end}}</ul><form method="post" action="/oauth/consent"><input type="hidden" name="nonce" value="{{.Nonce}}"><button name="decision" value="allow">批准</button><button name="decision" value="deny">拒绝</button></form></html>`))
+// Error reasons are safe for diagnostics: never log cookies, codes, form
+// bodies, redirects or credentials.
+func consentError(w http.ResponseWriter, reason string) {
+	slog.Warn("OAuth consent rejected", "reason", reason)
+	webui.Render(w, http.StatusForbidden, webui.Page{Title: "授权未完成", Message: "授权请求无效或已过期，请返回原客户端重新发起连接。错误：" + reason, Back: "/", Hosted: true})
+}
+
+func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
+	cookies := r.CookiesNamed(consentCookie)
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(q) != 1 || len(q["flow"]) != 1 || !challengePattern.MatchString(q.Get("flow")) || len(cookies) != 1 {
+		consentError(w, "consent_session_missing")
+		return
+	}
+	nonce := cookies[0].Value
+	b.mu.Lock()
+	b.cleanup()
+	p, ok := b.pending[nonce]
+	b.mu.Unlock()
+	if !ok {
+		consentError(w, "consent_expired")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(p.viewID), []byte(q.Get("flow"))) != 1 {
+		consentError(w, "consent_session_mismatch")
+		return
+	}
+	webui.Render(w, http.StatusOK, webui.Page{
+		View: "oauth-consent", Title: "连接授权", Hosted: true,
+		ConsentNonce: nonce, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
+		ConsentSubject: p.login.Subject, ConsentDevices: p.devices,
+	})
+}
 
 func form(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -321,8 +358,16 @@ func (b *Broker) redirect(w http.ResponseWriter, r *http.Request, a authorizatio
 func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	f, ok := form(w, r)
 	cookies := r.CookiesNamed(consentCookie)
-	if !ok || len(f) != 2 || len(cookies) != 1 || subtle.ConstantTimeCompare([]byte(f.Get("nonce")), []byte(cookies[0].Value)) != 1 || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
-		http.Error(w, "invalid consent", 403)
+	if !ok || len(f) != 2 || !f.Has("nonce") || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
+		consentError(w, "consent_form_invalid")
+		return
+	}
+	if len(cookies) != 1 {
+		consentError(w, "consent_session_missing")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(f.Get("nonce")), []byte(cookies[0].Value)) != 1 {
+		consentError(w, "consent_session_mismatch")
 		return
 	}
 	b.mu.Lock()
@@ -332,7 +377,7 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	b.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: consentCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	if !ok {
-		http.Error(w, "expired consent", 403)
+		consentError(w, "consent_expired")
 		return
 	}
 	if f.Get("decision") == "deny" {

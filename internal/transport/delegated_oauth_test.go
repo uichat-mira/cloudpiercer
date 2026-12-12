@@ -221,6 +221,28 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if err != nil {
 				return nil, err
 			}
+			if res.StatusCode != 303 || !strings.HasPrefix(res.Header.Get("Location"), "/oauth/consent?flow=") {
+				t.Fatalf("callback must redirect to clean consent URL: %d", res.StatusCode)
+			}
+			var consent *http.Cookie
+			for _, c := range res.Cookies() {
+				if c.Name == "__Host-cloudpiercer-consent" {
+					consent = c
+				}
+			}
+			res.Body.Close()
+			if consent == nil {
+				t.Fatal("missing consent cookie")
+			}
+			show, err := http.NewRequestWithContext(ctx, "GET", origin+res.Header.Get("Location"), nil)
+			if err != nil {
+				return nil, err
+			}
+			show.AddCookie(consent)
+			res, err = browser.Do(show)
+			if err != nil {
+				return nil, err
+			}
 			content, _ := io.ReadAll(res.Body)
 			res.Body.Close()
 			if res.StatusCode != 200 || strings.Contains(string(content), "<li>b</li>") {
@@ -234,15 +256,6 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				if strings.Contains(string(content), "<li>"+id+"</li>") != want {
 					t.Fatalf("consent scope for %s: %s", id, content)
 				}
-			}
-			var consent *http.Cookie
-			for _, c := range res.Cookies() {
-				if c.Name == "__Host-cloudpiercer-consent" {
-					consent = c
-				}
-			}
-			if consent == nil {
-				t.Fatal("missing consent cookie")
 			}
 			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"nonce": {consent.Value}, "decision": {"allow"}}.Encode()))
 			if err != nil {
@@ -502,6 +515,31 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if res.StatusCode != 303 || !strings.HasPrefix(res.Header.Get("Location"), "/oauth/consent?flow=") {
+				return res
+			}
+			var consent *http.Cookie
+			for _, c := range res.Cookies() {
+				if c.Name == "__Host-cloudpiercer-consent" {
+					consent = c
+				}
+			}
+			res.Body.Close()
+			if consent == nil {
+				t.Fatal("missing consent cookie")
+			}
+			show, err := http.NewRequest("GET", origin+res.Header.Get("Location"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			show.AddCookie(consent)
+			res, err = browser.Do(show)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Preserve callback cookie for the fixture caller, without
+			// making the actual page issue a new session cookie.
+			res.Header.Add("Set-Cookie", consent.String())
 			return res
 		}
 		denied := func(res *http.Response) {

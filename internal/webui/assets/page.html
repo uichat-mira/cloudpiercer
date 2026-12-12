@@ -47,6 +47,18 @@
 <label class="field">新密码<input type="password" name="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
 <label class="field">确认新密码<input type="password" name="confirm" required minlength="12" maxlength="200" autocomplete="new-password"></label>
 <button>修改密码</button></form><p class="muted">改密将注销全部旧管理员会话。</p></div></section></div></main>
+{{else if eq .View "oauth-consent"}}
+<main class="owner-shell"><h1>允许客户端访问穿云？</h1><p class="muted">通过 Mira ID 确认身份后，为此客户端单独授权。</p>
+<section class="section panel stack">
+<label class="field">客户端（自行声明）<code class="code">{{.ConsentClient}}</code></label>
+<label class="field">Mira ID 账号<code class="code">{{.ConsentSubject}}</code></label>
+<label class="field">回调地址<code class="code">{{.ConsentRedirect}}</code></label>
+<div><h2>设备访问范围</h2><p class="muted">客户端可以操作以下设备的已授权工具，包括可能的主机命令执行。</p><ul>{{range .ConsentDevices}}<li>{{.}}</li>{{end}}</ul><p class="muted">之后新增的设备不会自动加入本次授权。</p></div>
+<div class="actions">
+<form method="post" action="/oauth/consent"><input type="hidden" name="nonce" value="{{.ConsentNonce}}"><input type="hidden" name="decision" value="allow"><button class="primary" type="submit">批准</button></form>
+<form method="post" action="/oauth/consent"><input type="hidden" name="nonce" value="{{.ConsentNonce}}"><input type="hidden" name="decision" value="deny"><button type="submit">拒绝</button></form>
+</div>
+</section></main>
 {{else if eq .View "home"}}
 <main>
 <section class="hero"><span class="kicker">THE PIERCE</span><h1>让智能体触及<br>你的计算机。</h1>

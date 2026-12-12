@@ -346,3 +346,16 @@ grants instantly. See the actual cloud-auth prod
 [OAuth contract](https://github.com/uichat-mira/cloud-auth/blob/prod/docs/application-oauth-v1.md)
 and [service credential contract](https://github.com/uichat-mira/cloud-auth/blob/prod/docs/open-platform-service-credentials-v1.md).
 Do not mint a permanent MID session or silently bypass these limits.
+
+### REL-010-C browser consent correction
+
+Production ChatGPT reached the consent page for the real MID account and three
+owned devices, but the browser submission returned invalid consent. The precise
+trigger was not reproduced in the isolated Chromium fixture. The callback now
+redirects to a separate consent page bound to both a public flow identifier and
+the secure HttpOnly cookie; the page uses the shared Web UI and separate
+explicit approve/deny forms. The one-time nonce, cookie matching, upstream
+session revalidation and resource checks remain mandatory. Rejection diagnostics
+record reason codes without credentials. The browser regression is opt-in via
+CLOUDPIERCER_PLAYWRIGHT_MODULE and CLOUDPIERCER_CHROME, running TestBrokerBrowser
+in internal/mid. Live ChatGPT retest remains necessary.
