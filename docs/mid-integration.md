@@ -287,3 +287,21 @@ The prior static MID configuration is deliberately retained only as an explicit
 transition path until the production ledger is migrated; standalone is unchanged.
 No production migration, live MID multi-account acceptance or third-party OAuth
 acceptance is asserted by these tests.
+
+
+### Account-owned production transition
+
+The existing production deploy workflow accepts an optional manual dispatch
+input, owned_device_owners: a JSON object mapping exactly the previously
+unowned device IDs to explicitly verified MID subjects. An empty input is an
+ordinary deployment and does not change device ownership. Use an explicit
+empty JSON object only when all existing devices already have verified owners.
+The input contains identifiers, not passwords, tokens or registration secrets.
+
+The migration requires existing MID mode, stops the service, preserves the
+instance identity and all existing device/retirement fingerprints, rejects
+account-grant mismatches, and stores a private pre/post configuration backup.
+A failed deployment restores the prior configuration only if the ledger has
+not advanced. Never roll back a newly paired or revoked device by restoring
+an older ledger. This is a production change requiring separate promotion and
+explicit ownership confirmation; the dev candidate does not perform it.

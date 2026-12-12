@@ -1,6 +1,12 @@
 name: Deploy Cloudpiercer
 on:
   workflow_dispatch:
+    inputs:
+      owned_device_owners:
+        description: 'Explicit JSON owner mapping for previously unowned device IDs (blank: ordinary deploy)'
+        type: string
+        required: false
+        default: ''
   push:
     branches: [prod]
 permissions:
@@ -38,6 +44,7 @@ jobs:
           SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           MID_MIGRATION_OWNER: ${{ secrets.MID_MIGRATION_OWNER }}
+          OWNED_DEVICE_OWNERS: ${{ inputs.owned_device_owners }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -46,7 +53,7 @@ jobs:
           test -n "$SSHPASS"
           command -v sshpass >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; }
           known="$(mktemp)"
-          trap 'rm -f "$known" dist/mid-owner' EXIT
+          trap 'rm -f "$known" dist/mid-owner dist/owned-device-owners.json' EXIT
           ssh-keyscan -T 10 -p "$DEPLOY_PORT" -t ed25519 "$DEPLOY_HOST" > "$known" 2>/dev/null
           test "$(ssh-keygen -lf "$known" -E sha256 | awk '{print $2}')" = 'SHA256:LzRVFR3TFXDRb2pSyNuIpRr+mbP8OBhQnwGS9hqbHMw'
           opts=(-o "UserKnownHostsFile=$known" -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o PubkeyAuthentication=no)
@@ -59,6 +66,10 @@ jobs:
           if [ -n "$MID_MIGRATION_OWNER" ]; then
             (umask 077; printf '%s\n' "$MID_MIGRATION_OWNER" > dist/mid-owner)
             sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/mid-owner scripts/migrate-mid.py "$target:$stage/"
+          fi
+          if [ -n "$OWNED_DEVICE_OWNERS" ]; then
+            (umask 077; printf '%s\n' "$OWNED_DEVICE_OWNERS" > dist/owned-device-owners.json)
+            sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/owned-device-owners.json scripts/migrate-mid.py "$target:$stage/"
           fi
           sshpass -e ssh -p "$DEPLOY_PORT" "${opts[@]}" "$target" "bash -s -- '$stage'" <<'REMOTE'
           set -Eeuo pipefail
@@ -90,6 +101,7 @@ jobs:
           fi
           migrate=0
           migration_applied=0
+          owned_migration_applied=0
           if [ -f "$stage/mid-owner" ]; then
             case "$mode" in
               standalone)
@@ -101,6 +113,11 @@ jobs:
               mid) ;;
               *) echo 'MID migration requires a managed standalone deployment'; exit 1 ;;
             esac
+          fi
+          if [ -f "$stage/owned-device-owners.json" ]; then
+            test "$mode" = mid
+            test "$migrate" = 0
+            test -f "$stage/migrate-mid.py"
           fi
           systemctl is-active --quiet caddy
           ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
@@ -120,6 +137,12 @@ jobs:
             if ! systemctl stop cloudpiercer || systemctl is-active --quiet cloudpiercer; then
               echo 'Rollback refused: service did not stop'
               exit "$status"
+            fi
+            if [ "$owned_migration_applied" = 1 ]; then
+              if ! python3 "$stage/migrate-mid.py" restore-owned "$cfg" "$stage" "$backup/owned"; then
+                echo 'Account ownership rollback refused: ledger or configuration changed; service remains stopped'
+                exit "$status"
+              fi
             fi
             if [ "$migration_applied" = 1 ]; then
               if ! python3 "$stage/migrate-mid.py" restore "$cfg" "$stage" "$backup"; then
@@ -149,6 +172,17 @@ jobs:
             migration_applied=1
             python3 "$stage/migrate-mid.py" apply "$cfg" "$stage" "$backup"
             mode=mid
+          fi
+          if [ -f "$stage/owned-device-owners.json" ]; then
+            systemctl stop cloudpiercer
+            if systemctl is-active --quiet cloudpiercer; then
+              echo 'Account ownership migration refused: service did not stop'
+              false
+            fi
+            mkdir -m 0700 "$backup/owned"
+            python3 "$stage/migrate-mid.py" prepare-owned "$cfg" "$stage" "$backup/owned"
+            owned_migration_applied=1
+            python3 "$stage/migrate-mid.py" apply-owned "$cfg" "$stage" "$backup/owned"
           fi
           routes='/mcp /device'
           writable=''
@@ -302,7 +336,7 @@ jobs:
           systemctl is-active --quiet caddy
           systemctl enable cloudpiercer
           trap - ERR
-          rm -f -- "$stage/cloudpiercer" "$stage/SHA256SUMS" "$stage/mid-owner" "$stage/migrate-mid.py" "$stage/trusted-mid-jwks.json" "$stage/prepare-owner.py"
+          rm -f -- "$stage/cloudpiercer" "$stage/SHA256SUMS" "$stage/mid-owner" "$stage/owned-device-owners.json" "$stage/migrate-mid.py" "$stage/trusted-mid-jwks.json" "$stage/prepare-owner.py"
           cd /
           rmdir "$stage"
           echo 'CLOUDPIERCER_HTTPS_READY=YES'
