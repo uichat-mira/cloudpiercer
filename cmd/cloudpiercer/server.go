@@ -110,6 +110,9 @@ func server(ctx context.Context, args []string) error {
 			return err
 		}
 	}
+	if registry.AccountOwned() && (*pairFile == "" || *bindingsFile == "") {
+		return errors.New("account-owned MID mode requires a managed durable binding ledger and pairing")
+	}
 	var instanceOwner *owner.Controller
 	if *ownerDir != "" {
 		instanceOwner, err = owner.New(*ownerDir, "https://"+*publicHost, application)

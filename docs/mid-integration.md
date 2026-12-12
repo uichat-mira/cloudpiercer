@@ -253,3 +253,37 @@ it, and register the existing origin with MID. Complete actual OAuth,
 directory, service credential and authorized MCP calls. Remove the
 one-time migration owner secret after the cutover. A successful release
 does not prove the application registration or tool call.
+
+
+## REL-010-B account-owned MID routing (dev candidate)
+
+The new explicit MID configuration mode, account_owned_devices=true, excludes
+static devices, consumers and external_consumers. It requires managed pairing
+and the durable state/bindings.json ledger. Pairing configuration in this mode
+contains only issuer_cert and issuer_key, without a fixed owner or slots.
+A fresh instance starts with an explicit empty device and retirement ledger.
+Existing instances need a reviewed migration that preserves all active and
+retired fingerprints and existing owners. A previously unowned legacy pilot
+requires explicit verified ownership; a consumer grant is not ownership.
+
+A verified MID account can log in even without devices. It sees only its own
+managed entries; the MCP list contains only active owned bindings. A new device
+may omit -id when pairing; its randomly generated stable ID is retained in the
+local pairing metadata. An existing ID can be re-paired only by its recorded
+owner after revocation. The exact CSR, code, approval, session revalidation and
+atomic ledger update remain required. Device-local DC grants remain unchanged.
+
+The verified account and terminal in each signed MID ticket select the current
+owned resources. No per-terminal configured grants in account-owned mode.
+The consumer handle namespace is distinct per account and terminal, stable
+across short-ticket refresh within a server generation. Device revocation
+removes the resource from MCP and disconnects the old pin; retired credentials
+and ownership survive a restart. Owner admin identity is still independent.
+
+Dev verification on Mac: new account-owned binding, browser PKCE/session
+fixture, and real MCP SDK/mTLS/provider regression tests; full race suite with
+the prepared DC provider, go mod verify, vet and Linux AMD64 build passed.
+The prior static MID configuration is deliberately retained only as an explicit
+transition path until the production ledger is migrated; standalone is unchanged.
+No production migration, live MID multi-account acceptance or third-party OAuth
+acceptance is asserted by these tests.

@@ -119,7 +119,7 @@ func (s pinSnapshot) bindings() ([]gateway.DeviceBinding, []gateway.DeviceBindin
 		if err != nil {
 			return nil, nil, err
 		}
-		active = append(active, gateway.DeviceBinding{ID: v.ID, Principal: p})
+		active = append(active, gateway.DeviceBinding{ID: v.ID, Principal: p, Owner: v.Owner})
 	}
 	if s.Retired == nil {
 		return nil, nil, errors.New("explicit retired credential ledger required")
@@ -144,6 +144,18 @@ func (b *liveBindings) slot(id string) (pinEntry, bool) {
 	}
 	return pinEntry{}, false
 }
+func (b *liveBindings) ownedSlots(owner string) []pinEntry {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var slots []pinEntry
+	for _, v := range b.snapshot.Devices {
+		if owner != "" && v.Owner == owner {
+			slots = append(slots, v)
+		}
+	}
+	return slots
+}
+
 func (b *liveBindings) change(id, owner, expected, replacement string, disconnect func(transport.Principal)) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -167,7 +179,10 @@ func (b *liveBindings) change(id, owner, expected, replacement string, disconnec
 		break
 	}
 	if !found {
-		return errors.New("unknown device slot")
+		if !b.registry.AccountOwned() || owner == "" || expected != "" || replacement == "" {
+			return errors.New("unknown device slot")
+		}
+		next.Devices = append(next.Devices, pinEntry{ID: id, Pin: &replacement, Owner: owner})
 	}
 	active, retired, err := next.bindings()
 	if err != nil {

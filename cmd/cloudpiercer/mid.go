@@ -31,6 +31,7 @@ func loadMID(path, resource string, ownerEnabled ...bool) (*gateway.MIDRegistry,
 		AppSecretFile string `json:"app_secret_file"`
 		AuthOrigin    string `json:"mid_origin"`
 		Revision      int64  `json:"manifest_revision"`
+		AccountOwned  bool   `json:"account_owned_devices"`
 		Devices       []struct {
 			ID  string `json:"id"`
 			Pin string `json:"pin"`
@@ -80,7 +81,15 @@ func loadMID(path, resource string, ownerEnabled ...bool) (*gateway.MIDRegistry,
 	for _, c := range cfg.Consumers {
 		grants = append(grants, gateway.MIDGrant{AccountID: c.Account, DeviceID: c.Device, Devices: c.Devices})
 	}
-	registry, err := gateway.NewMIDRegistry(bindings, grants, v)
+	var registry *gateway.MIDRegistry
+	if cfg.AccountOwned {
+		if len(bindings) != 0 || len(grants) != 0 || len(cfg.ExternalConsumers) != 0 {
+			return nil, nil, errors.New("account-owned mode excludes static device and consumer grants")
+		}
+		registry, err = gateway.NewOwnedMIDRegistry(v)
+	} else {
+		registry, err = gateway.NewMIDRegistry(bindings, grants, v)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,7 +118,7 @@ func loadMID(path, resource string, ownerEnabled ...bool) (*gateway.MIDRegistry,
 	for _, g := range external {
 		accounts[g.AccountID] = true
 	}
-	application, err := mid.NewApplication(cfg.AppID, strings.TrimSuffix(resource, "/mcp"), cfg.AuthOrigin, strings.TrimSpace(string(secret)), cfg.Revision, func(subject string) bool { return accounts[subject] })
+	application, err := mid.NewApplication(cfg.AppID, strings.TrimSuffix(resource, "/mcp"), cfg.AuthOrigin, strings.TrimSpace(string(secret)), cfg.Revision, func(subject string) bool { return cfg.AccountOwned || accounts[subject] })
 	if err != nil {
 		return nil, nil, err
 	}

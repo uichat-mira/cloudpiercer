@@ -214,7 +214,10 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 
 // Actual application PKCE and session readback against an isolated MID
 // contract fixture. This test stops at authorization; no credential issuance.
-func TestMIDPairManagementSession(t *testing.T) {
+func TestMIDPairManagementSession(t *testing.T)      { testMIDPairManagementSession(t, false) }
+func TestOwnedMIDPairManagementSession(t *testing.T) { testMIDPairManagementSession(t, true) }
+
+func testMIDPairManagementSession(t *testing.T, owned bool) {
 	const origin = "https://piercer.example"
 	const appID = "app-piercer-test"
 	const code = "fixture-auth-code"
@@ -259,11 +262,30 @@ func TestMIDPairManagementSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := managementFixture(t)
-	q, err := pairing.New(func(subject, id string) bool { return subject == "account-owner" && id == "win" })
+	if owned {
+		v, err := mid.NewVerifier(appID, origin+"/mcp", []byte("{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"use\":\"sig\",\"alg\":\"EdDSA\",\"kid\":\"fixture\",\"x\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}]}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg, err := gateway.NewOwnedMIDRegistry(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := filepath.Join(t.TempDir(), "bindings.json")
+		if err := os.WriteFile(state, []byte("{\"devices\":[{\"id\":\"win\",\"pin\":\"\",\"owner\":\"account-owner\"}],\"retired\":[]}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		b, err = newLiveBindings(state, reg.Registry())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &pairHTTP{origin: origin, owner: "account-owner", owned: owned, slots: map[string]bool{"win": true}, bindings: b, app: app, sessions: map[string]pairSession{}, adminRate: rate.NewLimiter(100, 100), deviceRate: rate.NewLimiter(100, 100), disconnect: func(transport.Principal) {}}
+	q, err := pairing.New(p.canPair)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &pairHTTP{origin: origin, owner: "account-owner", slots: map[string]bool{"win": true}, queue: q, bindings: b, app: app, sessions: map[string]pairSession{}, adminRate: rate.NewLimiter(100, 100), deviceRate: rate.NewLimiter(100, 100), disconnect: func(transport.Principal) {}}
+	p.queue = q
 	mux := http.NewServeMux()
 	app.Register(mux)
 	p.register(mux)
@@ -357,7 +379,38 @@ func TestMIDPairManagementSession(t *testing.T) {
 		t.Fatal("management cookie missing")
 		return nil
 	}
-	login(403)
+	if owned {
+		foreign := login(303)
+		if w := request("GET", "/pair/verify", nil, foreign, false); w.Code != 200 || strings.Contains(w.Body.String(), ">win<") {
+			t.Fatal("new account denied or foreign resource exposed", w.Code)
+		}
+		if w := request("GET", path, nil, foreign, false); w.Code != 404 {
+			t.Fatal("foreign owner reviewed existing ID", w.Code)
+		}
+		newReq := pairing.Request{DeviceID: "new-device", Fingerprint: sha256.Sum256([]byte("new MID request"))}
+		newTicket, err := q.Begin(newReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		newPath := "/pair/verify?code=" + url.QueryEscape(newTicket.UserCode)
+		if w := request("GET", newPath, nil, foreign, false); w.Code != 200 {
+			t.Fatal("new account cannot review new device", w.Code)
+		}
+		form := url.Values{"code": {newTicket.UserCode}, "id": {newReq.DeviceID}, "fingerprint": {hex.EncodeToString(newReq.Fingerprint[:])}}
+		if w := request("POST", "/pair/approve", form, foreign, false); w.Code != 200 {
+			t.Fatal("new account cannot approve new device", w.Code)
+		}
+		time.Sleep(2100 * time.Millisecond)
+		approval, err := q.Claim(newTicket.PollSecret, newReq)
+		if err != nil || approval.Subject != "account-foreign" || !p.validApproval(context.Background(), approval) {
+			t.Fatal("new account approval invalid", err)
+		}
+		if _, exists := b.slot("new-device"); exists {
+			t.Fatal("approval bound a device before issuance")
+		}
+	} else {
+		login(403)
+	}
 	subject.Store("account-owner")
 	cookie := login(303)
 	if w := request("GET", "/owner/application", nil, cookie, false); w.Code != 303 {
@@ -386,5 +439,81 @@ func TestMIDPairManagementSession(t *testing.T) {
 	}
 	if slot, _ := b.slot("win"); *slot.Pin != "" {
 		t.Fatal("auth fixture changed credential state")
+	}
+}
+
+// Exercise the same durable owner/pin ledger used by account-owned MCP routing;
+// synthetic fingerprints are never installed on a real device.
+func TestAccountOwnedBindingLedger(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bindings.json")
+	if err := os.WriteFile(path, []byte("{\"devices\":[],\"retired\":[]}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	registry := func() *gateway.Registry {
+		t.Helper()
+		jwks := []byte("{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"use\":\"sig\",\"alg\":\"EdDSA\",\"kid\":\"fixture\",\"x\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}]}")
+		v, err := mid.NewVerifier("app-piercer-fixture", "https://piercer.example/mcp", jwks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := gateway.NewOwnedMIDRegistry(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Registry()
+	}
+	b, err := newLiveBindings(path, registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &pairHTTP{owned: true, bindings: b}
+	a := fmt.Sprintf("%x", sha256.Sum256([]byte("owned-a")))
+	bpin := fmt.Sprintf("%x", sha256.Sum256([]byte("owned-b")))
+	replacement := fmt.Sprintf("%x", sha256.Sum256([]byte("replacement")))
+	disconnect := func(transport.Principal) {}
+	if !p.canPair("account-a", "new-a") || !p.canPair("account-b", "new-b") {
+		t.Fatal("new ID denied")
+	}
+	if err := b.change("new-a", "account-a", "", a, disconnect); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.change("new-b", "account-b", "", bpin, disconnect); err != nil {
+		t.Fatal(err)
+	}
+	if p.canPair("account-b", "new-a") || p.canPair("account-a", "new-a") {
+		t.Fatal("active ID accepted for re-pair")
+	}
+	if err := b.change("new-a", "account-b", a, "", disconnect); err == nil {
+		t.Fatal("foreign revocation")
+	}
+	if got := p.managementPage("account-a").Devices; len(got) != 1 || got[0].ID != "new-a" {
+		t.Fatalf("foreign resource visible: %v", got)
+	}
+	if got := p.managementPage("unknown-account").Devices; len(got) != 0 {
+		t.Fatal("empty account leaked devices")
+	}
+	if err := b.change("new-a", "account-a", a, "", disconnect); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := newLiveBindings(path, registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.bindings = restarted
+	if p.canPair("account-b", "new-a") || !p.canPair("account-a", "new-a") {
+		t.Fatal("retired ownership lost after restart")
+	}
+	if err := restarted.change("new-a", "account-a", "", a, disconnect); err == nil {
+		t.Fatal("retired credential revived")
+	}
+	if err := restarted.change("new-a", "account-a", "", replacement, disconnect); err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.change("third", "account-b", "", replacement, disconnect); err == nil {
+		t.Fatal("credential reused across IDs")
+	}
+	if got := p.managementPage("account-b").Devices; len(got) != 1 || got[0].ID != "new-b" {
+		t.Fatalf("foreign resource visible after restart: %v", got)
 	}
 }

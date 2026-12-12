@@ -42,6 +42,18 @@ func TestMIDConfiguration(t *testing.T) {
 	if err != nil || r == nil || a == nil {
 		t.Fatalf("valid config: %v", err)
 	}
+	cfg["account_owned_devices"] = true
+	write()
+	if _, _, err := loadMID(path, "https://piercer.example/mcp"); err == nil {
+		t.Fatal("mixed dynamic and static grants accepted")
+	}
+	delete(cfg, "devices")
+	delete(cfg, "consumers")
+	write()
+	r, a, err = loadMID(path, "https://piercer.example/mcp")
+	if err != nil || !r.Registry().AccountOwned() || !a.AllowsAccount("new-account") {
+		t.Fatalf("account-owned config: %v", err)
+	}
 	cfg["app_secret_file"] = "missing"
 	write()
 	if _, _, err := loadMID(path, "https://piercer.example/mcp"); err == nil {

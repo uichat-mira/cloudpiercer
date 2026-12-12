@@ -3,7 +3,9 @@ package gateway
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -54,6 +56,23 @@ func NewMIDRegistry(bindings []DeviceBinding, grants []MIDGrant, v *mid.Verifier
 	}
 	return m, nil
 }
+
+// NewOwnedMIDRegistry requires verified MID service credentials and an
+// authoritative durable binding snapshot. No terminal whitelist is consulted.
+func NewOwnedMIDRegistry(v *mid.Verifier) (*MIDRegistry, error) {
+	if v == nil {
+		return nil, errors.New("MID verifier required")
+	}
+	return &MIDRegistry{registry: newOwnedDeviceRegistry(), verifier: v}, nil
+}
+
+type ownedMIDContextKey struct{}
+
+func ownedPrincipal(ctx context.Context) mid.Principal {
+	p, _ := ctx.Value(ownedMIDContextKey{}).(mid.Principal)
+	return p
+}
+
 func (m *MIDRegistry) Registry() *Registry { return m.registry }
 
 // MID mode has no standalone bearer dispatch path. Every request verifies
@@ -68,6 +87,22 @@ func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool, challenge ...string
 	for id, g := range m.grants {
 		s := m.registry.multiServer(g, lookup, rand.Text())
 		handlers[id] = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
+	}
+	var ownedHandler http.Handler
+	if m.registry.AccountOwned() {
+		// Stable for each verified account/terminal across ticket refresh, but
+		// isolated across terminals and server generations. No unbounded cache.
+		seed := rand.Text()
+		s := m.registry.routedServer(lookup,
+			func(ctx context.Context) []string { return m.registry.ownedDevices(ownedPrincipal(ctx).AccountID) },
+			func(ctx context.Context, id string) (transport.Principal, bool) {
+				return m.registry.ownedPin(ownedPrincipal(ctx).AccountID, id)
+			},
+			func(ctx context.Context) string {
+				p := ownedPrincipal(ctx)
+				return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%q:%q", seed, p.AccountID, p.DeviceID))))
+			})
+		ownedHandler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -86,6 +121,10 @@ func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool, challenge ...string
 			return
 		}
 		handler := handlers[midIdentity{principal.AccountID, principal.DeviceID}]
+		if ownedHandler != nil {
+			handler = ownedHandler
+			r = r.WithContext(context.WithValue(r.Context(), ownedMIDContextKey{}, principal))
+		}
 		if handler == nil {
 			http.Error(w, "resource not authorized", 403)
 			return
@@ -107,6 +146,9 @@ type ExternalGrant struct {
 }
 
 func (m *MIDRegistry) ConfigureExternal(grants []ExternalGrant) error {
+	if m.registry.AccountOwned() && len(grants) != 0 {
+		return errors.New("static external grants not permitted in account-owned mode")
+	}
 	external := make(map[string]ConsumerGrant, len(grants))
 	for _, g := range grants {
 		if g.AccountID == "" || len(g.AccountID) > 128 || strings.TrimSpace(g.AccountID) != g.AccountID {

@@ -126,6 +126,7 @@ func (i *deviceIssuer) issue(csr *x509.CertificateRequest, id string) ([]byte, s
 type pairHTTP struct {
 	origin     string
 	owner      string
+	owned      bool
 	admin      [32]byte
 	slots      map[string]bool
 	queue      *pairing.Queue
@@ -155,7 +156,12 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 	if d.Decode(new(any)) != io.EOF {
 		return nil, errors.New("invalid pairing config")
 	}
-	if len(c.Slots) == 0 || len(c.Slots) > 256 || c.Owner == "" {
+	owned := b.registry.AccountOwned()
+	if owned {
+		if app == nil || c.Owner != "" || len(c.Slots) != 0 || c.AdminTokenFile != "" {
+			return nil, errors.New("account-owned pairing excludes static owner, slots and standalone credentials")
+		}
+	} else if len(c.Slots) == 0 || len(c.Slots) > 256 || c.Owner == "" {
 		return nil, errors.New("explicit pairing owner and slots required")
 	}
 	for _, path := range []string{c.IssuerCert, c.IssuerKey} {
@@ -176,7 +182,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 			return nil, errors.New("management credential must differ from every MCP consumer")
 		}
 		adminHash = sha256.Sum256([]byte(token))
-	} else if c.AdminTokenFile != "" || !app.AllowsAccount(c.Owner) {
+	} else if !owned && (c.AdminTokenFile != "" || !app.AllowsAccount(c.Owner)) {
 		return nil, errors.New("MID pairing requires an explicit allowed MID account and excludes standalone management credentials")
 	}
 
@@ -188,7 +194,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 	if err != nil {
 		return nil, err
 	}
-	p := &pairHTTP{origin: origin, owner: c.Owner, admin: adminHash, slots: map[string]bool{}, bindings: b, issuer: issuer, ca: ca, disconnect: disconnect, adminRate: rate.NewLimiter(2, 10), deviceRate: rate.NewLimiter(20, 40), app: app, sessions: map[string]pairSession{}}
+	p := &pairHTTP{origin: origin, owner: c.Owner, owned: owned, admin: adminHash, slots: map[string]bool{}, bindings: b, issuer: issuer, ca: ca, disconnect: disconnect, adminRate: rate.NewLimiter(2, 10), deviceRate: rate.NewLimiter(20, 40), app: app, sessions: map[string]pairSession{}}
 	for _, id := range c.Slots {
 		slot, ok := b.slot(id)
 		if !ok || p.slots[id] || (slot.Owner != "" && slot.Owner != c.Owner) || (*slot.Pin != "" && slot.Owner != c.Owner) {
@@ -196,9 +202,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 		}
 		p.slots[id] = true
 	}
-	p.queue, err = pairing.New(func(subject, id string) bool {
-		return subject == p.owner && p.slots[id]
-	})
+	p.queue, err = pairing.New(p.canPair)
 	return p, err
 }
 
@@ -249,18 +253,38 @@ func (p *pairHTTP) authenticate(w http.ResponseWriter, r *http.Request) (string,
 	return "", true
 }
 
-func (p *pairHTTP) managementPage() webui.Page {
+// For an unclaimed ID the exact verified CSR and explicit short-code
+// approval are required. Once recorded, only its original owner can re-pair.
+func (p *pairHTTP) canPair(subject, id string) bool {
+	if !p.owned {
+		return subject == p.owner && p.slots[id]
+	}
+	if subject == "" || !pairID.MatchString(id) {
+		return false
+	}
+	slot, exists := p.bindings.slot(id)
+	return !exists || (slot.Owner == subject && slot.Pin != nil && *slot.Pin == "")
+}
+
+func (p *pairHTTP) managementPage(subject string) webui.Page {
 	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, Endpoint: p.origin + "/mcp"}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
 	}
-	for id := range p.slots {
-		slot, ok := p.bindings.slot(id)
-		if !ok || (slot.Owner != "" && slot.Owner != p.owner) {
-			continue
+	var slots []pinEntry
+	if p.owned {
+		slots = p.bindings.ownedSlots(subject)
+	} else {
+		for id := range p.slots {
+			slot, ok := p.bindings.slot(id)
+			if ok && (slot.Owner == "" || slot.Owner == subject) {
+				slots = append(slots, slot)
+			}
 		}
-		d := webui.Device{ID: id, State: "未配对"}
-		if slot.Pin != nil && *slot.Pin != "" && slot.Owner == p.owner {
+	}
+	for _, slot := range slots {
+		d := webui.Device{ID: slot.ID, State: "未配对"}
+		if slot.Pin != nil && *slot.Pin != "" && slot.Owner == subject {
 			d.Bound, d.Pin, d.State = true, *slot.Pin, "离线"
 			if pin, err := parsePin(d.Pin); err == nil && p.online != nil && p.online(pin) {
 				d.Online, d.State = true, "在线"
@@ -294,12 +318,12 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		csr, req, err := checkedCSR(wire.DeviceID, wire.CSR)
-		if err != nil || !p.slots[wire.DeviceID] {
+		if err != nil || (!p.owned && !p.slots[wire.DeviceID]) {
 			http.Error(w, "pairing unavailable", 400)
 			return
 		}
 		slot, ok := p.bindings.slot(wire.DeviceID)
-		if !ok || *slot.Pin != "" || (slot.Owner != "" && slot.Owner != p.owner) {
+		if (ok && (slot.Pin == nil || *slot.Pin != "")) || (!p.owned && (!ok || (slot.Owner != "" && slot.Owner != p.owner))) {
 			http.Error(w, "pairing unavailable", 409)
 			return
 		}
@@ -353,11 +377,20 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !authenticated {
 		return
 	}
+	subject := p.owner
+	if p.owned {
+		login, ok := p.session(reference)
+		if !ok {
+			http.Error(w, "MID management session required", 403)
+			return
+		}
+		subject = login.Subject
+	}
 	if r.URL.Path == "/pair/verify" && r.Method == "GET" {
-		data := p.managementPage()
+		data := p.managementPage(subject)
 		data.Code = r.URL.Query().Get("code")
 		if data.Code != "" {
-			req, err := p.queue.Review(p.owner, data.Code)
+			req, err := p.queue.Review(subject, data.Code)
 			if err != nil {
 				data.Error = "配对码无效、已过期或不可用，请在设备上重新发起。"
 				webui.Render(w, http.StatusNotFound, data)
@@ -380,14 +413,14 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PostForm.Get("id")
 	fp := r.PostForm.Get("fingerprint")
-	if !p.slots[id] {
+	if (!p.owned && !p.slots[id]) || !pairID.MatchString(id) {
 		http.Error(w, "not authorized", 403)
 		return
 	}
 	switch r.URL.Path {
 	case "/pair/approve":
 		pin, err := parsePin(fp)
-		if err != nil || p.queue.Approve(p.owner, r.PostForm.Get("code"), pairing.Request{DeviceID: id, Fingerprint: pin}, reference) != nil {
+		if err != nil || p.queue.Approve(subject, r.PostForm.Get("code"), pairing.Request{DeviceID: id, Fingerprint: pin}, reference) != nil {
 			http.Error(w, "pairing unavailable", 409)
 			return
 		}
@@ -396,7 +429,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid credential", 400)
 			return
 		}
-		if err := p.bindings.change(id, p.owner, fp, "", p.disconnect); err != nil {
+		if err := p.bindings.change(id, subject, fp, "", p.disconnect); err != nil {
 			http.Error(w, "revocation rejected", 409)
 			return
 		}
@@ -431,7 +464,7 @@ func (p *pairHTTP) session(reference string) (mid.Login, bool) {
 	return s.login, ok
 }
 func (p *pairHTTP) validApproval(ctx context.Context, a pairing.Approval) bool {
-	if a.Subject != p.owner || !p.slots[a.DeviceID] {
+	if !p.canPair(a.Subject, a.DeviceID) {
 		return false
 	}
 	if p.app == nil {
@@ -449,7 +482,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 	if len(cookies) == 1 && len(cookies[0].Value) <= 128 {
 		digest := sha256.Sum256([]byte(cookies[0].Value))
 		ref := hex.EncodeToString(digest[:])
-		if login, ok := p.session(ref); ok && login.Subject == p.owner && p.app.RevalidateManagementLogin(r.Context(), login) {
+		if login, ok := p.session(ref); ok && (p.owned || login.Subject == p.owner) && p.app.RevalidateManagementLogin(r.Context(), login) {
 			return ref, true
 		}
 	}
@@ -463,7 +496,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		return "", false
 	}
 	p.app.BeginManagementLogin(w, r, func(w http.ResponseWriter, r *http.Request, login mid.Login) {
-		if login.Subject != p.owner {
+		if !p.owned && login.Subject != p.owner {
 			http.Error(w, "device management not authorized", 403)
 			return
 		}

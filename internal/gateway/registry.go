@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,17 +27,20 @@ import (
 type DeviceBinding struct {
 	ID        string
 	Principal transport.Principal
+	Owner     string
 }
 type ConsumerGrant struct {
 	TokenHash [32]byte
 	Devices   []string
 }
 type Registry struct {
-	pinMu      sync.RWMutex
-	pinHistory map[transport.Principal]string
-	devices    map[string]transport.Principal
-	grants     []ConsumerGrant
-	pins       map[transport.Principal]bool
+	pinMu        sync.RWMutex
+	pinHistory   map[transport.Principal]string
+	devices      map[string]transport.Principal
+	grants       []ConsumerGrant
+	pins         map[transport.Principal]bool
+	accountOwned bool
+	owners       map[string]string
 }
 
 var validID = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
@@ -60,6 +64,38 @@ func newDeviceRegistry(bindings []DeviceBinding) (*Registry, error) {
 		}
 	}
 	return r, nil
+}
+
+// AccountOwned reports whether the durable account-owned ledger, rather than
+// configured device slots, is the sole authority for controlled resources.
+func (r *Registry) AccountOwned() bool { return r.accountOwned }
+
+func newOwnedDeviceRegistry() *Registry {
+	return &Registry{accountOwned: true, devices: map[string]transport.Principal{}, pins: map[transport.Principal]bool{}, pinHistory: map[transport.Principal]string{}, owners: map[string]string{}}
+}
+
+func validAccount(s string) bool {
+	return s != "" && len(s) <= 128 && strings.TrimSpace(s) == s
+}
+
+func (r *Registry) ownedDevices(account string) []string {
+	r.pinMu.RLock()
+	defer r.pinMu.RUnlock()
+	ids := []string{}
+	for id, owner := range r.owners {
+		if owner == account && r.devices[id] != (transport.Principal{}) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func (r *Registry) ownedPin(account, id string) (transport.Principal, bool) {
+	r.pinMu.RLock()
+	defer r.pinMu.RUnlock()
+	p := r.devices[id]
+	return p, validAccount(account) && r.owners[id] == account && p != (transport.Principal{})
 }
 
 func NewRegistry(bindings []DeviceBinding, grants []ConsumerGrant) (*Registry, error) {
@@ -264,19 +300,26 @@ func decodeRouteFields(raw json.RawMessage, keys, optional []string) (map[string
 	return fields, nil
 }
 func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
 	permitted := make(map[string]bool, len(g.Devices))
 	for _, id := range g.Devices {
 		permitted[id] = true
 	}
-	target := func(id string) (*transport.Session, error) {
+	return r.routedServer(lookup, func(context.Context) []string { return g.Devices }, func(_ context.Context, id string) (transport.Principal, bool) { return r.pin(id), permitted[id] }, func(context.Context) string { return owner })
+}
+
+// Resolve authorization and the current pin at invocation time, including on
+// an already established consumer connection. Never cache a device grant.
+func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context) []string, pin func(context.Context, string) (transport.Principal, bool), owner func(context.Context) string) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
+	target := func(ctx context.Context, id string) (*transport.Session, error) {
 		if id == "" {
 			return nil, errors.New("explicit device_id required")
 		}
-		if !permitted[id] {
+		p, allowed := pin(ctx, id)
+		if !allowed {
 			return nil, errors.New("device not authorized")
 		}
-		session, ok := lookup(r.pin(id))
+		session, ok := lookup(p)
 		if !ok {
 			return nil, transport.ErrOffline
 		}
@@ -290,7 +333,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 		managed bool
 	}
 	var capabilityMu sync.Mutex
-	capabilities := make(map[string]providerCapability, len(g.Devices))
+	capabilities := make(map[string]providerCapability)
 	remember := func(id string, session *transport.Session, res response) providerCapability {
 		cap := providerCapability{session: session, scoped: res.ScopedHandles, managed: res.Generation != ""}
 		capabilityMu.Lock()
@@ -319,10 +362,15 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 		Online bool   `json:"online"`
 	}
 	stringSchema := map[string]any{"type": "string", "minLength": 1}
-	s.AddTool(&mcp.Tool{Name: "list_devices", Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(_ context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		list := make([]deviceStatus, 0, len(g.Devices))
-		for _, id := range g.Devices {
-			_, online := lookup(r.pin(id))
+	s.AddTool(&mcp.Tool{Name: "list_devices", Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ids := devices(ctx)
+		list := make([]deviceStatus, 0, len(ids))
+		for _, id := range ids {
+			p, allowed := pin(ctx, id)
+			if !allowed {
+				continue
+			}
+			_, online := lookup(p)
 			list = append(list, deviceStatus{id, online})
 		}
 		return jsonResult(list)
@@ -336,7 +384,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 		if err := json.Unmarshal(fields["device_id"], &id); err != nil {
 			return nil, err
 		}
-		session, err := target(id)
+		session, err := target(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -376,7 +424,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 		if name == "" || len(arguments) == 0 || arguments[0] != '{' {
 			return nil, errors.New("tool name and object arguments required")
 		}
-		session, err := target(id)
+		session, err := target(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -384,7 +432,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 			return nil, err
 		}
 		token := req.Params.GetProgressToken()
-		res, err := exchangeProgress(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments, Generation: generation, Owner: owner, WantProgress: token != nil}, func(n *mcp.ProgressNotificationParams) {
+		res, err := exchangeProgress(ctx, session.Open, request{Method: "call", Name: name, Arguments: arguments, Generation: generation, Owner: owner(ctx), WantProgress: token != nil}, func(n *mcp.ProgressNotificationParams) {
 			if token == nil {
 				return
 			}
@@ -441,13 +489,22 @@ func (r *Registry) IsConsumerToken(token string) bool {
 func (r *Registry) replacePins(bindings, history []DeviceBinding, persist func() error) ([]transport.Principal, error) {
 	r.pinMu.Lock()
 	defer r.pinMu.Unlock()
-	if len(bindings) != len(r.devices) {
+	if !r.accountOwned && len(bindings) != len(r.devices) {
 		return nil, errors.New("pin snapshot must contain every configured device ID")
 	}
+	nextOwners := make(map[string]string, len(bindings))
 	next := make(map[string]transport.Principal, len(bindings))
 	pins := make(map[transport.Principal]bool, len(bindings))
 	for _, b := range bindings {
-		if _, ok := r.devices[b.ID]; !ok {
+		if r.accountOwned {
+			if !validID.MatchString(b.ID) || !validAccount(b.Owner) {
+				return nil, errors.New("device ID and verified owner required")
+			}
+			if old, ok := r.owners[b.ID]; ok && old != b.Owner {
+				return nil, errors.New("device owner cannot change")
+			}
+			nextOwners[b.ID] = b.Owner
+		} else if _, ok := r.devices[b.ID]; !ok {
 			return nil, errors.New("unknown device ID")
 		}
 		if _, ok := next[b.ID]; ok {
@@ -468,11 +525,18 @@ func (r *Registry) replacePins(bindings, history []DeviceBinding, persist func()
 		}
 		next[b.ID] = b.Principal
 	}
+	if r.accountOwned {
+		for id := range r.devices {
+			if _, ok := next[id]; !ok {
+				return nil, errors.New("snapshot omitted owned device")
+			}
+		}
+	}
 	// Validate the complete durable ledger before mutating any registry state.
 	// A retired fingerprint can never appear among the active bindings.
 	ledger := make(map[transport.Principal]string, len(history))
 	for _, b := range history {
-		if _, ok := r.devices[b.ID]; !ok || b.Principal == (transport.Principal{}) || pins[b.Principal] {
+		if _, ok := next[b.ID]; !ok || b.Principal == (transport.Principal{}) || pins[b.Principal] {
 			return nil, errors.New("invalid retired device credential")
 		}
 		if _, ok := ledger[b.Principal]; ok {
@@ -509,5 +573,8 @@ func (r *Registry) replacePins(bindings, history []DeviceBinding, persist func()
 	}
 	r.devices = next
 	r.pins = pins
+	if r.accountOwned {
+		r.owners = nextOwners
+	}
 	return retired, nil
 }

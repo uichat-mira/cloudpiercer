@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -66,7 +67,7 @@ func pairClient(ctx context.Context, args []string) error {
 	client := &http.Client{Transport: transport, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	f := flag.NewFlagSet("pair", flag.ContinueOnError)
 	origin := f.String("url", "", "HTTPS server origin")
-	id := f.String("id", "", "configured device slot")
+	id := f.String("id", "", "device ID (omit for a new account-owned device; reuse the recorded ID for re-pairing)")
 	dir := f.String("dir", "", "new absolute private pairing directory")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -74,6 +75,9 @@ func pairClient(ctx context.Context, args []string) error {
 	base, err := pairOrigin(*origin)
 	if err != nil {
 		return err
+	}
+	if *id == "" {
+		*id = "device-" + rand.Text()
 	}
 	if f.NArg() != 0 || !pairID.MatchString(*id) || !filepath.IsAbs(*dir) {
 		return errors.New("valid id and new absolute directory required")
