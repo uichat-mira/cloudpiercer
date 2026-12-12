@@ -39,6 +39,9 @@ type Application struct {
 	revision                  int64
 	managementUI              bool
 	secret                    [32]byte
+	registrationFile          string
+	registrationMu            sync.Mutex
+	ownerUI                   bool
 	allowed                   func(string) bool
 	http                      *http.Client
 	mu                        sync.Mutex
@@ -89,6 +92,7 @@ func randomValue() string {
 
 // EnableManagementUI is called once at startup when pairing is configured.
 func (a *Application) EnableManagementUI() { a.managementUI = true }
+func (a *Application) EnableOwnerUI()      { a.ownerUI = true }
 func (a *Application) AuthOrigin() string  { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
@@ -127,8 +131,7 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "registration rejected", 403)
 			return
 		}
-		digest := sha256.Sum256([]byte(secret))
-		if id != a.appID || subtle.ConstantTimeCompare(digest[:], a.secret[:]) != 1 {
+		if id != a.appID || !a.registrationMatches(secret) {
 			http.Error(w, "registration rejected", 403)
 			return
 		}
@@ -143,7 +146,7 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ManifestPath:
 		jsonReply(w, a.manifest(), 200)
 	case "/":
-		webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, Endpoint: a.origin + "/mcp"})
+		webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp"})
 	case StartPath:
 		a.start(w, r)
 	case CallbackPath:

@@ -70,3 +70,6 @@ details form { margin-top: var(--space-3); }
 @media(max-width:420px) { .hero-actions .button,.form button { width: 100%; } .hero { padding: var(--space-6) var(--space-4); } }
 
 @media(max-width:767px) { .reviewing { display: flex; flex-direction: column; } .reviewing > .management-side { order: -1; } }
+
+.owner-shell { max-width: 480px; margin-inline: auto; }
+.footer a { text-decoration: underline; text-underline-offset: 3px; }

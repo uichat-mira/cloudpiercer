@@ -1,6 +1,7 @@
 import base64
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import sqlite3
@@ -9,6 +10,10 @@ import unittest
 spec = importlib.util.spec_from_file_location("migrate_mid", Path(__file__).with_name("migrate-mid.py"))
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+owner_spec = importlib.util.spec_from_file_location("prepare_owner", Path(__file__).with_name("prepare-owner.py"))
+owner = importlib.util.module_from_spec(owner_spec)
+owner_spec.loader.exec_module(owner)
+
 
 class MigrationTest(unittest.TestCase):
     def setUp(self):
@@ -53,6 +58,32 @@ class MigrationTest(unittest.TestCase):
         self.assertEqual(m.read(self.cfg/"pairing.json"),self.pairing)
         self.assertEqual((self.cfg/"deployment-mode").read_text().strip(),"standalone")
         self.assertFalse((self.cfg/"mid.json").exists())
+
+    def test_owner_relocation_rollback(self):
+        m.prepare(self.cfg,self.stage,self.backup,lambda:self.owner)
+        m.apply(self.cfg,self.backup)
+        owner.prepare(self.cfg, os.getuid(), os.getgid(), True)
+        alias = self.cfg/"registration-secret"
+        dest = self.cfg/owner.ALIAS
+        self.assertTrue(alias.is_symlink())
+        self.assertEqual(alias.read_bytes(), (self.backup/"registration-secret").read_bytes())
+        m.restore(self.cfg,self.backup)
+        self.assertFalse(alias.is_symlink())
+        self.assertFalse(dest.exists())
+        self.assertEqual(m.read(self.cfg/"state/bindings.json"),self.bindings)
+
+    def test_refuse_rollback_after_owner_rotation(self):
+        m.prepare(self.cfg,self.stage,self.backup,lambda:self.owner)
+        m.apply(self.cfg,self.backup)
+        owner.prepare(self.cfg, os.getuid(), os.getgid(), True)
+        dest = self.cfg/owner.ALIAS
+        dest.write_bytes(b"A"*43+b"\n")
+        before=(self.cfg/"state/bindings.json").read_bytes()
+        with self.assertRaises(ValueError):
+            m.restore(self.cfg,self.backup)
+        self.assertEqual((self.cfg/"state/bindings.json").read_bytes(), before)
+        self.assertEqual((self.cfg/"deployment-mode").read_text().strip(),"mid")
+        self.assertEqual(dest.read_bytes(), b"A"*43+b"\n")
 
     def test_refuse_restore_after_new_retirement(self):
         m.prepare(self.cfg,self.stage,self.backup,lambda:self.owner)

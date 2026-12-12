@@ -13,7 +13,41 @@
 <a class="brand" href="/"><img src="/brand/cloudpiercer/icon-v1.png" alt=""><span>穿云<small>Cloudpiercer</small></span></a>
 <span class="identity">{{if .Hosted}}Mira ID{{else}}独立部署{{end}}</span>
 </header>
-{{if eq .View "home"}}
+{{if eq .View "owner-setup"}}
+<main class="owner-shell"><h1>初始化实例</h1><p class="muted">为本实例设置独立管理员 admin。初始化凭据由部署者从服务器私有状态目录获取。</p>
+<section class="section panel"><form class="form" method="post" action="/owner/setup">
+<label class="field">初始化凭据<input type="password" name="bootstrap" autocomplete="off" required maxlength="43"></label>
+<label class="field">管理员密码<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="200"></label>
+<label class="field">确认密码<input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="200"></label>
+{{if .OwnerNotice}}<p role="alert" class="muted">{{.OwnerNotice}}</p>{{end}}
+<button type="submit" class="primary">初始化</button>
+</form></section></main>
+{{else if eq .View "owner-login"}}
+<main class="owner-shell"><h1>实例管理员</h1><p class="muted">本地 admin 身份，与 Mira ID 账号独立。</p>
+<section class="section panel"><form class="form" method="post" action="/owner/login">
+<label class="field">管理员账号<input value="admin" autocomplete="username" readonly></label>
+<label class="field">管理员密码<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
+{{if .OwnerNotice}}<p role="alert" class="muted">{{.OwnerNotice}}</p>{{end}}
+<button type="submit" class="primary">登录</button></form></section></main>
+{{else if eq .View "owner-app"}}
+<main><div class="device-head"><h1>应用管理</h1><form method="post" action="/owner/logout"><button>退出</button></form></div><p class="muted">实例管理员 · admin</p>
+{{if .OwnerNotice}}<p role="status">{{.OwnerNotice}}</p>{{end}}
+<div class="layout"><section class="section"><h2>实例信息</h2><div class="panel stack">
+{{if .Hosted}}
+<label class="field">APP_ID<code class="code">{{.OwnerAppID}}</code></label>
+<label class="field">Origin<code class="code">{{.OwnerOrigin}}</code></label>
+<label class="field">AppSecret{{if .OwnerSecret}}<code class="code">{{.OwnerSecret}}</code>{{else}}<span class="muted">已配置 · 默认隐藏</span>{{end}}</label>
+<form class="form" method="post" action="/owner/application/reveal"><label class="field">管理员密码<input type="password" name="current" required autocomplete="current-password" maxlength="200"></label><button class="primary">查看登记凭据</button></form>
+<a class="button" href="{{.AuthOrigin}}/account/applications">前往 Mira ID 登记应用</a>
+<p class="muted">登记不是用户使用授权，实际登记状态请在 Mira ID 查看。</p>
+<details><summary>轮换 AppSecret</summary><p class="muted">旧登记凭据将立即失效，APP_ID 保持不变。不会改变已有用户授权。</p><form method="post" action="/owner/application/rotate" class="form"><label class="field">管理员密码<input type="password" name="current" required maxlength="200" autocomplete="current-password"></label><input type="hidden" name="confirm" value="rotate"><button class="danger">确认轮换</button></form></details>
+{{else}}<p class="muted">当前为独立部署，未启用 Mira ID 应用登记。</p>{{end}}
+</div></section><section class="section"><h2>管理员密码</h2><div class="panel"><form method="post" action="/owner/password" class="form">
+<label class="field">当前密码<input type="password" name="current" required maxlength="200" autocomplete="current-password"></label>
+<label class="field">新密码<input type="password" name="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
+<label class="field">确认新密码<input type="password" name="confirm" required minlength="12" maxlength="200" autocomplete="new-password"></label>
+<button>修改密码</button></form><p class="muted">改密将注销全部旧管理员会话。</p></div></section></div></main>
+{{else if eq .View "home"}}
 <main>
 <section class="hero"><span class="kicker">THE PIERCE</span><h1>让智能体触及<br>你的计算机。</h1>
 <p>跨网络连接自己的设备，通过标准 MCP 使用已授权的计算机能力。</p>
@@ -55,5 +89,5 @@
 {{else}}
 <main class="section"><section class="panel"><h1>{{.Title}}</h1><p class="muted">{{.Message}}</p><div class="actions"><a class="button primary" href="{{.Back}}">返回{{if .Managed}}设备{{else}}首页{{end}}</a></div></section></main>
 {{end}}
-<footer class="footer">穿云 Cloudpiercer · {{if .Hosted}}Mira ID{{else}}独立部署{{end}}</footer>
+<footer class="footer">穿云 Cloudpiercer · {{if .Hosted}}Mira ID{{else}}独立部署{{end}}{{if .OwnerEnabled}} · <a href="/owner">实例管理</a>{{end}}</footer>
 </div></body></html>

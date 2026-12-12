@@ -23,10 +23,11 @@ type Device struct {
 }
 
 type Page struct {
-	View, Title, Message, Back, Endpoint, AuthOrigin string
-	Hosted, Managed                                  bool
-	Code, Device, Fingerprint, Error                 string
-	Devices                                          []Device
+	View, Title, Message, Back, Endpoint, AuthOrigin  string
+	Hosted, Managed, OwnerEnabled                     bool
+	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin string
+	Code, Device, Fingerprint, Error                  string
+	Devices                                           []Device
 }
 
 // Render keeps the original no-script policy. Only the exact same-origin
@@ -43,7 +44,7 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	// Retain the exact Origin on native same-origin form submissions.
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if data.View == "manage" {
+	if data.View == "manage" || data.View == "owner-setup" || data.View == "owner-login" || data.View == "owner-app" {
 		w.Header().Set("Referrer-Policy", "same-origin")
 	}
 	w.WriteHeader(status)

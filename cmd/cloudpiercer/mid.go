@@ -12,7 +12,7 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
 )
 
-func loadMID(path, resource string) (*gateway.MIDRegistry, *mid.Application, error) {
+func loadMID(path, resource string, ownerEnabled ...bool) (*gateway.MIDRegistry, *mid.Application, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, nil, err
@@ -112,6 +112,11 @@ func loadMID(path, resource string) (*gateway.MIDRegistry, *mid.Application, err
 	application, err := mid.NewApplication(cfg.AppID, strings.TrimSuffix(resource, "/mcp"), cfg.AuthOrigin, strings.TrimSpace(string(secret)), cfg.Revision, func(subject string) bool { return accounts[subject] })
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(ownerEnabled) > 0 && ownerEnabled[0] {
+		if err := application.BindRegistrationFile(secretPath); err != nil {
+			return nil, nil, err
+		}
 	}
 	return registry, application, nil
 }

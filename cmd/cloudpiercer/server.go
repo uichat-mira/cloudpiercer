@@ -12,6 +12,7 @@ import (
 
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
+	"github.com/uichat-mira/cloudpiercer/internal/owner"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 	"github.com/uichat-mira/cloudpiercer/internal/webui"
 )
@@ -56,6 +57,7 @@ func server(ctx context.Context, args []string) error {
 	registryFile := f.String("registry", "", "explicit standalone multi-device and consumer grant JSON file")
 	bindingsFile := f.String("device-bindings", "", "operator-managed complete live device pin snapshot (non-legacy)")
 	midFile := f.String("mid-config", "", "explicit MID resource server configuration")
+	ownerDir := f.String("owner-dir", "", "private instance Owner state directory (HTTPS proxy)")
 	pairFile := f.String("pair-config", "", "opt-in device pairing configuration")
 	wan := f.Bool("wan-trial", false, "temporary mutually authenticated WAN trial (15-minute limit)")
 	proxy := f.Bool("https-proxy", false, "serve MCP and WSS device transport behind a trusted HTTPS reverse proxy")
@@ -85,6 +87,9 @@ func server(ctx context.Context, args []string) error {
 		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 	}
+	if *ownerDir != "" && !*proxy {
+		return errors.New("Owner requires HTTPS proxy")
+	}
 	var registry *gateway.Registry
 	var hosted *gateway.MIDRegistry
 	var application *mid.Application
@@ -94,7 +99,7 @@ func server(ctx context.Context, args []string) error {
 		if !*proxy || *wan || *registryFile != "" || *pin != "" || *tokenFile != "" {
 			return errors.New("MID mode requires HTTPS proxy and excludes standalone/legacy grants")
 		}
-		hosted, application, err = loadMID(*midFile, "https://"+*publicHost+"/mcp")
+		hosted, application, err = loadMID(*midFile, "https://"+*publicHost+"/mcp", *ownerDir != "")
 		if err != nil {
 			return err
 		}
@@ -103,6 +108,16 @@ func server(ctx context.Context, args []string) error {
 		registry, legacy, err = loadRegistry(*registryFile, *pin, *tokenFile)
 		if err != nil {
 			return err
+		}
+	}
+	var instanceOwner *owner.Controller
+	if *ownerDir != "" {
+		instanceOwner, err = owner.New(*ownerDir, "https://"+*publicHost, application)
+		if err != nil {
+			return err
+		}
+		if application != nil {
+			application.EnableOwnerUI()
 		}
 	}
 	var bindings *liveBindings
@@ -151,6 +166,9 @@ func server(ctx context.Context, args []string) error {
 	go func() { done <- srv.Serve(ctx, listener) }()
 	log.Printf("reverse transport %s; waiting for registered devices", listener.Addr())
 	mux := http.NewServeMux()
+	if instanceOwner != nil {
+		instanceOwner.Register(mux)
+	}
 	if pairingAPI != nil {
 		pairingAPI.online = func(pin transport.Principal) bool { _, ok := srv.Lookup(pin); return ok }
 		pairingAPI.register(mux)
@@ -167,9 +185,23 @@ func server(ctx context.Context, args []string) error {
 					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 					return
 				}
-				webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Managed: true, Endpoint: "https://" + *publicHost + "/mcp"})
+				webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Managed: true, OwnerEnabled: instanceOwner != nil, Endpoint: "https://" + *publicHost + "/mcp"})
 			})
 		}
+	}
+	if instanceOwner != nil && application == nil && pairingAPI == nil {
+		webui.Register(mux)
+		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/" {
+				http.NotFound(w, r)
+				return
+			}
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", 405)
+				return
+			}
+			webui.Render(w, 200, webui.Page{View: "home", Title: "穿云", OwnerEnabled: true, Endpoint: "https://" + *publicHost + "/mcp"})
+		})
 	}
 	if *proxy {
 		mux.Handle("/device", transport.WebSocketBridge(ctx, listener.Addr().String()))

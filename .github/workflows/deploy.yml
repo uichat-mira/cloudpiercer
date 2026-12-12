@@ -27,6 +27,7 @@ jobs:
           go vet ./...
           go test -race -count=1 ./...
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-migrate-mid.py
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-owner.py
           mkdir -p dist
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/cloudpiercer ./cmd/cloudpiercer
           (cd dist && sha256sum cloudpiercer > SHA256SUMS)
@@ -54,7 +55,7 @@ jobs:
           # shellcheck disable=SC2016
           stage="$(sshpass -e ssh -p "$DEPLOY_PORT" "${opts[@]}" "$target" 'set -eu; test "$(id -u)" = 0; test "$(hostname)" = iZ7xvj4xb6teta6vpwdrm5Z; umask 077; mktemp -d /var/tmp/cloudpiercer-deploy.XXXXXXXX')"
           [[ "$stage" =~ ^/var/tmp/cloudpiercer-deploy\.[a-zA-Z0-9]+$ ]]
-          sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/cloudpiercer dist/SHA256SUMS "$target:$stage/"
+          sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/cloudpiercer dist/SHA256SUMS scripts/prepare-owner.py "$target:$stage/"
           if [ -n "$MID_MIGRATION_OWNER" ]; then
             (umask 077; printf '%s\n' "$MID_MIGRATION_OWNER" > dist/mid-owner)
             sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/mid-owner scripts/migrate-mid.py "$target:$stage/"
@@ -165,9 +166,11 @@ jobs:
                 runuser -u "$svc" -- test -r "$cfg/$name"
               done
               runuser -u "$svc" -- test -w "$cfg/state"
-              routes="$routes / /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png /brand/cloudpiercer/theme.css /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke"
+              python3 "$stage/prepare-owner.py" "$cfg" "$svc" "$mode"
+              runuser -u "$svc" -- test -w "$cfg/state/owner"
+              routes="$routes / /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png /brand/cloudpiercer/theme.css /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke /owner /owner/login /owner/setup /owner/password /owner/application /owner/application/reveal /owner/application/rotate /owner/logout"
               writable="ReadWritePaths=$cfg/state"
-              mode_args='-device-bindings state/bindings.json -pair-config pairing.json'
+              mode_args='-device-bindings state/bindings.json -pair-config pairing.json -owner-dir state/owner'
               if [ "$mode" = standalone ]; then
                 runuser -u "$svc" -- test -r "$cfg/registry.json"
                 mode_args="-registry registry.json $mode_args"
@@ -256,6 +259,11 @@ jobs:
             done
             status="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/?utm_source=chatgpt.com')"
             test "$status" = 200
+            status="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/owner?utm_source=chatgpt.com')"
+            test "$status" = 200
+            status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/owner/application')"
+            test "$status" = 303
+            echo 'CLOUDPIERCER_OWNER_GATE_READY=YES'
             echo 'CLOUDPIERCER_WEB_ASSETS_READY=YES'
             if [ "$mode" = mid ]; then
               status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/.well-known/mira-application)"
@@ -294,7 +302,7 @@ jobs:
           systemctl is-active --quiet caddy
           systemctl enable cloudpiercer
           trap - ERR
-          rm -f -- "$stage/cloudpiercer" "$stage/SHA256SUMS" "$stage/mid-owner" "$stage/migrate-mid.py" "$stage/trusted-mid-jwks.json"
+          rm -f -- "$stage/cloudpiercer" "$stage/SHA256SUMS" "$stage/mid-owner" "$stage/migrate-mid.py" "$stage/trusted-mid-jwks.json" "$stage/prepare-owner.py"
           cd /
           rmdir "$stage"
           echo 'CLOUDPIERCER_HTTPS_READY=YES'

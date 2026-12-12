@@ -205,6 +205,20 @@ def restore(cfg, backup):
         p = cfg / name
         if p.exists():
             require(p.read_bytes() == (backup / name).read_bytes(), "MID config changed after migration; refuse removal")
+    # REL-011-A may have relocated the newly migrated registration secret.
+    # Only remove its canonical copy when it is still the exact migration
+    # seed. A rotated secret already fails the equality check above.
+    registration = cfg / "registration-secret"
+    relocated = cfg / "state/owner/registration-secret"
+    if registration.is_symlink():
+        require(os.readlink(registration) == "state/owner/registration-secret"
+                and relocated.is_file() and not relocated.is_symlink()
+                and relocated.read_bytes() == (backup / "registration-secret").read_bytes(),
+                "unexpected Owner registration state; refuse rollback")
+    if relocated.exists() or relocated.is_symlink():
+        require(relocated.is_file() and not relocated.is_symlink()
+                and relocated.read_bytes() == (backup / "registration-secret").read_bytes(),
+                "unexpected relocated registration secret")
     modefile = (cfg / "deployment-mode").stat()
     state = statefile.stat()
     atomic(statefile, old, 0o600, state.st_uid, state.st_gid)
@@ -214,6 +228,11 @@ def restore(cfg, backup):
         p = cfg / name
         if p.exists():
             p.unlink()
+    if relocated.exists():
+        require(relocated.is_file() and not relocated.is_symlink()
+                and relocated.read_bytes() == (backup / "registration-secret").read_bytes(),
+                "unexpected relocated registration secret")
+        relocated.unlink()
     print("MID_CONFIG_RESTORED")
 
 

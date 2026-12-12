@@ -19,6 +19,7 @@ import (
 
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
+	"github.com/uichat-mira/cloudpiercer/internal/owner"
 	"github.com/uichat-mira/cloudpiercer/internal/pairing"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 	"golang.org/x/time/rate"
@@ -266,6 +267,16 @@ func TestMIDPairManagementSession(t *testing.T) {
 	mux := http.NewServeMux()
 	app.Register(mux)
 	p.register(mux)
+	ownerDir := t.TempDir()
+	if err := os.Chmod(ownerDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	instanceOwner, err := owner.New(ownerDir, origin, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	instanceOwner.Register(mux)
+
 	req := pairing.Request{DeviceID: "win", Fingerprint: sha256.Sum256([]byte("synthetic MID request"))}
 	ticket, err := q.Begin(req)
 	if err != nil {
@@ -288,6 +299,30 @@ func TestMIDPairManagementSession(t *testing.T) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		return w
+	}
+	bootstrap, err := os.ReadFile(filepath.Join(ownerDir, "owner-bootstrap"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerForm := url.Values{"bootstrap": {strings.TrimSpace(string(bootstrap))}, "password": {"fixture-owner-password"}, "confirm": {"fixture-owner-password"}}
+	ownerSetup := request("POST", "/owner/setup", ownerForm, nil, false)
+	if ownerSetup.Code != 303 {
+		t.Fatal("owner setup", ownerSetup.Code)
+	}
+	var ownerCookie *http.Cookie
+	for _, c := range ownerSetup.Result().Cookies() {
+		if c.Name == owner.Cookie {
+			ownerCookie = c
+		}
+	}
+	if ownerCookie == nil {
+		t.Fatal("owner cookie missing")
+	}
+	if w := request("GET", path, nil, ownerCookie, false); w.Code != 303 {
+		t.Fatal("Owner cookie became MID management authority", w.Code)
+	}
+	if w := request("GET", "/owner/application", nil, ownerCookie, false); w.Code != 200 {
+		t.Fatal("Owner management not independent of MID", w.Code)
 	}
 	if w := request("GET", path, nil, nil, true); w.Code != 403 {
 		t.Fatal("hosted fallback", w.Code)
@@ -325,6 +360,9 @@ func TestMIDPairManagementSession(t *testing.T) {
 	login(403)
 	subject.Store("account-owner")
 	cookie := login(303)
+	if w := request("GET", "/owner/application", nil, cookie, false); w.Code != 303 {
+		t.Fatal("MID cookie became Owner authority", w.Code)
+	}
 	w := request("GET", path, nil, cookie, false)
 	fp := hex.EncodeToString(req.Fingerprint[:])
 	if w.Code != 200 || !strings.Contains(w.Body.String(), fp) {
