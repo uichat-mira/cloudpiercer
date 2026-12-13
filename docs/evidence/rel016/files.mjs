@@ -43,5 +43,20 @@ export async function capture(group, handlers) {
     await write('missing/child.txt', 'no', 'rewrite');
     return;
   }
+  if (group === 'move') {
+    const move = (source, destination) => call('handleMoveFile', {source, destination},
+      () => Object.fromEntries([source, destination].map(p =>
+        [p, fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null])));
+    fs.mkdirSync('out');
+    fs.writeFileSync('foo.txt', '穿云\r\nB');
+    fs.writeFileSync('existing.txt', 'old');
+    await move('foo.txt','Foo.txt');
+    await move('Foo.txt','out/note.txt');
+    await move('out/note.txt','missing/note.txt');
+    await move('out/note.txt','existing.txt');
+    await move('out/note.txt','existing.txt');
+    await move('existing.txt','existing.txt');
+    return;
+  }
   throw Error('unknown fixture group');
 }

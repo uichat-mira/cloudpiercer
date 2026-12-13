@@ -24,3 +24,9 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./internal/localfs/...
 在 4450f95 上继续。采样参数改为 `write`。参考上游 `handleWriteFile`、`TextFileHandler.write/countLines` 和 `test/test-write-file-line-count.js`。[10 条原版响应及落盘状态](write.jsonl) 在 TestWriteOracle 全部通过。对比新建、空文件、非空文件省略 mode 拒绝、append、rewrite、混合换行、50/51 行提示和缺失父目录。保留成功尾随空格及提示内空白。省略 mode 在上游必须真正省略该属性。缺失父目录按 ENOENT 比较。定向测试、race、vet 及三项交叉构建通过。
 
 本地写入只接受 UTF-8 无 NUL，单次正文最多 1 MiB，已有文本及追加结果最多 16 MiB。已有文件须可读可写。读写均保留原始文件换行，只有显示的分页视图统一换行。单 grant 内串行提交，16 次并发追加无丢失。临时父目录句柄内以 0600 创建随机同级文件，写入、同步、关闭后发布。新建以 Link 防覆盖，替换用 Rename。测试在真实临时文件上写入部分数据后注入短写错误或取消，原文件未变，新目标与暂存文件均未留下。未模拟真实磁盘耗尽、掉电、其他程序同时修改或提交后的清理失败。依赖卷支持硬链接，替换会改变 inode，不保留原权限、ACL、其他硬链接关系或扩展属性。提交后结果不明不得重放。
+
+## move_file
+
+在 e4accf0 上继续。采样参数为 `move`，参考固定上游 `handleMoveFile`、`src/tools/filesystem.ts`、`src/utils/rename.ts` 及 test-move-file 的普通改名断言。[6 条原版记录](move.jsonl) 在 TestMoveOracle 全部通过。比较大小写变更、移入已有目录、父目录缺失、覆盖已有普通文件、源缺失与同名操作的成功文本或错误类别，并逐次核对两端实际内容。定向测试、race、vet 及三项交叉构建通过。
+
+仅普通文件。源与目标均经原授权根检查，两个普通非授权临时路径场景均拒绝。相同根走 Root.Rename。Linux 另验证同卷两个已授权根之间通过各自打开的父目录句柄 renameat 改名。Windows 跨根拒绝。未实现跨卷复制删除、Windows 占用重试、目录或链接移动，未测其他程序同时替换目录项。跨卷改名失败直接上报，不再自动执行其他操作。

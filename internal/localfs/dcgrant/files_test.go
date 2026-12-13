@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -205,4 +206,81 @@ func TestWriteConcurrentAppend(t *testing.T) {
 		}
 	}
 	checkState(t, root, fileCase{State: map[string]*string{"log": new(strings.Repeat("x", cap(done)))}})
+}
+
+func TestMoveOracle(t *testing.T) {
+	g, root := directoryGrant(t, "move_file")
+	if err := os.Mkdir(filepath.Join(root, "out"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, root, "foo.txt", "穿云\r\nB")
+	seed(t, root, "existing.txt", "old")
+	for i, row := range fileCases(t, "move", 6) {
+		a := row.Args
+		got, err := g.MoveFile(t.Context(), a.Source, a.Destination)
+		if row.Name != "handleMoveFile" || len(row.Result.Content) != 1 {
+			t.Fatal(row)
+		}
+		want := row.Result.Content[0].Text
+		if row.Result.IsError == nil {
+			if err != nil || got != want {
+				t.Fatalf("row %d: %q %v want %q", i+1, got, err, want)
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) || got != "" || !strings.HasPrefix(want, "Error: ENOENT:") {
+			t.Fatalf("row %d: %q %v", i+1, got, err)
+		}
+		if i == 0 {
+			// Check spelling through the directory, including on case-insensitive volumes.
+			entries, err := os.ReadDir(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, entry := range entries {
+				names = append(names, entry.Name())
+			}
+			if slices.Contains(names, "foo.txt") || !slices.Contains(names, "Foo.txt") {
+				t.Fatal(names)
+			}
+			delete(row.State, "foo.txt")
+		}
+		checkState(t, root, row)
+	}
+}
+
+func TestMoveScope(t *testing.T) {
+	g, root := directoryGrant(t, "move_file")
+	outside := t.TempDir()
+	seed(t, root, "note", "here")
+	seed(t, outside, "other", "there")
+	for _, pair := range [][2]string{{"note", filepath.Join(outside, "other")}, {filepath.Join(outside, "other"), "note"}, {"note", "."}, {".", "note"}} {
+		if got, err := g.MoveFile(t.Context(), pair[0], pair[1]); err == nil || got != "" || strings.Contains(err.Error(), outside) {
+			t.Fatalf("%q %v", got, err)
+		}
+	}
+	other, _ := directoryGrant(t, "write_file")
+	if _, err := other.MoveFile(t.Context(), "note", "new"); !errors.Is(err, fs.ErrPermission) {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := g.MoveFile(ctx, "note", "new"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	checkState(t, root, fileCase{State: map[string]*string{"note": new("here"), "new": nil}})
+	checkState(t, outside, fileCase{State: map[string]*string{"other": new("there")}})
+	archive := filepath.Join(filepath.Dir(root), "archive")
+	_, err := g.MoveFile(t.Context(), "note", filepath.Join(archive, "new"))
+	if runtime.GOOS == "windows" {
+		if !errors.Is(err, errors.ErrUnsupported) {
+			t.Fatal(err)
+		}
+		checkState(t, root, fileCase{State: map[string]*string{"note": new("here")}})
+	} else {
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkState(t, root, fileCase{State: map[string]*string{"note": nil}})
+		checkState(t, archive, fileCase{State: map[string]*string{"new": new("here")}})
+	}
 }
