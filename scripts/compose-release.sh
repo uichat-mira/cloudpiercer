@@ -51,7 +51,7 @@ echo "IMAGE_PULL_OK seconds=$((SECONDS-start))"
 [[ "$action" == activate ]] || exit 0
 
 health() {
-  local base="http://127.0.0.1:$port" code bad
+  local phase="${1:-baseline}" base="http://127.0.0.1:$port" code bad
   for _ in $(seq 1 15); do
     code="$(curl --noproxy '*' -s --max-time 2 -H "Host: $host" -o /dev/null -w '%{http_code}' "$base/mcp" || true)"
     if [[ "$code" == 401 ]]; then
@@ -66,7 +66,7 @@ health() {
         [[ "$code" == 401 ]] || return 1
       fi
       if [[ -n "${CP_RELEASE_CHECK:-}" ]]; then
-        "$CP_RELEASE_CHECK" "${CP_RELEASE_CONFIG:?health check configuration}" || return 1
+        "$CP_RELEASE_CHECK" "${CP_RELEASE_CONFIG:?health check configuration}" "$phase" || return 1
       fi
       return 0
     fi
@@ -134,7 +134,7 @@ fi
 compose "$candidate" up -d --no-build --pull never
 cid="$(compose "$candidate" ps -q server)"
 [[ -n "$cid" && "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$cid")" == "$candidate true" ]]
-health
+health candidate
 # The record is the last successfully activated image, not a state backup.
 tmp="$(mktemp "$dir/.image.XXXXXXXX")"
 printf '%s\n' "$candidate" > "$tmp"

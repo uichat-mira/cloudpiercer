@@ -142,3 +142,11 @@ paths were checked as the service user, with private 0700 directories
 and 0600 state files. Root-only deployment-mode inspection, full hosted
 cutover, and authenticated MID/DC smoke remain separate verification
 requirements. No production runtime was switched during this preflight.
+
+
+Before cutover and after rollback, hosted smoke uses the version-independent
+baseline contract. The candidate activation additionally checks its new UI
+routes and login navigation. Requiring new routes from the prior image would
+prevent upgrades and invalidate otherwise healthy rollback targets. The
+Compose transaction fixture verifies baseline/candidate/baseline hook
+ordering and successful recovery when only the candidate check fails.

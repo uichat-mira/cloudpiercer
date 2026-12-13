@@ -2,6 +2,8 @@
 # Public unauthenticated gates are not authenticated MCP/DC acceptance.
 set -euo pipefail
 cfg="${1:?existing configuration directory}"
+phase="${2:-baseline}"
+[[ "$phase" == baseline || "$phase" == candidate ]]
 host=cloud-piercer.tomzlab.cn
 origin="https://$host"
 ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
@@ -11,14 +13,18 @@ status() { test "$(fetch -o /dev/null -w '%{http_code}' "$origin$1")" = "$2"; }
 systemctl is-active --quiet caddy
 status /mcp 401
 status /pair/verify 303
-status /pair/connection 303
-status /pair/authorizations 303
-status /download 200
-fetch -f "$origin/download" | grep -F "device-install.md" >/dev/null
-status /auth/login 303
-fetch -D - -o /dev/null "$origin/auth/login" | tr -d '\r' | grep -iFx 'location: /pair/verify' >/dev/null
-fetch -f "$origin/" | grep -F 'href="/pair/verify"' >/dev/null
-fetch -f "$origin/owner" | grep -F 'href="/pair/verify"' >/dev/null
+# New route contracts apply only to the candidate, never to the previous
+# runtime during preflight or rollback.
+if [[ "$phase" == candidate ]]; then
+  status /pair/connection 303
+  status /pair/authorizations 303
+  status /download 200
+  fetch -f "$origin/download" | grep -F "device-install.md" >/dev/null
+  status /auth/login 303
+  fetch -D - -o /dev/null "$origin/auth/login" | tr -d '\r' | grep -iFx 'location: /pair/verify' >/dev/null
+  fetch -f "$origin/" | grep -F 'href="/pair/verify"' >/dev/null
+  fetch -f "$origin/owner" | grep -F 'href="/pair/verify"' >/dev/null
+fi
 status /owner 200
 status /owner/application 303
 for asset in / /brand/cloudpiercer/theme.css /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png; do

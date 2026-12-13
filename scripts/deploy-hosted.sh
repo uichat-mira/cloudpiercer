@@ -59,7 +59,7 @@ systemctl is-active --quiet docker
 timeout 15s docker info --format 'Docker arch={{.Architecture}} CPUs={{.NCPU}} memory={{.MemTotal}}'
 systemctl is-active --quiet caddy
 # Caddy remains unchanged; verify the currently deployed public chain before cutover.
-"$stage/scripts/hosted-smoke.sh" "$cfg"
+"$stage/scripts/hosted-smoke.sh" "$cfg" baseline
 dir=/opt/cloudpiercer/compose
 project=cloudpiercer
 tmp="$stage/operator"
