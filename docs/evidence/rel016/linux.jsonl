@@ -1,0 +1,14 @@
+{"handler":"handleCreateDirectory","args":{"path":"nested/leaf"},"result":{"content":[{"type":"text","text":"Successfully created directory nested/leaf"}]}}
+{"handler":"handleCreateDirectory","args":{"path":"nested/leaf"},"result":{"content":[{"type":"text","text":"Successfully created directory nested/leaf"}]}}
+{"handler":"handleListDirectory","args":{"path":"."},"result":{"content":[{"type":"text","text":"[DIR] nested\n[FILE] nested/a.txt\n[DIR] nested/leaf\n[FILE] plain.txt"}]}}
+{"handler":"handleListDirectory","args":{"path":".","depth":1},"result":{"content":[{"type":"text","text":"[DIR] nested\n[FILE] plain.txt"}]}}
+{"handler":"handleListDirectory","args":{"path":".","depth":1.5},"result":{"content":[{"type":"text","text":"[DIR] nested\n[FILE] nested/a.txt\n[DIR] nested/leaf\n[FILE] plain.txt"}]}}
+{"handler":"handleListDirectory","args":{"path":".","depth":3},"result":{"content":[{"type":"text","text":"[DIR] nested\n[FILE] nested/a.txt\n[DIR] nested/leaf\n[FILE] nested/leaf/b.txt\n[FILE] plain.txt"}]}}
+{"handler":"handleListDirectory","args":{"path":".","depth":0},"result":{"content":[{"type":"text","text":""}]}}
+{"handler":"handleListDirectory","args":{"path":".","depth":-1},"result":{"content":[{"type":"text","text":""}]}}
+{"handler":"handleListDirectory","args":{"path":"plain.txt","depth":0},"result":{"content":[{"type":"text","text":"[FILE] plain.txt"}]}}
+{"handler":"handleListDirectory","args":{"path":"missing/path"},"result":{"content":[{"type":"text","text":"[NOT_FOUND] path — path does not exist"}]}}
+{"handler":"handleGetFileInfo","args":{"path":"somedir"},"result":{"content":[{"type":"text","text":"size: 4096\ncreated: \"2026-12-13T21:02:52.769Z\"\nmodified: \"2026-01-02T03:04:05.678Z\"\naccessed: \"2026-01-02T02:04:05.678Z\"\nisDirectory: true\nisFile: false\npermissions: 700\nfileType: directory"}]}}
+{"handler":"handleGetFileInfo","args":{"path":"icons.png"},"result":{"content":[{"type":"text","text":"size: 4096\ncreated: \"2026-12-13T21:02:52.773Z\"\nmodified: \"2026-01-02T03:04:05.678Z\"\naccessed: \"2026-01-02T02:04:05.678Z\"\nisDirectory: true\nisFile: false\npermissions: 700\nfileType: directory"}]}}
+{"handler":"handleGetFileInfo","args":{"path":"missing"},"result":{"content":[{"type":"text","text":"Error: ENOENT: no such file or directory, stat '<WORK>/missing'"}],"isError":true}}
+{"handler":"handleCreateDirectory","args":{"path":"plain.txt"},"result":{"content":[{"type":"text","text":"Error: EEXIST: file already exists, mkdir '<WORK>/plain.txt'"}],"isError":true}}
