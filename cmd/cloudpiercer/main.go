@@ -16,10 +16,14 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) < 2 {
-		log.Fatal("usage: cloudpiercer server|device|smoke|pair|pair-request|pair-approve|prepare-dc [flags]")
+		log.Fatal("usage: cloudpiercer server|device|device-check|version|smoke|pair|pair-request|pair-approve|prepare-dc [flags]")
 	}
 	var err error
 	switch os.Args[1] {
+	case "version":
+		err = version(os.Args[2:])
+	case "device-check":
+		err = deviceCheck(ctx, os.Args[2:])
 	case "prepare-dc":
 		err = prepareDC(os.Args[2:])
 	case "server":

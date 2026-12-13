@@ -95,17 +95,45 @@ jobs:
           path: image/candidate-ref
           if-no-files-found: error
           retention-days: 30
+  device-candidates:
+    name: Device candidate (${{ matrix.os }}-${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: darwin, arch: arm64}
+          - {os: darwin, arch: amd64}
+          - {os: linux, arch: amd64}
+          - {os: linux, arch: arm64}
+          - {os: windows, arch: amd64}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Build portable native candidate
+        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloudpiercer-device-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/device-dist/
+          if-no-files-found: error
+          retention-days: 30
   gate:
     name: Mira Gate
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [check, publish]
+    needs: [check, publish, device-candidates]
     env:
       CHECK_RESULT: ${{ needs.check.result }}
+      DEVICE_RESULT: ${{ needs.device-candidates.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
     steps:
       - run: |
           test "$CHECK_RESULT" = success
+          test "$DEVICE_RESULT" = success
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then
             test "$PUBLISH_RESULT" = success
           else
