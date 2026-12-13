@@ -18,7 +18,7 @@ const [origin, code, fingerprint, out] = process.argv.slice(2);
       assert.equal(await page.locator(".brand img").evaluate(el => el.complete && el.naturalWidth === 512), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "home overflow");
       await page.screenshot({ path: out + "/home-" + width + ".png", fullPage: true });
-      await page.getByRole("link", { name: "进入穿云" }).click();
+      await page.getByRole("link", { name: "管理我的设备" }).click();
       await page.getByRole("heading", { name: "我的设备" }).waitFor();
       assert.equal(await page.locator("#devices .status.online").count(), 1);
       assert.equal(await page.getByText("未配对", { exact: true }).count(), 1);

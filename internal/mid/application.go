@@ -38,6 +38,7 @@ type Application struct {
 	appID, origin, authOrigin string
 	revision                  int64
 	managementUI              bool
+	managementSession         func(*http.Request) bool
 	secret                    [32]byte
 	registrationFile          string
 	registrationMu            sync.Mutex
@@ -91,7 +92,10 @@ func randomValue() string {
 }
 
 // EnableManagementUI is called once at startup when pairing is configured.
-func (a *Application) EnableManagementUI()       { a.managementUI = true }
+func (a *Application) EnableManagementUI(session func(*http.Request) bool) {
+	a.managementUI = true
+	a.managementSession = session
+}
 func (a *Application) ManagementUIEnabled() bool { return a.managementUI }
 func (a *Application) EnableOwnerUI()            { a.ownerUI = true }
 func (a *Application) AuthOrigin() string        { return a.authOrigin }
@@ -147,6 +151,12 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ManifestPath:
 		jsonReply(w, a.manifest(), 200)
 	case "/":
+		// A known local session only selects the destination. The management
+		// handler still performs the authoritative MID readback before disclosure.
+		if a.managementSession != nil && a.managementSession(r) {
+			http.Redirect(w, r, "/pair/verify", http.StatusSeeOther)
+			return
+		}
 		webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp"})
 	case StartPath:
 		a.start(w, r)

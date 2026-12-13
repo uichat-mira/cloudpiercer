@@ -6,6 +6,26 @@ matrix. No Docker is needed on a device. Each archive includes the Go
 executable, license, this guide and source revision; the adjacent SHA256
 file verifies the archive. The executable retains independent Server mode.
 
+## Public delivery (separate release authority)
+
+CI Artifacts expire and require a GitHub account; they are not a public
+distribution channel. The manually dispatched **Publish Device candidate**
+workflow (on prod only) prepares all five packages from a successful dev
+push at exactly the selected prod revision, verifies the Mira Gate, SHA256
+and embedded REVISION, and publishes them as versioned GitHub Release
+assets. It does not deploy Server or move prod. Candidate publication
+requires separate maintainer authorization; a successful CI or deployment
+does not authorize it. The public Releases index is the stable place to
+find published candidates. Do not advertise any specific release asset
+before it exists and its anonymous download is verified.
+
+An operator can prepare the same exact assets locally without publishing:
+
+    python3 scripts/prepare-device-release.py uichat-mira/cloudpiercer FULL_SHA /absolute/new/output-directory
+
+This requires GitHub CLI access to the successful CI run and all five
+unexpired artifacts. It never creates a tag or release.
+
 Use Node >=22.12 and a dedicated installed
 @wonderwhy-er/desktop-commander@0.3.5 package with its npm lockfile.
 Use a stable absolute Node executable path rather than an ephemeral shell

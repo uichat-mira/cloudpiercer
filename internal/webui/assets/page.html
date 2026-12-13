@@ -74,7 +74,7 @@
 <section class="section"><h2>开始使用</h2><div class="panel stack">
 <div><h3>01 · 连接设备</h3><p class="muted">在要连接的计算机上安装穿云客户端，启动后发起设备配对。</p></div>
 <div><h3>02 · 确认配对</h3><p class="muted">核对设备显示的短码及指纹，再明确批准。</p></div>
-<div><h3>03 · 连接智能体</h3><p class="muted">{{if .Hosted}}在 Mira 终端使用关联服务，或让支持标准 MCP OAuth 的智能体接入。{{else}}使用部署者提供的独立授权凭据连接。{{end}}</p></div>
+<div><h3>03 · 连接智能体</h3><p class="muted">{{if .Hosted}}在 Mira 终端使用关联服务；登录工作台查看本实例支持的 MCP 接入方式。{{else}}使用部署者提供的独立授权凭据连接。{{end}}</p></div>
 </div></section>
 <section class="section"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code><p class="muted">连接地址不是访问凭据。设备和工具仍受明确授权限制。</p></div></section>
 </div>{{template "download" .}}</main>
@@ -109,7 +109,7 @@
 </article>{{else}}<div class="panel muted">暂无有效的第三方授权。</div>{{end}}
 <p class="muted">授权到期后需从客户端重新登录。新增设备不会自动加入旧授权。</p>
 </div></section>{{end}}
-<section class="section" id="connection"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code>{{if .Hosted}}<p class="muted">原生授权由 Mira ID 管理。第三方智能体可直接使用此地址，通过 OAuth 登录并批准设备访问。</p><div class="actions"><a class="button" href="{{.AuthOrigin}}/account/services">Mira ID 关联服务</a></div>{{else}}<p class="muted">使用部署者配置的独立消费凭据；管理密码不能用于 MCP。</p>{{end}}</div></section>
+<section class="section" id="connection"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code>{{if .Hosted}}<p class="muted">原生授权由 Mira ID 管理。{{if .DelegationEnabled}}第三方智能体可直接使用此地址，通过 OAuth 登录并批准设备访问。{{else}}本实例未启用第三方 OAuth 接入。{{end}}</p><div class="actions"><a class="button" href="{{.AuthOrigin}}/account/services">Mira ID 关联服务</a></div>{{else}}<p class="muted">使用部署者配置的独立消费凭据；管理密码不能用于 MCP。</p>{{end}}</div></section>
 </div></div>{{template "download" .}}</main>
 {{else}}
 <main class="section"><section class="panel"><h1>{{.Title}}</h1><p class="muted">{{.Message}}</p><div class="actions"><a class="button primary" href="{{.Back}}">返回{{if .Managed}}设备{{else}}首页{{end}}</a></div></section></main>
@@ -121,7 +121,7 @@
 <section class="section" id="download"><h2>下载穿云客户端</h2><div class="panel stack">
 <p>选择要被连接的计算机系统，下载对应的原生候选包。</p>
 <div class="platforms"><div><h3>macOS</h3><p class="muted">Apple Silicon / Intel</p></div><div><h3>Windows</h3><p class="muted">x64</p></div><div><h3>Linux</h3><p class="muted">x64 / ARM64</p></div></div>
-<p class="muted">一期仍需要 Node.js 22.12 或以上及固定版本 DC 0.3.5。当前为 CI 候选包，尚未发布正式安装包；在成功的 dev 构建中选择对应 Artifacts，校验 SHA256 后按指南安装。</p>
-<div class="actions"><a class="button primary" href="https://github.com/uichat-mira/cloudpiercer/actions/workflows/ci.yml?query=branch%3Adev+is%3Asuccess">查看客户端下载</a><a class="button" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/device-install.md">安装与配对指南</a></div>
+<p class="muted">一期仍需要 Node.js 22.12 或以上及固定版本 DC 0.3.5。当前为候选包，尚未发布正式安装包。已公开的候选包见 <a class="text-link" href="https://github.com/uichat-mira/cloudpiercer/releases">公开发布记录</a>；若尚未发布，可在成功的 dev 构建中选择对应 Artifacts，校验 SHA256 后按指南安装。</p>
+<div class="actions"><a class="button primary" href="https://github.com/uichat-mira/cloudpiercer/actions/workflows/ci.yml?query=branch%3Adev+is%3Asuccess">查看 CI 候选包（需 GitHub 登录）</a><a class="button" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/device-install.md">安装与配对指南</a></div>
 </div></section>
 {{end}}

@@ -84,6 +84,10 @@ func TestProductNavigation(t *testing.T) {
 	if strings.Contains(manage, "/auth/login") {
 		t.Fatal("management sends user into another login flow")
 	}
+	disabled := render(Page{View: "manage", Hosted: true, Managed: true, OwnerEnabled: true})
+	if !strings.Contains(disabled, "本实例未启用第三方 OAuth 接入") || strings.Contains(disabled, "第三方智能体可直接使用此地址") || !strings.Contains(disabled, "实例管理员入口") {
+		t.Fatal("management must reflect actual OAuth capability and expose secondary owner navigation")
+	}
 	owner := render(Page{View: "owner-login", Hosted: true, Managed: true, OwnerEnabled: true})
 	if !strings.Contains(owner, "使用 Mira ID 登录我的设备") || !strings.Contains(owner, "action=\"/owner/login\"") {
 		t.Fatal("owner and product navigation not distinct")

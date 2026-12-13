@@ -175,9 +175,10 @@ func server(ctx context.Context, args []string) error {
 	}
 	if pairingAPI != nil {
 		pairingAPI.online = func(pin transport.Principal) bool { _, ok := srv.Lookup(pin); return ok }
+		pairingAPI.ownerUI = instanceOwner != nil
 		pairingAPI.register(mux)
 		if application != nil {
-			application.EnableManagementUI()
+			application.EnableManagementUI(pairingAPI.hasManagementSession)
 		} else {
 			webui.Register(mux)
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

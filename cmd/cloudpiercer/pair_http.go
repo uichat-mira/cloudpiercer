@@ -139,6 +139,7 @@ type pairHTTP struct {
 	deviceRate *rate.Limiter
 	app        *mid.Application
 	broker     *mid.Broker
+	ownerUI    bool
 	sessionMu  sync.Mutex
 	sessions   map[string]pairSession
 }
@@ -268,7 +269,7 @@ func (p *pairHTTP) canPair(subject, id string) bool {
 }
 
 func (p *pairHTTP) managementPage(subject string) webui.Page {
-	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, Endpoint: p.origin + "/mcp"}
+	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp"}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
 		data.Account = subject
@@ -381,6 +382,12 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pairJSON(w, 200, pairPollResponse{Status: "approved", Certificate: cert, CA: p.ca})
 		return
 	}
+	// Local sign-out must remain possible even when MID has expired or
+	// revoked the upstream session. It never grants resource authority.
+	if r.URL.Path == "/pair/logout" {
+		p.logout(w, r)
+		return
+	}
 	reference, authenticated := p.authenticate(w, r)
 	if !authenticated {
 		return
@@ -417,18 +424,6 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid management request", 400)
-		return
-	}
-	if r.URL.Path == "/pair/logout" {
-		if p.app == nil || len(r.PostForm) != 0 {
-			http.Error(w, "invalid logout", 400)
-			return
-		}
-		p.sessionMu.Lock()
-		delete(p.sessions, reference)
-		p.sessionMu.Unlock()
-		http.SetCookie(w, &http.Cookie{Name: managementCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
-		http.Redirect(w, r, "/", 303)
 		return
 	}
 	if r.URL.Path == "/pair/authorization/revoke" {
@@ -480,6 +475,25 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, Back: "/pair/verify"})
 }
 
+func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
+	if p.app == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Origin") != p.origin || r.Header.Get("Authorization") != "" {
+		http.Error(w, "invalid logout", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if r.ParseForm() != nil || len(r.PostForm) != 0 {
+		http.Error(w, "invalid logout", http.StatusBadRequest)
+		return
+	}
+	if ref, _, ok := p.managementReference(r); ok {
+		p.sessionMu.Lock()
+		delete(p.sessions, ref)
+		p.sessionMu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: managementCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
 const managementCookie = "__Host-cloudpiercer-pair"
 
 type pairSession struct {
@@ -509,18 +523,32 @@ func (p *pairHTTP) validApproval(ctx context.Context, a pairing.Approval) bool {
 	login, ok := p.session(a.Reference)
 	return ok && login.Subject == a.Subject && p.app.RevalidateManagementLogin(ctx, login)
 }
+
+// managementReference identifies an existing browser session, not authority.
+func (p *pairHTTP) managementReference(r *http.Request) (string, mid.Login, bool) {
+	if r.Header.Get("Authorization") != "" {
+		return "", mid.Login{}, false
+	}
+	cookies := r.CookiesNamed(managementCookie)
+	if len(cookies) != 1 || len(cookies[0].Value) > 128 {
+		return "", mid.Login{}, false
+	}
+	digest := sha256.Sum256([]byte(cookies[0].Value))
+	ref := hex.EncodeToString(digest[:])
+	login, ok := p.session(ref)
+	return ref, login, ok && (p.owned || login.Subject == p.owner)
+}
+func (p *pairHTTP) hasManagementSession(r *http.Request) bool {
+	_, _, ok := p.managementReference(r)
+	return ok
+}
 func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if r.Header.Get("Authorization") != "" {
 		http.Error(w, "MID browser session required", 403)
 		return "", false
 	}
-	cookies := r.CookiesNamed(managementCookie)
-	if len(cookies) == 1 && len(cookies[0].Value) <= 128 {
-		digest := sha256.Sum256([]byte(cookies[0].Value))
-		ref := hex.EncodeToString(digest[:])
-		if login, ok := p.session(ref); ok && (p.owned || login.Subject == p.owner) && p.app.RevalidateManagementLogin(r.Context(), login) {
-			return ref, true
-		}
+	if ref, login, ok := p.managementReference(r); ok && p.app.RevalidateManagementLogin(r.Context(), login) {
+		return ref, true
 	}
 	if r.Method != "GET" || r.URL.Path != "/pair/verify" {
 		webui.Render(w, http.StatusForbidden, webui.Page{Title: "登录已失效", Message: "请重新登录后再确认操作。本次操作未执行。", Hosted: true, Managed: true, Back: "/pair/verify"})

@@ -288,7 +288,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	p.queue = q
 	mux := http.NewServeMux()
-	app.EnableManagementUI()
+	app.EnableManagementUI(p.hasManagementSession)
 	app.Register(mux)
 	p.register(mux)
 	ownerDir := t.TempDir()
@@ -421,10 +421,19 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		login(403)
 	}
 	subject.Store("account-owner")
+	if w := request("GET", "/", nil, nil, false); w.Code != 200 || !strings.Contains(w.Body.String(), "使用 Mira ID 登录") {
+		t.Fatal("anonymous root must offer product login", w.Code)
+	}
+	if w := request("GET", "/", nil, ownerCookie, false); w.Code != 200 {
+		t.Fatal("owner cookie must not enter ordinary account", w.Code)
+	}
 	// Exercise the public login link without a preexisting pairing code.
 	cookie := loginAt("/pair/verify", 303)
 	if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "我的设备") || !strings.Contains(w.Body.String(), ">win<") {
 		t.Fatal("ordinary login did not reach own device list", w.Code)
+	}
+	if w := request("GET", "/?utm_source=test", nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
+		t.Fatal("returning account must enter dashboard", w.Code)
 	}
 	if w := request("GET", mid.StartPath, nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
 		t.Fatal("logged-in user sent into another authorization flow", w.Code)
@@ -560,6 +569,9 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
 			t.Fatal("logout", w.Code)
 		}
+		if w := request("GET", "/", nil, cookie, false); w.Code != 200 {
+			t.Fatal("logged-out session must return to public landing", w.Code)
+		}
 		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {remaining[0].ID}}, cookie, false); w.Code != 403 {
 			t.Fatal("logged-out cookie retained access", w.Code)
 		}
@@ -574,6 +586,12 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	if w = request("POST", "/pair/revoke", form, cookie, false); w.Code != 403 {
 		t.Fatal("revoked MID session allowed management", w.Code)
+	}
+	if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
+		t.Fatal("revoked upstream session must still allow local logout", w.Code)
+	}
+	if w := request("GET", "/", nil, cookie, false); w.Code != 200 {
+		t.Fatal("revoked upstream session survived local logout", w.Code)
 	}
 	if slot, _ := b.slot("win"); *slot.Pin != "" {
 		t.Fatal("auth fixture changed credential state")
