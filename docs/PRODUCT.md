@@ -82,3 +82,7 @@ DC 官方 [本地 MCP](https://github.com/wonderwhy-er/DesktopCommanderMCP) 可�
 - 生产部署由 dev → prod 自动完成，按 REL-012 的 GHCR 镜像交付合同演进；遵循 [AGENTS.md](../AGENTS.md) 的双分支例外，不另建繁琐发布阶段。CI 绿灯不能替代产品验收。
 
 本决策不授权建卡、实现、注册线上 MID 应用或晋级 prod。后续任务只围绕已冻结产品边界推进。具体接口、数据模型、设备安装形态、身份实现细节和性能指标由后续调查及任务合同决定。
+
+## 二期合同草案
+
+[原生 Go 操作层合同（REL-014，待审阅）](phase2-provider.md) 记录固定 DC 行为基准、测试证据、Device 本地 Provider 替换与回退条件。当前默认运行路径仍采用一期受管 DC。

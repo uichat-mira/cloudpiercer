@@ -1,0 +1,76 @@
+{
+  "dev": "672c152bed4f5c7011fab74d38d96b5c846ee10c",
+  "organization_agents_blob": "50d7ce672b6b479ab1fc1947f4c63659abae6a3a",
+  "issues": [
+    {
+      "number": 8,
+      "title": "[REL-014] 穿云二期：原生 Go 操作层合同与 DC 测试复用基线",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/8",
+      "updated_at": "2026-12-13T18:59:03Z",
+      "dependencies": "一期 [REL-008](https://github.com/uichat-mira/cloudpiercer/issues/2)、[REL-009](https://github.com/uichat-mira/cloudpiercer/issues/3)、[REL-010](https://github.com/uichat-mira/cloudpiercer/issues/4)、[REL-012](https://github.com/uichat-mira/cloudpiercer/issues/6)、[REL-013](https://github.com/uichat-mira/cloudpiercer/issues/7) 的行为及产品闭环是切换基准；此卡的设计/基线准备不必阻塞一期。最大风险为跨平台 PTY/ConPTY、进程树回收、文件路径与符号链接竞态、并发及取消、Unicode 语义、许可证和真实测试覆盖；目录限制不是任意 shell 的 OS 沙箱。不得为轻量化放宽现有授权。社区实现年轻，禁止未审直接整仓搬入。"
+    },
+    {
+      "number": 9,
+      "title": "[REL-015] 穿云二期：原生路径解析与文件授权基础",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/9",
+      "updated_at": "2026-12-13T18:59:54Z",
+      "dependencies": "REL-014 合同与基线获验收；不依赖一期收口。"
+    },
+    {
+      "number": 10,
+      "title": "[REL-016] 穿云二期：移植文件与目录工具",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/10",
+      "updated_at": "2026-12-13T18:59:57Z",
+      "dependencies": "REL-014、REL-015；独立于编辑、搜索、终端。"
+    },
+    {
+      "number": 11,
+      "title": "[REL-017] 穿云二期：移植精准编辑与模糊匹配",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/11",
+      "updated_at": "2026-12-13T19:00:02Z",
+      "dependencies": "REL-014、REL-015；如需文件层接口，仅依赖所需已冻结接口，不必等待全部 REL-016。"
+    },
+    {
+      "number": 12,
+      "title": "[REL-018] 穿云二期：移植有界文件及内容搜索",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/12",
+      "updated_at": "2026-12-13T19:00:06Z",
+      "dependencies": "REL-014、REL-015；不依赖完整文件/编辑模块。"
+    },
+    {
+      "number": 13,
+      "title": "[REL-019] 穿云二期：移植终端与进程会话核心",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/13",
+      "updated_at": "2026-12-13T19:00:35Z",
+      "dependencies": "REL-014；可与文件/编辑/搜索并行。"
+    },
+    {
+      "number": 14,
+      "title": "[REL-020] 穿云二期：Windows 与 Android Termux 操作层适配",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/14",
+      "updated_at": "2026-12-13T19:00:38Z",
+      "dependencies": "REL-015～019 的相关接口及模块；可提前调查平台实现，验收依赖真实设备。"
+    },
+    {
+      "number": 15,
+      "title": "[REL-021] 穿云二期：原生 Go MCP Provider 接入 Device",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/15",
+      "updated_at": "2026-12-13T19:00:43Z",
+      "dependencies": "REL-014～020 对应模块已验收；一期 REL-008/009/010 相关执行与授权契约稳定；与一期负责人协调接口后再动共享代码。"
+    },
+    {
+      "number": 16,
+      "title": "[REL-022] 穿云二期：跨消费者真实纵切与性能基准",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/16",
+      "updated_at": "2026-12-13T19:00:47Z",
+      "dependencies": "REL-021；一期 REL-013 可靠基线及实际测试资源。"
+    },
+    {
+      "number": 17,
+      "title": "[REL-023] 穿云二期：独立分发与 Node/DC 运行时退役",
+      "url": "https://github.com/uichat-mira/cloudpiercer/issues/17",
+      "updated_at": "2026-12-13T19:00:50Z",
+      "dependencies": "REL-022 验收与 REL-012 分发合同；切换/退役与 prod 晋级须维护者另行授权。"
+    }
+  ]
+}

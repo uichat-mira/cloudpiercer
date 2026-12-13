@@ -1,0 +1,57 @@
+alex-mextner/open-remote-commander
+7bc5cf5a2d179b86c7560f72ff4fcd46bc1a5717
+100644 d645695673349e3947e8e5ae42332d0ac3164cd7 0	LICENSE
+100644 79f204a6e5fff1d2e7e58335afc8662f48919324 0	go.mod
+100644 78af3e668b1c8657a49b8bfa8694d5b53da9feed 0	internal/executor/executor.go
+100644 e0b7c537e3c2d59a65aa1a8864c54c836476ffb5 0	internal/pathpolicy/pathpolicy.go
+100644 d113a3bbe0fdc1339fbd00426b35fdcb5680ebc2 0	internal/processmgr/manager.go
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+soren-labs/rmc
+fa0d4cb77141fecc28f5c91c425f636e6f8dc3c4
+100644 db6d12aa4aed9e5224d652cc13ccc77afbc59141 0	LICENSE
+100644 6fa3f4465aeae5c20c8e30b930fd63539510db4e 0	go.mod
+100644 6446b1b2deb8bc21ee3756f3388c93472efe4f72 0	internal/host/files.go
+100644 aaefb892c844401ec9f7e9b7bab882208726b79e 0	internal/host/runtime.go
+100644 d2f343cda685d24cdb71a9d3eb91e3eb081cb23e 0	internal/host/terminal.go
+MIT License
+
+Copyright (c) 2026 RMC contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+mark3labs/mcp-filesystem-server
+ba3f07f22c309d932fa9b1cebe1eb7c55fcbb83b
+100644 14f3888ee5141f2d9617feefd0a3e30a86bfa6b5 0	LICENSE
+100644 3fbadf86b237063932ab432aae582ea5602c2475 0	filesystemserver/handler/modify_file.go
+100644 3376ff0aaa77c301fa0cdf721069d179214168f9 0	filesystemserver/handler/read_multiple_files_test.go
+100644 777eeb3e0d32a35ccad168b911828a3f554fbcbb 0	go.mod
+MIT License
+
+Copyright (c) 2024 Mark III Labs, LLC.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+fzxbl/terminal-mcp
+aa184f0db9bbf5af0d60447b32eb32603dce250e
+100644 47f2e29e7bd29adf7a162dd6be2357c8fc46cead 0	LICENSE
+100644 fedc0b3e5121563174777169cd9d46d4dba2f499 0	go.mod
+100644 bbbf7c0aa4a98f8ae6c7cd23f241068b5eb4b59f 0	internal/pty/proc.go
+100644 215050bc1427bd229f91779db7268c7514e09a44 0	internal/pty/transcript.go
+MIT License
+
+Copyright (c) 2026 pty-bridge-mcp authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+achetronic/filesystem-mcp
+37877d0080480dd49bc53e5262d48bc57d492997
+100644 261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64 0	LICENSE
+100644 9c0733388016b95615d35013ed2026885e21163a 0	go.mod
+100644 0909788abb0adf4c4c2efc04b54c4b71a12c6bcd 0	internal/tools/tool_diff.go
+100644 7990ff4d62975cfa3aa4c1c9de136990026035da 0	internal/tools/tool_search.go
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
