@@ -1,0 +1,53 @@
+--- PASS: TestAtomicFailure (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.005s
+=== RUN   TestEditExactOracle/line-endings/01
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/02
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/03
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/04
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/05
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/06
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/07
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/08
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/09
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/10
+    edit_test.go:99: no exact match: unchanged, DC fuzzy response deferred
+=== RUN   TestEditExactOracle/line-endings/11
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/12
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/01
+    edit_test.go:104: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/occurrences/02
+    edit_test.go:104: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/occurrences/03
+    edit_test.go:109: exact x4: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/04
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/05
+    edit_test.go:109: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/06
+    edit_test.go:99: no exact match: unchanged, DC fuzzy response deferred
+=== RUN   TestEditExactOracle/occurrences/07
+    edit_test.go:86: empty search: ZodError -> invalid argument, unchanged
+=== RUN   TestEditExactOracle/overlapping-matches/01
+    edit_test.go:104: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/overlapping-matches/02
+    edit_test.go:109: exact x1: identical preview and file bytes
+--- PASS: TestEditExactOracle (0.05s)
+--- PASS: TestEditExactText (0.01s)
+--- PASS: TestEditExactRefusal (0.00s)
+--- PASS: TestEditExactFailure (0.01s)
+--- PASS: TestEditExactConcurrent (0.01s)
+--- PASS: TestEditExactPreview (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	0.093s
