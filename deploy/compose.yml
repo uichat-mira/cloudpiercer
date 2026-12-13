@@ -1,0 +1,50 @@
+services:
+  server:
+    image: "${CP_IMAGE:?set the verified image reference}"
+    # The Go server deliberately accepts only loopback listeners. Linux host
+    # networking preserves that invariant and the existing host Caddy upstream.
+    network_mode: host
+    user: "${CP_UID:?set service uid}:${CP_GID:?set service gid}"
+    working_dir: "${CP_CONFIG_DIR:?set absolute configuration directory}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    stop_grace_period: 15s
+    volumes:
+      # Preserve absolute issuer/key paths in the existing pairing config.
+      - type: bind
+        source: "${CP_CONFIG_DIR}"
+        target: "${CP_CONFIG_DIR}"
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CP_CONFIG_DIR}/state"
+        target: "${CP_CONFIG_DIR}/state"
+        bind:
+          create_host_path: false
+    command:
+      - server
+      - -https-proxy
+      - -public-host
+      - "${CP_PUBLIC_HOST:?set public hostname}"
+      - -work
+      - "127.0.0.1:${CP_WORK_PORT:-18443}"
+      - -http
+      - "127.0.0.1:${CP_HTTP_PORT:-18444}"
+      - -cert
+      - server.pem
+      - -key
+      - server.key
+      - -ca
+      - ca.pem
+      - "${CP_AUTH_FLAG:?set -mid-config or -registry}"
+      - "${CP_AUTH_FILE:?set mid.json or registry.json}"
+      - -device-bindings
+      - state/bindings.json
+      - -pair-config
+      - pairing.json
+      - -owner-dir
+      - state/owner

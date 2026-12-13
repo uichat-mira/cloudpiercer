@@ -36,10 +36,61 @@ jobs:
           name: cloudpiercer-linux-amd64
           path: dist/
           if-no-files-found: error
+      - name: Build and test Server image
+        run: |
+          scripts/build-server-image.sh dist/cloudpiercer cloudpiercer-ci:verified
+          python3 scripts/test-server-image.py --image cloudpiercer-ci:verified
+          docker save -o dist/server-image.tar cloudpiercer-ci:verified
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        with:
+          name: cloudpiercer-server-image
+          path: dist/server-image.tar
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    name: Publish verified dev candidate to GHCR
+    needs: [check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cloudpiercer-server-image
+          path: image
+      - name: Publish exact tested image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          docker load -i image/server-image.tar
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' cloudpiercer-ci:verified)" = "$GITHUB_SHA"
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          candidate="$repository:sha-$GITHUB_SHA"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker tag cloudpiercer-ci:verified "$candidate"
+          docker push "$candidate" | tee image/push.log
+          digest="$(sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}) size:.*$/\1/p' image/push.log | tail -1)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'Candidate (not production): %s@%s\n' "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
   gate:
     name: Mira Gate
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [check]
+    needs: [check, publish]
+    env:
+      CHECK_RESULT: ${{ needs.check.result }}
+      PUBLISH_RESULT: ${{ needs.publish.result }}
     steps:
-      - run: test "${{ needs.check.result }}" = success
+      - run: |
+          test "$CHECK_RESULT" = success
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then
+            test "$PUBLISH_RESULT" = success
+          else
+            test "$PUBLISH_RESULT" = skipped
+          fi
