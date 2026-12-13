@@ -209,7 +209,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 }
 
 func (p *pairHTTP) register(mux *http.ServeMux) {
-	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke"} {
+	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke"} {
 		mux.Handle(path, p)
 	}
 }
@@ -401,10 +401,23 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		subject = login.Subject
 	}
-	if r.URL.Path == "/pair/verify" && r.Method == "GET" {
+	if managementGET(r) {
 		data := p.managementPage(subject)
-		data.Code = r.URL.Query().Get("code")
+		switch r.URL.Path {
+		case "/pair/authorizations":
+			if !data.DelegationEnabled {
+				http.NotFound(w, r)
+				return
+			}
+			data.Section, data.Title = "authorizations", "第三方授权"
+		case "/pair/connection":
+			data.Section, data.Title = "connection", "MCP 接入"
+		case "/pair/verify":
+			data.Code = r.URL.Query().Get("code")
+		}
+
 		if data.Code != "" {
+			data.Section, data.Title = "pairing", "配对设备"
 			req, err := p.queue.Review(subject, data.Code)
 			if err != nil {
 				data.Error = "配对码无效、已过期或不可用，请在设备上重新发起。"
@@ -439,7 +452,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		http.Redirect(w, r, "/pair/verify#authorizations", 303)
+		http.Redirect(w, r, "/pair/authorizations", 303)
 		return
 	}
 	id := r.PostForm.Get("id")
@@ -542,6 +555,20 @@ func (p *pairHTTP) hasManagementSession(r *http.Request) bool {
 	_, _, ok := p.managementReference(r)
 	return ok
 }
+func managementGET(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	switch r.URL.Path {
+	case "/pair/verify":
+		return true
+	case "/pair/authorizations", "/pair/connection":
+		return r.URL.RawQuery == "" && !r.URL.ForceQuery
+	default:
+		return false
+	}
+}
+
 func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if r.Header.Get("Authorization") != "" {
 		http.Error(w, "MID browser session required", 403)
@@ -550,7 +577,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 	if ref, login, ok := p.managementReference(r); ok && p.app.RevalidateManagementLogin(r.Context(), login) {
 		return ref, true
 	}
-	if r.Method != "GET" || r.URL.Path != "/pair/verify" {
+	if !managementGET(r) {
 		webui.Render(w, http.StatusForbidden, webui.Page{Title: "登录已失效", Message: "请重新登录后再确认操作。本次操作未执行。", Hosted: true, Managed: true, Back: "/pair/verify"})
 		return "", false
 	}
@@ -558,6 +585,10 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 	if len(code) > 32 {
 		http.Error(w, "invalid pairing code", 400)
 		return "", false
+	}
+	target := r.URL.Path
+	if code != "" {
+		target += "?" + url.Values{"code": {code}}.Encode()
 	}
 	p.app.BeginManagementLogin(w, r, func(w http.ResponseWriter, r *http.Request, login mid.Login) {
 		if !p.owned && login.Subject != p.owner {
@@ -585,10 +616,6 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		p.sessions[ref] = pairSession{login: login, expires: expires}
 		p.sessionMu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: managementCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires})
-		target := "/pair/verify"
-		if code != "" {
-			target += "?" + url.Values{"code": {code}}.Encode()
-		}
 		http.Redirect(w, r, target, 303)
 	})
 	return "", false

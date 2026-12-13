@@ -11,6 +11,10 @@ status() { test "$(fetch -o /dev/null -w '%{http_code}' "$origin$1")" = "$2"; }
 systemctl is-active --quiet caddy
 status /mcp 401
 status /pair/verify 303
+status /pair/connection 303
+status /pair/authorizations 303
+status /download 200
+fetch -f "$origin/download" | grep -F "device-install.md" >/dev/null
 status /auth/login 303
 fetch -D - -o /dev/null "$origin/auth/login" | tr -d '\r' | grep -iFx 'location: /pair/verify' >/dev/null
 fetch -f "$origin/" | grep -F 'href="/pair/verify"' >/dev/null

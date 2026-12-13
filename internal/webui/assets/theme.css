@@ -69,7 +69,6 @@ details form { margin-top: var(--space-3); }
 @media(min-width:768px) { .shell { padding-inline: var(--space-8); } .layout { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); align-items: start; gap: var(--space-6); } .form.inline { grid-template-columns: minmax(0,1fr) auto; align-items: end; } }
 @media(max-width:420px) { .hero-actions .button,.form button { width: 100%; } .hero { padding: var(--space-6) var(--space-4); } }
 
-@media(max-width:767px) { .reviewing { display: flex; flex-direction: column; } .reviewing > .management-side { order: -1; } }
 
 .owner-shell { max-width: 480px; margin-inline: auto; }
 .footer a { text-decoration: underline; text-underline-offset: 3px; }
@@ -97,3 +96,16 @@ details form { margin-top: var(--space-3); }
   .device-head h1 { font-size: 24px; }
   .platforms { grid-template-columns: 1fr; gap: var(--space-2); }
 }
+
+/* Native popovers preserve ordinary form submissions and the no-script CSP. */
+.nav a[aria-current="page"] { color: var(--text); font-weight: 650; border-bottom: 2px solid var(--accent); }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: var(--space-3); }
+.device-grid .empty-state { grid-column: 1 / -1; }
+.content-page { max-width: 640px; margin-inline: auto; }
+.dialog { position: fixed; inset: 0; margin: auto; width: min(480px,calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 16px 64px #0005; }
+.dialog::backdrop { background: #0006; }
+.dialog .device-head { margin-bottom: var(--space-4); }
+.dialog h2 { overflow-wrap: anywhere; }
+.dialog .device-head button { padding-inline: var(--space-3); }
+.dialog .pairing-help { margin-bottom: var(--space-3); }
+.error { color: var(--danger); }

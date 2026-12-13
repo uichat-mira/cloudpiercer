@@ -81,3 +81,15 @@ AppSecret 默认隐藏，查看或轮换需再次验证管理员密码。
 覆盖两个隔离 subject，320/390/1280 CSS 像素以及深浅色。
 上游账号身份和在线 transport 状态属于 fixture；生产 MID 用户与实际
 设备在线状态仍须真实端到端验证，不可用截图替代。
+
+
+## REL-011-B route and interaction refinement
+
+The device workspace renders only the device list and its actions. Management
+navigation uses server-side routes: /pair/verify for devices, /pair/connection
+for MCP access, /pair/authorizations for third-party grants (when enabled),
+and the public /download route for client installation. The original short-code
+verification URI remains supported; its code query opens a dedicated review
+page. Direct management links retain their destination through MID PKCE login.
+Add-device, device revocation and grant details use native HTML popovers with
+ordinary form submissions and no client framework or script CSP expansion.

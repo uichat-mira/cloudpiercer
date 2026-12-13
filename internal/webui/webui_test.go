@@ -67,7 +67,7 @@ func TestProductNavigation(t *testing.T) {
 		return w.Body.String()
 	}
 	home := render(Page{View: "home", Hosted: true, Managed: true, OwnerEnabled: true})
-	for _, want := range []string{"使用 Mira ID 登录", "我的设备", "安装客户端", "下载穿云客户端", "实例管理员入口", "device-install.md", "actions/workflows/ci.yml"} {
+	for _, want := range []string{"使用 Mira ID 登录", "我的设备", "安装客户端", "下载客户端", "实例管理员入口", "/download"} {
 		if !strings.Contains(home, want) {
 			t.Fatalf("missing home entry %q", want)
 		}
@@ -76,7 +76,7 @@ func TestProductNavigation(t *testing.T) {
 		t.Fatal("duplicate hosted login entry")
 	}
 	manage := render(Page{View: "manage", Hosted: true, Managed: true, DelegationEnabled: true, Account: "account-a", AuthOrigin: "https://mid.example"})
-	for _, want := range []string{"我的设备", "添加设备", "还没有设备", "已有短码", "Mira ID 关联服务", "id=\"download\"", "id=\"authorizations\"", "id=\"connection\""} {
+	for _, want := range []string{"我的设备", "添加设备", "还没有设备", "已有短码", "/pair/authorizations", "/pair/connection", "popovertarget=\"add-device\""} {
 		if !strings.Contains(manage, want) {
 			t.Fatalf("missing device journey %q", want)
 		}
@@ -84,7 +84,16 @@ func TestProductNavigation(t *testing.T) {
 	if strings.Contains(manage, "/auth/login") {
 		t.Fatal("management sends user into another login flow")
 	}
-	disabled := render(Page{View: "manage", Hosted: true, Managed: true, OwnerEnabled: true})
+	for _, absent := range []string{"id=\"authorizations\"", "id=\"connection\"", "id=\"download\""} {
+		if strings.Contains(manage, absent) {
+			t.Fatalf("device route stacks unrelated content: %s", absent)
+		}
+	}
+	download := render(Page{View: "download"})
+	if !strings.Contains(download, "device-install.md") || !strings.Contains(download, "actions/workflows/ci.yml") {
+		t.Fatal("download route missing real resources")
+	}
+	disabled := render(Page{View: "manage", Section: "connection", Hosted: true, Managed: true, OwnerEnabled: true})
 	if !strings.Contains(disabled, "本实例未启用第三方 OAuth 接入") || strings.Contains(disabled, "第三方智能体可直接使用此地址") || !strings.Contains(disabled, "实例管理员入口") {
 		t.Fatal("management must reflect actual OAuth capability and expose secondary owner navigation")
 	}

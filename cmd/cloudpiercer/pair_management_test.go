@@ -373,6 +373,9 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		if expect != 303 {
 			return nil
 		}
+		if w.Header().Get("Location") != startPath {
+			t.Fatal("management login lost its route", w.Header().Get("Location"), startPath)
+		}
 		for _, cookie := range w.Result().Cookies() {
 			if cookie.Name == managementCookie && cookie.Secure && cookie.HttpOnly {
 				if !cookie.Expires.Equal(expiry) {
@@ -426,6 +429,11 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	if w := request("GET", "/", nil, ownerCookie, false); w.Code != 200 {
 		t.Fatal("owner cookie must not enter ordinary account", w.Code)
+	}
+	// Deep links must retain the intended destination through MID login.
+	connectionCookie := loginAt("/pair/connection", 303)
+	if w := request("GET", "/pair/connection", nil, connectionCookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "MCP 接入") || strings.Contains(w.Body.String(), ">win<") {
+		t.Fatal("connection route did not render independently", w.Code)
 	}
 	// Exercise the public login link without a preexisting pairing code.
 	cookie := loginAt("/pair/verify", 303)
@@ -544,12 +552,12 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		if len(grants) != 2 {
 			t.Fatal("grant list", len(grants))
 		}
-		if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "Fixture MCP client") || !strings.Contains(w.Body.String(), grants[0].ID) {
+		if w := request("GET", "/pair/authorizations", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "Fixture MCP client") || !strings.Contains(w.Body.String(), grants[0].ID) {
 			t.Fatal("management grant absent", w.Code)
 		}
 		subject.Store("account-foreign")
 		foreign := login(303)
-		if w := request("GET", "/pair/verify", nil, foreign, false); w.Code != 200 || strings.Contains(w.Body.String(), "Fixture MCP client") {
+		if w := request("GET", "/pair/authorizations", nil, foreign, false); w.Code != 200 || strings.Contains(w.Body.String(), "Fixture MCP client") {
 			t.Fatal("foreign grant exposed", w.Code)
 		}
 		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {grants[0].ID}}, foreign, false); w.Code != 404 {

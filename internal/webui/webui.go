@@ -30,7 +30,7 @@ type Page struct {
 	Account                                                                   string
 	DelegationEnabled                                                         bool
 	Authorizations                                                            []Authorization
-	View, Title, Message, Back, Endpoint, AuthOrigin                          string
+	View, Section, Title, Message, Back, Endpoint, AuthOrigin                 string
 	Hosted, Managed, OwnerEnabled                                             bool
 	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin                         string
 	Code, Device, Fingerprint, Error                                          string
@@ -61,6 +61,15 @@ func Render(w http.ResponseWriter, status int, data Page) {
 }
 
 func Register(mux *http.ServeMux) {
+	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		Render(w, http.StatusOK, Page{View: "download", Title: "下载客户端"})
+	})
+
 	for _, asset := range []struct{ path, file, contentType string }{
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
 		{"/brand/cloudpiercer/icon-32.png", "cloudpiercer-icon-32.png", "image/png"},
