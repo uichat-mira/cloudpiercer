@@ -14,11 +14,15 @@ import (
 	"unicode/utf8"
 )
 
-func (g *Grant) authorize(ctx context.Context, tool, path string) error {
+func (g *Grant) checkTool(ctx context.Context, tool string) error {
 	if g == nil || g.Files == nil || !slices.Contains(g.Tools, tool) {
 		return fs.ErrPermission
 	}
-	if err := ctx.Err(); err != nil {
+	return ctx.Err()
+}
+
+func (g *Grant) authorize(ctx context.Context, tool, path string) error {
+	if err := g.checkTool(ctx, tool); err != nil {
 		return err
 	}
 	if path == "" || !utf8.ValidString(path) || strings.ContainsAny(path, "\x00\r\n") {

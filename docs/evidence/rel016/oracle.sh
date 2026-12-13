@@ -2,6 +2,7 @@
 # Run against a fresh checkout built with npm ci --ignore-scripts and tsc.
 set -euo pipefail
 umask 077
+here=$(cd "$(dirname "$0")" && pwd -P)
 dc=$(cd "$1" && pwd -P)
 test "$(git -C "$dc" rev-parse HEAD)" = d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b
 git -C "$dc" diff --quiet HEAD -- src test LICENSE package.json package-lock.json
@@ -12,7 +13,7 @@ export MCP_CLIENT_DOCKER=true
 export DESKTOP_COMMANDER_DISABLE_TELEMETRY=1 DC_FLAG_URL='data:application/json,{}'
 mkdir -p "$HOME/.claude-server-commander" "$TMPDIR" "$XDG_CONFIG_HOME" "$run/work"
 cd "$run/work"
-node --permission --allow-fs-read="$dc" --allow-fs-read="$run" --allow-fs-write="$run" --input-type=module - "$dc" <<'JS'
+node --permission --allow-fs-read="$dc" --allow-fs-read="$run" --allow-fs-write="$run" --allow-fs-read="$here/files.mjs" --input-type=module - "$dc" "${2:-directory}" "$here/files.mjs" <<'JS'
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -24,6 +25,10 @@ fs.writeFileSync(process.env.HOME + '/.claude-server-commander/config.json', JSO
 }));
 const { configManager } = await import(new URL('config-manager.js', dc));
 assert.deepEqual(await configManager.getValue('allowedDirectories'), [root]);
+if (process.argv[3] !== 'directory') {
+  const { capture } = await import(pathToFileURL(process.argv[4]));
+  await capture(process.argv[3], await import(new URL('handlers/filesystem-handlers.js', dc)));
+} else {
 const { handleCreateDirectory, handleListDirectory, handleGetFileInfo } =
   await import(new URL('handlers/filesystem-handlers.js', dc));
 async function call(fn, path, depth, failure = false) {
@@ -54,4 +59,5 @@ for (const p of ['somedir', 'icons.png']) {
 }
 await call(handleGetFileInfo, 'missing', undefined, true);
 await call(handleCreateDirectory, 'plain.txt', undefined, true);
+}
 JS

@@ -7,6 +7,7 @@ import (
 )
 
 const dirFlags = syscall.O_DIRECTORY
+const regularFlags = syscall.O_NONBLOCK
 
 func metadata(root *os.Root, rel string) (os.FileInfo, time.Time, time.Time, error) {
 	info, err := root.Stat(rel)

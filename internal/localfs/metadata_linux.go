@@ -8,6 +8,7 @@ import (
 )
 
 const dirFlags = unix.O_DIRECTORY
+const regularFlags = unix.O_NONBLOCK
 
 func metadata(root *os.Root, rel string) (os.FileInfo, time.Time, time.Time, error) {
 	// O_PATH obtains metadata without opening the file for I/O. With

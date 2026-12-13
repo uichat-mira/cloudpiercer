@@ -7,6 +7,7 @@ import (
 )
 
 const dirFlags = os.O_RDONLY
+const regularFlags = os.O_RDONLY
 
 func metadata(root *os.Root, rel string) (os.FileInfo, time.Time, time.Time, error) {
 	info, err := root.Stat(rel)
