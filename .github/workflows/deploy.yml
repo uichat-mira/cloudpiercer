@@ -1,16 +1,11 @@
 name: Deploy Cloudpiercer
 on:
   workflow_dispatch:
-    inputs:
-      owned_device_owners:
-        description: 'Explicit JSON owner mapping for previously unowned device IDs (blank: ordinary deploy)'
-        type: string
-        required: false
-        default: ''
   push:
     branches: [prod]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: cloudpiercer-production
   cancel-in-progress: false
@@ -25,9 +20,11 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: go.mod
-      - name: Verify and build
+      - name: Verify source and select exact dev-verified image
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
+          set -euo pipefail
           test -z "$(gofmt -l cmd internal)"
           go mod verify
           go vet ./...
@@ -35,16 +32,15 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-migrate-mid.py
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-owner.py
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/cloudpiercer ./cmd/cloudpiercer
-          (cd dist && sha256sum cloudpiercer > SHA256SUMS)
-      - name: Install and activate on personal node
+          scripts/verified-image-ref.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" > dist/candidate-ref
+          printf '%s\n' "$GITHUB_SHA" > dist/revision
+          echo "Verified image: $(cat dist/candidate-ref)"
+      - name: Pinned host pull and Compose deployment
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-          MID_MIGRATION_OWNER: ${{ secrets.MID_MIGRATION_OWNER }}
-          OWNED_DEVICE_OWNERS: ${{ inputs.owned_device_owners }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -53,301 +49,23 @@ jobs:
           test -n "$SSHPASS"
           command -v sshpass >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; }
           known="$(mktemp)"
-          trap 'rm -f "$known" dist/mid-owner dist/owned-device-owners.json' EXIT
+          trap 'rm -f "$known"' EXIT
           ssh-keyscan -T 10 -p "$DEPLOY_PORT" -t ed25519 "$DEPLOY_HOST" > "$known" 2>/dev/null
           test "$(ssh-keygen -lf "$known" -E sha256 | awk '{print $2}')" = 'SHA256:LzRVFR3TFXDRb2pSyNuIpRr+mbP8OBhQnwGS9hqbHMw'
-          opts=(-o "UserKnownHostsFile=$known" -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o PubkeyAuthentication=no)
+          opts=(-o "UserKnownHostsFile=$known" -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o PubkeyAuthentication=no)
           target="$DEPLOY_USER@$DEPLOY_HOST"
-          # The identity checks must expand on the pinned remote host, not the runner.
+          # Only a small release bundle is streamed; the target pulls the image.
+          # The host script revalidates hostname, root identity and image revision.
+          bundle="$(mktemp -d)"
+          mkdir "$bundle/scripts" "$bundle/deploy"
+          cp dist/candidate-ref dist/revision "$bundle/"
+          cp scripts/compose-release.sh scripts/deploy-hosted.sh scripts/hosted-smoke.sh "$bundle/scripts/"
+          cp deploy/compose.yml "$bundle/deploy/"
+          # Variables in the quoted command belong to the remote host.
           # shellcheck disable=SC2016
-          stage="$(sshpass -e ssh -p "$DEPLOY_PORT" "${opts[@]}" "$target" 'set -eu; test "$(id -u)" = 0; test "$(hostname)" = iZ7xvj4xb6teta6vpwdrm5Z; umask 077; mktemp -d /var/tmp/cloudpiercer-deploy.XXXXXXXX')"
-          [[ "$stage" =~ ^/var/tmp/cloudpiercer-deploy\.[a-zA-Z0-9]+$ ]]
-          sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/cloudpiercer dist/SHA256SUMS scripts/prepare-owner.py "$target:$stage/"
-          if [ -n "$MID_MIGRATION_OWNER" ]; then
-            (umask 077; printf '%s\n' "$MID_MIGRATION_OWNER" > dist/mid-owner)
-            sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/mid-owner scripts/migrate-mid.py "$target:$stage/"
-          fi
-          if [ -n "$OWNED_DEVICE_OWNERS" ]; then
-            (umask 077; printf '%s\n' "$OWNED_DEVICE_OWNERS" > dist/owned-device-owners.json)
-            sshpass -e scp -P "$DEPLOY_PORT" "${opts[@]}" dist/owned-device-owners.json scripts/migrate-mid.py "$target:$stage/"
-          fi
-          sshpass -e ssh -p "$DEPLOY_PORT" "${opts[@]}" "$target" "bash -s -- '$stage'" <<'REMOTE'
-          set -Eeuo pipefail
-          umask 077
-          test "$(id -u)" = 0
-          test "$(hostname)" = iZ7xvj4xb6teta6vpwdrm5Z
-          test "$(uname -m)" = x86_64
-          stage="$1"
-          [[ "$stage" =~ ^/var/tmp/cloudpiercer-deploy\.[a-zA-Z0-9]+$ ]]
-          cd "$stage"
-          sha256sum -c SHA256SUMS
-          svc=mira-dc-poc
-          home="$(getent passwd "$svc" | cut -d: -f6)"
-          test "$home" = /var/lib/mira-dc-poc
-          cfg="$home/.config/cloudpiercer"
-          caddyfile=/etc/caddy/Caddyfile
-          site=/etc/caddy/cloudpiercer.caddy
-          unit=/etc/systemd/system/cloudpiercer.service
-          binary=/opt/cloudpiercer/bin/cloudpiercer
-          for name in server.pem server.key ca.pem; do
-            runuser -u "$svc" -- test -r "$cfg/$name"
-          done
-          mode=legacy
-          if [ -e "$cfg/deployment-mode" ]; then
-            mode="$(cat "$cfg/deployment-mode")"
-          elif [ -f "$unit" ] && grep -Eq -- ' -(mid-config|registry) ' "$unit"; then
-            echo 'Explicit deployment-mode required for existing managed deployment'
-            exit 1
-          fi
-          migrate=0
-          migration_applied=0
-          owned_migration_applied=0
-          if [ -f "$stage/mid-owner" ]; then
-            case "$mode" in
-              standalone)
-                test -f "$stage/migrate-mid.py"
-                test "$(stat -c %u "$cfg/deployment-mode")" = 0
-                curl -fsS --proto '=https' --max-time 15 https://cloud-auth.tomzlab.cn/.well-known/jwks.json -o "$stage/trusted-mid-jwks.json"
-                migrate=1
-                ;;
-              mid) ;;
-              *) echo 'MID migration requires a managed standalone deployment'; exit 1 ;;
-            esac
-          fi
-          if [ -f "$stage/owned-device-owners.json" ]; then
-            test "$mode" = mid
-            test "$migrate" = 0
-            test -f "$stage/migrate-mid.py"
-          fi
-          systemctl is-active --quiet caddy
-          ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
-          test -n "$ip"
-          backup="$(mktemp -d /var/backups/cloudpiercer.XXXXXXXX)"
-          for f in "$caddyfile" "$site" "$unit" "$binary"; do
-            if [ -e "$f" ]; then cp -a -- "$f" "$backup/$(basename "$f")"; fi
-          done
-          was_active=0
-          if systemctl is-active --quiet cloudpiercer; then was_active=1; fi
-          was_enabled=0
-          if systemctl is-enabled --quiet cloudpiercer 2>/dev/null; then was_enabled=1; fi
-          restore() {
-            status=$?
-            trap - ERR
-            set +e
-            if ! systemctl stop cloudpiercer || systemctl is-active --quiet cloudpiercer; then
-              echo 'Rollback refused: service did not stop'
-              exit "$status"
-            fi
-            if [ "$owned_migration_applied" = 1 ]; then
-              if ! python3 "$stage/migrate-mid.py" restore-owned "$cfg" "$stage" "$backup/owned"; then
-                echo 'Account ownership rollback refused: ledger or configuration changed; service remains stopped'
-                exit "$status"
-              fi
-            fi
-            if [ "$migration_applied" = 1 ]; then
-              if ! python3 "$stage/migrate-mid.py" restore "$cfg" "$stage" "$backup"; then
-                echo 'MID migration rollback refused: binding ledger or config changed; service remains stopped'
-                exit "$status"
-              fi
-            fi
-            for f in "$caddyfile" "$site" "$unit" "$binary"; do
-              name="$(basename "$f")"
-              if [ -e "$backup/$name" ]; then cp -a -- "$backup/$name" "$f"; else rm -f -- "$f"; fi
-            done
-            systemctl daemon-reload
-            systemctl reload caddy
-            if [ "$was_enabled" = 1 ]; then systemctl enable cloudpiercer; else systemctl disable cloudpiercer; fi
-            if [ "$was_active" = 1 ]; then systemctl start cloudpiercer; fi
-            echo 'CLOUDPIERCER_DEPLOY_ROLLED_BACK'
-            exit "$status"
-          }
-          trap restore ERR
-          if [ "$migrate" = 1 ]; then
-            systemctl stop cloudpiercer
-            if systemctl is-active --quiet cloudpiercer; then
-              echo 'MID migration refused: service did not stop'
-              false
-            fi
-            python3 "$stage/migrate-mid.py" prepare "$cfg" "$stage" "$backup"
-            migration_applied=1
-            python3 "$stage/migrate-mid.py" apply "$cfg" "$stage" "$backup"
-            mode=mid
-          fi
-          if [ -f "$stage/owned-device-owners.json" ]; then
-            systemctl stop cloudpiercer
-            if systemctl is-active --quiet cloudpiercer; then
-              echo 'Account ownership migration refused: service did not stop'
-              false
-            fi
-            mkdir -m 0700 "$backup/owned"
-            python3 "$stage/migrate-mid.py" prepare-owned "$cfg" "$stage" "$backup/owned"
-            owned_migration_applied=1
-            python3 "$stage/migrate-mid.py" apply-owned "$cfg" "$stage" "$backup/owned"
-          fi
-          routes='/mcp /device'
-          writable=''
-          case "$mode" in
-            legacy)
-              for name in device-pin token; do
-                runuser -u "$svc" -- test -r "$cfg/$name"
-              done
-              pin="$(cat "$cfg/device-pin")"
-              [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
-              mode_args="-device-pin $pin -token-file token"
-              ;;
-            standalone|mid)
-              for name in pairing.json state/bindings.json; do
-                runuser -u "$svc" -- test -r "$cfg/$name"
-              done
-              runuser -u "$svc" -- test -w "$cfg/state"
-              python3 "$stage/prepare-owner.py" "$cfg" "$svc" "$mode"
-              runuser -u "$svc" -- test -w "$cfg/state/owner"
-              routes="$routes / /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png /brand/cloudpiercer/theme.css /pair/start /pair/poll /pair/verify /pair/approve /pair/revoke /pair/logout /pair/authorization/revoke /owner /owner/login /owner/setup /owner/password /owner/application /owner/application/reveal /owner/application/rotate /owner/logout"
-              writable="ReadWritePaths=$cfg/state"
-              mode_args='-device-bindings state/bindings.json -pair-config pairing.json -owner-dir state/owner'
-              if [ "$mode" = standalone ]; then
-                runuser -u "$svc" -- test -r "$cfg/registry.json"
-                mode_args="-registry registry.json $mode_args"
-              else
-                runuser -u "$svc" -- test -r "$cfg/mid.json"
-                mode_args="-mid-config mid.json $mode_args"
-                routes="$routes /.well-known/mira-application /mira/verify-registration /auth/login /auth/callback /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server /register /authorize /oauth/consent /token /revoke"
-              fi
-              ;;
-            *)
-              echo 'Invalid explicit Cloudpiercer deployment mode'
-              exit 1
-              ;;
-          esac
-          install -d -m 0755 /opt/cloudpiercer/bin
-          install -m 0755 cloudpiercer "$binary.new"
-          mv -f -- "$binary.new" "$binary"
-          cat > "$unit" <<UNIT
-          [Unit]
-          Description=Cloudpiercer reverse MCP gateway
-          After=network-online.target
-          Wants=network-online.target
-
-          [Service]
-          Type=simple
-          User=mira-dc-poc
-          Group=mira-dc-poc
-          WorkingDirectory=$cfg
-          ExecStart=$binary server -https-proxy -public-host cloud-piercer.tomzlab.cn -work 127.0.0.1:18443 -http 127.0.0.1:18444 -cert server.pem -key server.key -ca ca.pem $mode_args
-          Restart=on-failure
-          RestartSec=3
-          NoNewPrivileges=true
-          PrivateTmp=true
-          ProtectSystem=strict
-          ProtectHome=true
-          $writable
-
-          [Install]
-          WantedBy=multi-user.target
-          UNIT
-          chmod 644 "$unit"
-          systemctl daemon-reload
-          systemctl restart cloudpiercer
-          for i in $(seq 1 15); do
-            status="$(curl -sS --max-time 2 -H 'Host: cloud-piercer.tomzlab.cn' -o /dev/null -w '%{http_code}' http://127.0.0.1:18444/mcp || true)"
-            [ "$status" = 401 ] && break
-            sleep 1
-          done
-          test "$status" = 401
-          cat > "$site.new" <<SITE
-          cloud-piercer.tomzlab.cn {
-              bind $ip
-              @cloudpiercer path $routes
-              handle @cloudpiercer {
-                  reverse_proxy 127.0.0.1:18444
-              }
-              handle {
-                  respond 404
-              }
-          }
-          SITE
-          chmod 644 "$site.new"
-          mv -f -- "$site.new" "$site"
-          if ! grep -Fxq 'import /etc/caddy/cloudpiercer.caddy' "$caddyfile"; then
-            printf '\nimport /etc/caddy/cloudpiercer.caddy\n' >> "$caddyfile"
-          fi
-          caddy validate --config "$caddyfile" --adapter caddyfile
-          systemctl reload caddy
-          for i in $(seq 1 24); do
-            status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/mcp || true)"
-            [ "$status" = 401 ] && break
-            sleep 5
-          done
-          test "$status" = 401
-          if [ "$mode" != legacy ]; then
-            expected=401
-            if [ "$mode" = mid ]; then expected=303; fi
-            status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/pair/verify)"
-            test "$status" = "$expected"
-            for asset in / /brand/cloudpiercer/theme.css /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png; do
-              result="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code} %{content_type}' "https://cloud-piercer.tomzlab.cn$asset")"
-              case "$asset:$result" in
-                /:200\ text/html*|*.css:200\ text/css*|*.png:200\ image/png) ;;
-                *) echo 'Cloudpiercer web asset check failed'; false ;;
-              esac
-            done
-            status="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/?utm_source=chatgpt.com')"
-            test "$status" = 200
-            status="$(curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/owner?utm_source=chatgpt.com')"
-            test "$status" = 200
-            status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' 'https://cloud-piercer.tomzlab.cn/owner/application')"
-            test "$status" = 303
-            echo 'CLOUDPIERCER_OWNER_GATE_READY=YES'
-            echo 'CLOUDPIERCER_WEB_ASSETS_READY=YES'
-            if [ "$mode" = mid ]; then
-              status="$(curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -o /dev/null -w '%{http_code}' https://cloud-piercer.tomzlab.cn/.well-known/mira-application)"
-              test "$status" = 200
-              if [ "$(python3 -c 'import json,sys; print("yes" if json.load(open(sys.argv[1])).get("account_owned_devices") is True else "no")' "$cfg/mid.json")" = yes ]; then
-                origin=https://cloud-piercer.tomzlab.cn
-                curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" "$origin/.well-known/oauth-protected-resource/mcp" | python3 -c 'import json,sys; d=json.load(sys.stdin); o=sys.argv[1]; assert d["resource"] == o+"/mcp" and d["authorization_servers"] == [o] and "cloudpiercer.access" in d["scopes_supported"]' "$origin"
-                curl -fsS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" "$origin/.well-known/oauth-authorization-server" | python3 -c 'import json,sys; d=json.load(sys.stdin); o=sys.argv[1]; assert d["issuer"] == o and d["authorization_endpoint"] == o+"/authorize" and d["token_endpoint"] == o+"/token" and d["registration_endpoint"] == o+"/register" and "S256" in d["code_challenge_methods_supported"] and d["authorization_response_iss_parameter_supported"] is True' "$origin"
-                curl -sS --max-time 5 --resolve "cloud-piercer.tomzlab.cn:443:$ip" -D - -o /dev/null "$origin/mcp" | grep -i '^www-authenticate:' | grep -F "resource_metadata=\"$origin/.well-known/oauth-protected-resource/mcp\"" >/dev/null
-                echo 'CLOUDPIERCER_OAUTH_DISCOVERY_READY=YES'
-              fi
-            fi
-          fi
-          if [ "$migrate" = 1 ]; then
-            python3 - "$cfg" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-          from urllib.error import HTTPError
-          from urllib.request import Request, urlopen
-          cfg = Path(sys.argv[1])
-          token = (cfg / "pair-test-token").read_text().strip()
-          req = Request("http://127.0.0.1:18444/mcp", headers={"Host": "cloud-piercer.tomzlab.cn", "Authorization": "Bearer " + token})
-          try:
-              with urlopen(req, timeout=5):
-                  raise RuntimeError("standalone consumer unexpectedly accepted")
-          except HTTPError as e:
-              if e.code != 401:
-                  raise
-          request = Request("http://127.0.0.1:18444/.well-known/mira-application", headers={"Host": "cloud-piercer.tomzlab.cn"})
-          with urlopen(request, timeout=5) as r:
-              manifest = json.load(r)
-          mid = json.loads((cfg / "mid.json").read_text())
-          assert manifest["appId"] == mid["app_id"] and len(manifest["services"]) == 1
-          assert manifest["services"][0]["resource"] == "https://cloud-piercer.tomzlab.cn/mcp"
-          assert manifest["services"][0]["scopes"] == ["cloudpiercer.access"]
-          assert "appSecret" not in manifest
-          print("MID_MANIFEST_AND_STANDALONE_DENIAL_OK")
-          PY
-          fi
-          curl -fsS --max-time 5 http://127.0.0.1:3000/api/status >/dev/null
-          systemctl is-active --quiet cloudpiercer
-          systemctl is-active --quiet caddy
-          systemctl enable cloudpiercer
-          trap - ERR
-          rm -f -- "$stage/cloudpiercer" "$stage/SHA256SUMS" "$stage/mid-owner" "$stage/owned-device-owners.json" "$stage/migrate-mid.py" "$stage/trusted-mid-jwks.json" "$stage/prepare-owner.py"
-          cd /
-          rmdir "$stage"
-          echo 'CLOUDPIERCER_HTTPS_READY=YES'
-          REMOTE
+          tar -C "$bundle" -cf - . | timeout --kill-after=15s 600s sshpass -e ssh \
+            -p "$DEPLOY_PORT" "${opts[@]}" "$target" \
+            'set -eu; umask 077; stage=$(mktemp -d /var/tmp/cloudpiercer-compose.XXXXXXXX); tar -xf - -C "$stage"; bash "$stage/scripts/deploy-hosted.sh" activate "$stage"'
       - name: Public HTTPS smoke
         run: |
           set -eu

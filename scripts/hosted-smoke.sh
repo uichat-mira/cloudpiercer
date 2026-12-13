@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Public unauthenticated gates are not authenticated MCP/DC acceptance.
+set -euo pipefail
+cfg="${1:?existing configuration directory}"
+host=cloud-piercer.tomzlab.cn
+origin="https://$host"
+ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
+test -n "$ip"
+fetch() { curl --noproxy '*' -sS --max-time 5 --resolve "$host:443:$ip" "$@"; }
+status() { test "$(fetch -o /dev/null -w '%{http_code}' "$origin$1")" = "$2"; }
+systemctl is-active --quiet caddy
+status /mcp 401
+status /pair/verify 303
+status /owner 200
+status /owner/application 303
+for asset in / /brand/cloudpiercer/theme.css /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png; do
+  result="$(fetch -f -o /dev/null -w '%{http_code} %{content_type}' "$origin$asset")"
+  case "$asset:$result" in
+    /:200\ text/html*|*.css:200\ text/css*|*.png:200\ image/png) ;;
+    *) echo 'Web asset check failed' >&2; exit 1 ;;
+  esac
+done
+fetch -f "$origin/.well-known/mira-application" | python3 -c \
+  'import json,sys; d=json.load(sys.stdin); cfg=json.load(open(sys.argv[1])); assert d["appId"]==cfg["app_id"] and d["services"][0]["resource"]==sys.argv[2]+"/mcp" and "appSecret" not in d' "$cfg/mid.json" "$origin"
+fetch -f "$origin/.well-known/oauth-protected-resource/mcp" | python3 -c \
+  'import json,sys; d=json.load(sys.stdin); o=sys.argv[1]; assert d["resource"]==o+"/mcp" and d["authorization_servers"]==[o] and "cloudpiercer.access" in d["scopes_supported"]' "$origin"
+fetch -f "$origin/.well-known/oauth-authorization-server" | python3 -c \
+  'import json,sys; d=json.load(sys.stdin); o=sys.argv[1]; assert d["issuer"]==o and d["authorization_endpoint"]==o+"/authorize" and d["token_endpoint"]==o+"/token" and d["registration_endpoint"]==o+"/register" and "S256" in d["code_challenge_methods_supported"] and d["authorization_response_iss_parameter_supported"] is True' "$origin"
+fetch -D - -o /dev/null "$origin/mcp" | grep -i '^www-authenticate:' | grep -F "resource_metadata=\"$origin/.well-known/oauth-protected-resource/mcp\"" >/dev/null
+curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:3000/api/status >/dev/null
+echo 'HOSTED_INGRESS_AND_NEIGHBOR_SMOKE_OK'

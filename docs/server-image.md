@@ -81,17 +81,15 @@ unit as the rollback anchor and never overwrite state with a stale backup.
 
 CI checks the exact binary/image and publishes a SHA-addressed **candidate**
 on dev pushes only, with a separate packages:write job. PRs perform local
-image verification without registry credentials. The current production
-workflow is deliberately untouched in this slice. After target-host
-preflight, the production deployment must select the already verified
-digest, stop the previous service, activate Compose, check the existing
-public and authenticated chain, and implement bounded failure recovery
-before replacing the SCP deployment path.
+image verification without registry credentials. The prod workflow now selects the verified dev CI reference for the exact
+promoted commit and performs the guarded Compose transaction. The current
+systemd runtime remains authoritative until authorized production activation.
 
 ## Digest release transaction (second slice)
 
 The publish job pulls the exact immutable reference back from GHCR with
-the runner's temporary package credentials, verifies the source revision,
+anonymous access after logout from the temporary registry credentials,
+verifies the source revision,
 and runs the actual Compose failure/rollback fixture. The fixture uses a
 loopback-only disposable registry and a deliberately unstartable image;
 it never publishes the broken image to GHCR. Only after the checks succeed
@@ -117,3 +115,30 @@ unrecorded containers. Do not automatically roll back state.
 The public GHCR package visibility must permit anonymous pull for community
 installations. An authenticated CI pull proves distribution, not anonymous
 access or reachability from the production host.
+
+## Hosted rollout
+
+The production workflow repeats Go verification, then selects the reference
+artifact from a successful dev push of the same full commit. Missing or
+expired references block release. Only prod can run the deployment job;
+it streams the small release scripts through the existing pinned SSH
+channel rather than uploading a binary or building on the host.
+
+The hosted script verifies the current account-owned MID config, service UID,
+private state permissions, Docker/Compose availability, existing ingress
+and adjacent service health before cutover. It mounts the existing config
+and state paths without copying or regenerating credentials. The native
+unit and executable remain rollback anchors; Caddy is untouched. Health
+checks execute inside the release transaction before the digest is recorded.
+An existing operator configuration that differs from the candidate requires
+an explicit migration. Identity/ownership migration inputs from the old
+workflow are retired; the current hosted instance is already account-owned.
+
+Observed on the actual production host 2026-12-14: Ubuntu 24.04, Docker
+29.1.3, Compose 2.40.3, 22 GB free disk and 663 MiB available memory.
+The verified 6f068d3 image (10,492,674 bytes) pulled in six seconds; the
+digest and OCI source revision matched. Existing state and credential
+paths were checked as the service user, with private 0700 directories
+and 0600 state files. Root-only deployment-mode inspection, full hosted
+cutover, and authenticated MID/DC smoke remain separate verification
+requirements. No production runtime was switched during this preflight.

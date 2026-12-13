@@ -72,6 +72,8 @@ jobs:
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' cloudpiercer-ci:verified)" = "$GITHUB_SHA"
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           candidate="$repository:sha-$GITHUB_SHA"
+          DOCKER_CONFIG="$(mktemp -d)"
+          export DOCKER_CONFIG
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           docker tag cloudpiercer-ci:verified "$candidate"
@@ -82,6 +84,7 @@ jobs:
           printf '%s@%s\n' "$repository" "$digest" > image/candidate-ref
           # Pull the immutable reference back from the registry, then exercise
           # a real failed upgrade with a deliberately broken local fixture.
+          docker logout ghcr.io
           docker image rm "$candidate" cloudpiercer-ci:verified
           docker pull "$repository@$digest"
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$repository@$digest")" = "$GITHUB_SHA"

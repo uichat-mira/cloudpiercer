@@ -65,6 +65,9 @@ health() {
         code="$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "https://$host/mcp")" || return 1
         [[ "$code" == 401 ]] || return 1
       fi
+      if [[ -n "${CP_RELEASE_CHECK:-}" ]]; then
+        "$CP_RELEASE_CHECK" "${CP_RELEASE_CONFIG:?health check configuration}" || return 1
+      fi
       return 0
     fi
     sleep 1
@@ -79,10 +82,11 @@ if [[ -f "$record" ]]; then
   [[ "$native" == - ]] || { echo 'Native cutover already completed' >&2; exit 1; }
   docker image inspect "$previous" >/dev/null || { echo 'Previous image absent; rollback unavailable' >&2; exit 1; }
   cid="$(compose "$previous" ps -q server)"
-  [[ -n "$cid" && "$(docker inspect -f '{{.Config.Image}}' "$cid")" == "$previous" ]]
+  [[ -n "$cid" && "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$cid")" == "$previous true" ]]
   health || { echo 'Previous deployment not healthy; inspect before upgrade' >&2; exit 1; }
 else
-  [[ -z "$(compose "$candidate" ps -aq)" ]] || { echo 'Unrecorded containers; reconcile before release' >&2; exit 1; }
+  existing="$(compose "$candidate" ps -aq)"
+  [[ -z "$existing" ]] || { echo 'Unrecorded containers; reconcile before release' >&2; exit 1; }
   if [[ "$native" != - ]]; then
     # Native service is a separately authorized initial migration only.
     [[ "$(id -u)" == 0 ]]
@@ -113,7 +117,11 @@ rollback() {
       echo 'Native service failed to recover; state preserved' >&2; exit 1
     fi
   fi
-  echo 'ROLLBACK_OK (previous runtime restored, application state untouched)' >&2
+  if [[ -n "$previous" || "$native" != - ]]; then
+    echo 'ROLLBACK_OK (previous runtime restored, application state untouched)' >&2
+  else
+    echo 'Initial activation failed; candidate removed, state preserved' >&2
+  fi
   exit "$code"
 }
 trap rollback EXIT
@@ -124,6 +132,8 @@ if [[ "$native" != - ]]; then
   ! systemctl is-active --quiet "$native" || { echo 'Native service still active' >&2; exit 1; }
 fi
 compose "$candidate" up -d --no-build --pull never
+cid="$(compose "$candidate" ps -q server)"
+[[ -n "$cid" && "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$cid")" == "$candidate true" ]]
 health
 # The record is the last successfully activated image, not a state backup.
 tmp="$(mktemp "$dir/.image.XXXXXXXX")"
