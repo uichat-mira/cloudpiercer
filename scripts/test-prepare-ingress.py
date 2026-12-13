@@ -1,0 +1,28 @@
+"""Narrow route migration must preserve the existing site byte-for-byte otherwise."""
+import runpy
+from pathlib import Path
+
+prepare = runpy.run_path(str(Path(__file__).with_name("prepare-ingress.py")))["prepare"]
+old = """cloud-piercer.tomzlab.cn {
+    bind 192.0.2.4
+    @cloudpiercer path /mcp /device / /pair/verify /auth/login /auth/callback /owner /pair/authorization/revoke /other-existing
+    handle @cloudpiercer {
+        reverse_proxy 127.0.0.1:18444
+    }
+    handle {
+        respond 404
+    }
+}
+"""
+new = prepare(old)
+assert new == old.replace("/other-existing\n", "/other-existing /download /pair/connection /pair/authorizations\n")
+assert prepare(new) == new
+for invalid in [old.replace("18444", "18445"), old.replace(" /owner ", " "),
+                old.replace(" /other-existing", " /*"), old + "\nother.example {}\n",
+                old.replace("respond 404", "respond 200")]:
+    try:
+        prepare(invalid)
+    except ValueError:
+        continue
+    raise AssertionError("accepted unexpected ingress configuration")
+print("INGRESS_EXACT_ROUTE_MIGRATION_OK")

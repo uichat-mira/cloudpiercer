@@ -9,7 +9,14 @@ origin="https://$host"
 ip="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
 test -n "$ip"
 fetch() { curl --noproxy '*' -sS --max-time 5 --resolve "$host:443:$ip" "$@"; }
-status() { test "$(fetch -o /dev/null -w '%{http_code}' "$origin$1")" = "$2"; }
+status() {
+  local actual
+  actual="$(fetch -o /dev/null -w '%{http_code}' "$origin$1")" || return 1
+  if [[ "$actual" != "$2" ]]; then
+    echo "HOSTED_SMOKE_FAILED phase=$phase route=$1 expected=$2 actual=$actual" >&2
+    return 1
+  fi
+}
 systemctl is-active --quiet caddy
 status /mcp 401
 status /pair/verify 303
@@ -19,6 +26,7 @@ if [[ "$phase" == candidate ]]; then
   status /pair/connection 303
   status /pair/authorizations 303
   status /download 200
+  status /__cloudpiercer_unknown_route 404
   fetch -f "$origin/download" | grep -F "device-install.md" >/dev/null
   status /auth/login 303
   fetch -D - -o /dev/null "$origin/auth/login" | tr -d '\r' | grep -iFx 'location: /pair/verify' >/dev/null

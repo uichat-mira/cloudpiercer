@@ -59,7 +59,7 @@ jobs:
           bundle="$(mktemp -d)"
           mkdir "$bundle/scripts" "$bundle/deploy"
           cp dist/candidate-ref dist/revision "$bundle/"
-          cp scripts/compose-release.sh scripts/deploy-hosted.sh scripts/hosted-smoke.sh "$bundle/scripts/"
+          cp scripts/compose-release.sh scripts/deploy-hosted.sh scripts/hosted-smoke.sh scripts/prepare-ingress.py "$bundle/scripts/"
           cp deploy/compose.yml "$bundle/deploy/"
           # Variables in the quoted command belong to the remote host.
           # shellcheck disable=SC2016

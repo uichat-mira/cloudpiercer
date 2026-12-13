@@ -128,7 +128,7 @@ The hosted script verifies the current account-owned MID config, service UID,
 private state permissions, Docker/Compose availability, existing ingress
 and adjacent service health before cutover. It mounts the existing config
 and state paths without copying or regenerating credentials. The native
-unit and executable remain rollback anchors; Caddy is untouched. Health
+unit and executable remain rollback anchors. For REL-011-B, the dedicated\nCloudpiercer Caddy site adds only the three explicit UI paths through a\nvalidated, backed-up migration; global and neighboring sites are unchanged.\nFailed activation restores the previous dedicated site. Health
 checks execute inside the release transaction before the digest is recorded.
 An existing operator configuration that differs from the candidate requires
 an explicit migration. Identity/ownership migration inputs from the old
