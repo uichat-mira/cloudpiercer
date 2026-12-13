@@ -41,6 +41,11 @@ func device(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		lock, err := lockPairedDevice(*pairedDir)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
 		*addr = "wss://" + strings.TrimPrefix(meta.Origin, "https://") + "/device"
 		*cert = filepath.Join(*pairedDir, "credentials", "device.pem")
 		*key = filepath.Join(*pairedDir, "credentials", "device.key")

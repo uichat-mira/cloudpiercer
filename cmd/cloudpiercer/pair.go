@@ -78,7 +78,7 @@ func pairRequest(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(*dir, 0700); err != nil {
+	if err := createPrivateDir(*dir); err != nil {
 		return err
 	}
 	if err := exclusivePEM(filepath.Join(*dir, "device.key"), "PRIVATE KEY", der, 0600); err != nil {

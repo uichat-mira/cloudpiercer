@@ -1,0 +1,235 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"errors"
+	"math/big"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/dc"
+)
+
+func TestPrivatePairDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := createPrivateDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPrivatePath(dir); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "private.key")
+	if err := os.WriteFile(path, []byte("disposable test marker"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPrivatePath(path); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkPrivatePath(path); err == nil {
+			t.Fatal("public file accepted")
+		}
+	}
+}
+
+func TestPairedDeviceLock(t *testing.T) {
+	dir := t.TempDir()
+	lock, err := lockPairedDevice(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := lockPairedDevice(dir); !errors.Is(err, errDeviceLockBusy) {
+		if second != nil {
+			second.Close()
+		}
+		lock.Close()
+		t.Fatalf("duplicate lock: %v", err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	lock, err = lockPairedDevice(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.Close()
+}
+
+// Opt-in native scheduler exercise. The device can only dial an unavailable
+// loopback port; no production account, identity, or remote grant is created.
+// The real pinned DC is prepared separately by the operator.
+func TestNativeServiceLifecycle(t *testing.T) {
+	if os.Getenv("CLOUDPIERCER_NATIVE_SERVICE_TEST") != "1" {
+		t.Skip("opt-in native user service test")
+	}
+	entry := os.Getenv("CLOUDPIERCER_DC_ENTRY")
+	if entry == "" {
+		t.Fatal("prepared real DC entry required")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := filepath.Join(root, "pair")
+	if err := createPrivateDir(pair); err != nil {
+		t.Fatal(err)
+	}
+	cred := filepath.Join(pair, "credentials")
+	if err := pairRequest([]string{"-id", "service-fixture", "-dir", cred}); err != nil {
+		t.Fatal(err)
+	}
+	der, err := readPEM(filepath.Join(cred, "device.key"), "PRIVATE KEY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := key.(crypto.Signer)
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "service-fixture"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	certDER, err := x509.CreateCertificate(rand.Reader, cert, cert, signer.Public(), signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"device.pem", "ca.pem"} {
+		if err := exclusivePEM(filepath.Join(cred, name), "CERTIFICATE", certDER, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meta, _ := json.Marshal(pairedMetadata{Origin: "https://127.0.0.1:1", DeviceID: "service-fixture"})
+	if err := os.WriteFile(filepath.Join(cred, "pair.json"), meta, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(cred, "device.csr")); err != nil {
+		t.Fatal(err)
+	}
+	state, grant := filepath.Join(root, "state"), filepath.Join(root, "workspace")
+	for _, d := range []string{state, grant} {
+		if err := os.Mkdir(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err = filepath.EvalSymlinks(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := json.Marshal(dc.Config{Entry: entry, Node: node, StateDir: state, AllowedDirectories: []string{grant}, Tools: []string{"read_file"}})
+	config := filepath.Join(root, "dc.json")
+	if err := os.WriteFile(config, cfg, 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(root, "candidate")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	if candidate := os.Getenv("CLOUDPIERCER_NATIVE_CANDIDATE"); candidate != "" {
+		if err := copyExecutable(candidate, binary); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		cmd := exec.Command("go", "build", "-o", binary, ".")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build: %v %s", err, b)
+		}
+	}
+	ctx := context.Background()
+	run := func(action string, extra ...string) error {
+		t.Helper()
+		return nativeRun(ctx, binary, append([]string{"device-service", action, "-paired-dir", pair}, extra...)...)
+	}
+	attempted := false
+	t.Cleanup(func() {
+		if attempted {
+			if t.Failed() {
+				if b, err := os.ReadFile(filepath.Join(pair, ".cloudpiercer-service", "stderr.log")); err == nil {
+					if len(b) > 4000 {
+						b = b[len(b)-4000:]
+					}
+					t.Logf("fixture stderr: %s", b)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(pair, ".cloudpiercer-service")); os.IsNotExist(err) {
+				return
+			}
+			if err := run("uninstall"); err != nil {
+				t.Errorf("native fixture cleanup: %v", err)
+			}
+		}
+	})
+	wait := func(active bool) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		stable := 0
+		for time.Now().Before(deadline) {
+			f, err := lockPairedDevice(pair)
+			if err != nil && !errors.Is(err, errDeviceLockBusy) {
+				t.Fatal(err)
+			}
+			locked := errors.Is(err, errDeviceLockBusy)
+			if f != nil {
+				f.Close()
+			}
+			if locked == active {
+				stable++
+			} else {
+				stable = 0
+			}
+			if stable >= 4 {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		t.Fatalf("device lock did not settle to active=%t", active)
+	}
+	attempted = true
+	if err := run("install", "-dc-config", config); err != nil {
+		t.Fatal(err)
+	}
+	wait(true)
+	if err := run("status"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("stop"); err != nil {
+		t.Fatal(err)
+	}
+	wait(false)
+	if err := run("start"); err != nil {
+		t.Fatal(err)
+	}
+	wait(true)
+	if err := run("update"); err != nil {
+		t.Fatal(err)
+	}
+	wait(true)
+	if err := run("uninstall"); err != nil {
+		t.Fatal(err)
+	}
+	attempted = false
+	wait(false)
+	actual, err := readPEM(filepath.Join(cred, "device.key"), "PRIVATE KEY")
+	if err != nil || !bytes.Equal(actual, der) {
+		t.Fatal("device identity changed")
+	}
+	if _, err := os.Stat(filepath.Join(pair, ".cloudpiercer-service")); !os.IsNotExist(err) {
+		t.Fatal("managed installation was not removed")
+	}
+	t.Log("NATIVE_SERVICE_LIFECYCLE_OK: install/start/stop/update/uninstall; pairing key retained")
+}

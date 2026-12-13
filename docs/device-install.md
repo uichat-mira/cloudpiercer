@@ -1,8 +1,7 @@
 # Device candidate delivery — REL-012-B
 
 First slice: portable native build candidates for macOS (Apple Silicon and
-Intel), Linux (amd64 and arm64), and Windows (amd64). These are not installers
-or a stable release yet. Windows ARM64 and mobile are outside this build
+Intel), Linux (amd64 and arm64), and Windows (amd64). These are versioned native candidates, not a stable release yet. Windows ARM64 and mobile are outside this build
 matrix. No Docker is needed on a device. Each archive includes the Go
 executable, license, this guide and source revision; the adjacent SHA256
 file verifies the archive. The executable retains independent Server mode.
@@ -35,11 +34,64 @@ private directory, then check the paired credentials and start:
     cloudpiercer device-check -dc-config /absolute/path/dc.json -paired-dir /absolute/private/pair
     cloudpiercer device -dc-config /absolute/path/dc.json -paired-dir /absolute/private/pair
 
-This starts a foreground device only. Do not launch a second instance against
-an already running pairing. Keep credentials outside granted writable
-directories. On Windows use a private user-profile folder with appropriate
-ACLs; POSIX modes alone do not establish Windows ACL privacy.
+The last command starts a foreground device. Stop it before registering the
+native service; the paired-directory OS lock refuses another instance.
 
-Native service registration, Windows ACL enforcement, lifecycle commands,
-updates and per-platform installation/reboot tests remain REL-012-B work.
-Cross-build success alone proves neither installation nor native DC runtime.
+## User-level installation and lifecycle
+
+Use an extracted, checksum-verified candidate and a prepared, existing
+pairing directory. The local DC config must explicitly specify a stable
+absolute Node executable. The managed executable is copied to the private
+pairing directory's .cloudpiercer-service subdirectory. No root/elevation,
+Docker, custom supervisor or additional runtime is required.
+
+    cloudpiercer device-service install -paired-dir /absolute/private/pair -dc-config /absolute/path/dc.json
+    cloudpiercer device-service status -paired-dir /absolute/private/pair
+    cloudpiercer device-service stop -paired-dir /absolute/private/pair
+    cloudpiercer device-service start -paired-dir /absolute/private/pair
+
+macOS uses a LaunchAgent in the logged-in user's GUI session, Linux a
+systemd --user unit in an available user manager, and Windows a Task
+Scheduler interactive-token logon task at least privilege. Stop disables
+automatic startup; start enables it. Default recovery is on user login,
+not before login. Linux linger is not enabled automatically; on a
+headless account without a user manager, installation fails explicitly.
+
+New pairing directories on Windows have an explicit protected inheritable
+ACL for the current user, SYSTEM and Administrators before private keys
+are written. Installation inspects the actual ACLs; old insecure pairing
+directories are refused rather than silently modifying their contents.
+Unix pairing directories and files must remain private. Keep the entire
+pairing directory, executable and config outside any granted workspace.
+
+## Upgrade and remove
+
+Extract and verify a newer candidate separately. Run its executable (not
+the installed copy):
+
+    cloudpiercer device-service update -paired-dir /absolute/private/pair
+
+The command preflights the new runtime, stops the native service, swaps
+only the managed executable, starts the service and retains a timestamped
+previous executable. A failed native start attempts to restore the
+previous binary. Native start acceptance does not prove provider readiness
+or a connected device; check the actual MCP connection. If the new runtime
+starts but fails after registration, invoke update from the retained
+previous executable after copying it outside the managed directory. No
+pairing, credentials, local grant or npm package is recreated on update.
+
+    cloudpiercer device-service uninstall -paired-dir /absolute/private/pair
+
+Use the portable executable for uninstall. This unregisters the native
+service and removes only the managed executable directory (including
+retained binaries); the original pairing credentials and local provider
+configuration remain. Revoke the device through its owning account when
+retiring it; uninstall is not server-side revocation.
+
+If an OS registration fails partway, keep the diagnostic error and inspect
+the native manager before retrying. Never delete pairing credentials to
+repair an installation. Native status is OS process state, not remote tool
+availability. The opt-in TestNativeServiceLifecycle uses real DC with a
+disposable loopback-only pairing and tests install, stop, start, update,
+uninstall and key preservation. Production pairing, real MCP call and
+reboot/login recovery require separate evidence on each target OS.
