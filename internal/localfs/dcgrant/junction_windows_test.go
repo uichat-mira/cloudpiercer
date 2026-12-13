@@ -21,9 +21,18 @@ func TestAuthorizedJunction(t *testing.T) {
 	}
 	junction := filepath.Join(fixture.base, "granted")
 	target := filepath.Join(fixture.base, "workspace")
-	real, err := filepath.EvalSymlinks(junction)
-	if err != nil || real != target {
-		t.Fatalf("junction resolved to %q, %v, want %q", real, err, target)
+	// EvalSymlinks may retain the junction name. Compare the directory
+	// objects reached through the fixture and the actual grant instead.
+	want, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viaJunction, err := os.Stat(junction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !want.IsDir() || !os.SameFile(viaJunction, want) {
+		t.Fatal("junction does not identify the fixture workspace")
 	}
 	const content = "authorized workspace"
 	if err := os.WriteFile(filepath.Join(target, "input.txt"), []byte(content), 0o600); err != nil {
@@ -34,6 +43,18 @@ func TestAuthorizedJunction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer g.Close()
+	dir, err := g.Files.Open(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	bound, err := dir.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bound.IsDir() || !os.SameFile(bound, want) {
+		t.Fatal("grant does not identify the fixture workspace")
+	}
 	f, err := g.Files.Open("input.txt")
 	if err != nil {
 		t.Fatal(err)

@@ -18,10 +18,25 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 		return Config{}, nil, errors.ErrUnsupported
 	}
 	var roots []*os.Root
+	var hasJunction bool
 	pin := func(name string) (os.FileInfo, error) {
 		expected, err := os.Lstat(name)
 		if err != nil {
 			return nil, err
+		}
+		if runtime.GOOS == "windows" && expected.Mode()&os.ModeIrregular != 0 {
+			// EvalSymlinks can preserve a directory junction's name. Lstat
+			// describes that entry, while Stat identifies the target object.
+			target, err := junctionTarget(name)
+			if err != nil {
+				return nil, err
+			}
+			expected, err = os.Stat(name)
+			if err != nil {
+				return nil, err
+			}
+			name = target
+			hasJunction = true
 		}
 		if !expected.IsDir() {
 			return nil, fs.ErrPermission
@@ -36,6 +51,9 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 		return checkedDirectory(root, expected)
 	}
 	cfg, err := load(path, pin, protected...)
+	if err == nil && hasJunction {
+		err = validateTargets(&cfg, roots, append(protected, path)...)
+	}
 	if err == nil {
 		err = recheckRoots(roots)
 	}
@@ -46,6 +64,55 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 		return Config{}, nil, err
 	}
 	return cfg, roots, nil
+}
+
+// Only support a junction to an ordinary drive-letter directory. Readlink
+// knows the Windows mount-point tag and rejects unrelated reparse points.
+func junctionTarget(name string) (string, error) {
+	target, err := os.Readlink(name)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(target) || len(filepath.VolumeName(target)) != 2 {
+		return "", fs.ErrPermission
+	}
+	target, err = filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(target)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() || len(filepath.VolumeName(target)) != 2 || filepath.Dir(target) == target {
+		return "", fs.ErrPermission
+	}
+	return target, nil
+}
+
+// The configured names have passed the grant checks. Apply those same
+// rules to target names using the retained handles. A protected state
+// directory that is itself an unresolved junction is ambiguous here.
+func validateTargets(cfg *Config, roots []*os.Root, protected ...string) error {
+	state, err := os.Lstat(cfg.StateDir)
+	if err != nil {
+		return err
+	}
+	if !state.IsDir() {
+		return fs.ErrPermission
+	}
+	pinned := make(map[string]*os.Root, len(roots))
+	for i, root := range roots {
+		cfg.AllowedDirectories[i] = root.Name()
+		pinned[root.Name()] = root
+	}
+	return cfg.validateWithStat(func(name string) (os.FileInfo, error) {
+		root := pinned[name]
+		if root == nil {
+			return nil, fs.ErrPermission
+		}
+		return root.Stat(".")
+	}, protected...)
 }
 
 // Check all names again after validation. A mismatch invalidates the entire
