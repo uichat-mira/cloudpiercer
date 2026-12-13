@@ -23,3 +23,22 @@ grep '^{' "$run/raw.log" > "$run/linux.jsonl"
 ```
 
 本轮未验证 Go 迁移、取消/超时/并发、忽略文件规则、长行、跨平台分发；应当分别建立有界的正常行为用例。先以这份对照实现只读本地搜索；如果选 Go 标准库，不默认宣称其 glob 与 ripgrep 一致。若后续选择外置 ripgrep，需单独验证目标平台分发和路径授权，不能直接把宿主 PATH 打开的路径等同于穿云授权。
+
+## Go 首批 · 授权根内的文件名匹配
+
+基线 `bb9735f533c112dc4b74eb248dbaf64d7dd7453c`，代码与测试 `90103ec2a53162389714b4a3fa5231a899aa81df`。沿用上文固定的 DC 版本、版权和 MIT 许可。按 [isExactFilename](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L972-L987) 和 [buildRipgrepArgs](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L1062-L1079) 取出默认忽略大小写的文件名分支。无通配符且末尾有点和字母数字扩展名时匹配全名，其余普通词匹配子串。含一个星号时直接匹配整个文件名。模式限 1–255 字节，接受 ASCII 字母数字、空格、点、下划线、连字符和至多一个星号。Go 标准库足以覆盖本次子集，未引入 rg 或新依赖。
+
+[入口](../../../internal/localfs/dcgrant/search.go) 校验 `start_search`。[遍历](../../../internal/localfs/search.go) 只从已有授权句柄的根开始，只读目录项及元数据，跳过点目录、链接和特殊文件。复用目录枚举的整树条目、深度上限和文本字节预算，超限不交付部分命中。返回相对路径，结果不承诺顺序。只适用于本次稳定、无 ignore 配置的合成目录。
+
+[差分测试](../../../internal/localfs/dcgrant/search_linux_test.go) 直接从 [linux.jsonl](linux.jsonl) 首条记录还原五个合成文件，取 `file-glob` 的参数与 `matchedFiles`，排序比较。原件 SHA-256 为 `f1abc994cae56101a41d3fa0aeb11ede7dacd7a78190190f5d7fe9c9d0263f54`。未重跑 DC。普通词、扩展名、大小写及其他单星号模式只测 Go 侧预期。点文件结论限该样本的 `*.txt`。
+
+验证环境为 Debian 13、Linux amd64、Go 1.27.5。在仓库根执行以下命令。
+
+```sh
+go vet ./internal/localfs ./internal/localfs/dcgrant
+go test -race -count=1 -v -run '^TestSearchFileNames' ./internal/localfs ./internal/localfs/dcgrant
+```
+
+`go vet` 在新增测试文件前检查了实现，两包均退出 0。定向 race 测试四项全部通过。Oracle 的 Go 与 DC 命中均为 `.hidden.txt`、`notes.txt`、`visible/empty.txt`、`visible/plain.txt`，均未返回 `.hidden-dir/inner.txt`。Patterns 覆盖普通匹配、目录和链接排除、仅内容含词不命中。Boundaries 覆盖未授工具、未授权起点、非根起点、不支持的模式和已取消的请求。[DepthLimit](../../../internal/localfs/search_linux_test.go) 验证深度超限后不交付先前命中。
+
+本批未验证其他平台、目录并发变更、宽目录和输出字节上限、完整 glob、Unicode 大小写、ignore 规则或显式隐藏选项。未实现内容搜索、搜索会话、提前结束、分页、运行中取消和超时，未接入 MCP 或设备。未做全仓验收。
