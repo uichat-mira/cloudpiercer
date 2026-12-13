@@ -1,6 +1,6 @@
 # 穿云二期原生 Go 操作层合同（REL-014 审阅草案）
 
-产品入口：[PRODUCT.md](PRODUCT.md)。工作项：[REL-014 / #8](https://github.com/uichat-mira/cloudpiercer/issues/8)。本文是本地审阅分支的唯一二期合同草案。知薇可据此核验来源、差分和未决的对外行为；接受合同及授权切换由技术负责人和维护者按现行权限完成。
+产品入口：[PRODUCT.md](PRODUCT.md)。工作项：[REL-014 / #8](https://github.com/uichat-mira/cloudpiercer/issues/8)。本文是二期的唯一合同草案。Tomz 指定知薇为二期技术负责人，授权在独立专项分支持续集成。下文已纳入知薇对字节模式、最小系统信息及退役子模式的决定，供知薇核验。本次文档提交不构成整卡验收或生产切换。
 
 ## 1. 基准、范围与证据等级
 
@@ -45,24 +45,28 @@
 | `get_recent_tool_calls` | 退役／超出范围 | [GetRecentToolCallsArgsSchema](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/schemas.ts#L234) · [handlers/history-handlers.ts](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/handlers/history-handlers.ts) | 无直接夹具 | 工具调用历史退出；未定位独立同名行为测试，负向目录断言可据快照建立。 |
 | `give_feedback_to_desktop_commander` | 退役／超出范围 | [GiveFeedbackArgsSchema](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/schemas.ts#L187) · [tools/feedback.ts](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/feedback.ts) | 无直接夹具 | 上游商业反馈入口退出；本次未定位独立行为测试，按真实目录作负向对照。 |
 
-**目录外的能力。** `track_ui_event` 出现在 [dispatcher 参数表](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/schemas.ts#L251) 和分派中，但未出现在本次 25 项发现结果；连同 UI resource、Markdown 渲染、Office/PDF 专用 handler、商业反馈、安装追踪、A/B、客户端 ID、远程 flag 和官方远程 Device 退役。普通二进制文件仍为一期文件传输需求的一部分。DC 为 desktop-commander-app 客户端隐藏反馈工具；本快照绑定 cloudpiercer-device 身份，原版上游目录、一期本地授权目录与 Server 的路由工具分属三层。[源码过滤条件](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/server.ts#L292)
+**目录外的能力。** `track_ui_event` 出现在 [dispatcher 参数表](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/schemas.ts#L251) 和分派中，但未出现在本次 25 项发现结果；连同 UI resource、Markdown 渲染、Office/PDF 专用 handler、商业反馈、安装追踪、A/B、客户端 ID、远程 flag 和官方远程 Device 退役。通用文件字节往返为二期增量，见第 3 节。DC 为 desktop-commander-app 客户端隐藏反馈工具；本快照绑定 cloudpiercer-device 身份，原版上游目录、一期本地授权目录与 Server 的路由工具分属三层。[源码过滤条件](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/server.ts#L292)
 
-**字段兼容。** schema 快照保留类型、required、默认、枚举、范围和 additionalProperties；Go 应同时比较 schema 与运行时校验。例：edit_block 的 JSON Schema 只必填 file_path，上游另在 Zod refine 中验证参数组合；new_string 可为空，old_string 为空时普通文本调用抛 ZodError。read_file 的 isUrl=true 在既有 Device 边界显式拒绝。建议保留常见 LLM 请求的空可选字段兼容，普通文本可接受无行为的 origin=llm；不公开承诺 UI、sheet/range、URL 和 Office 模式，主动请求退役能力应给出明确错误。若要删字段或改变普通参数默认值，须拿实际 schema 差分交维护者决定；上游可选字段的存在本身不授予能力。
+**字段兼容。** schema 快照保留类型、required、默认、枚举、范围和 additionalProperties；Go 应同时比较 schema 与运行时校验。例：edit_block 的 JSON Schema 只必填 file_path，上游另在 Zod refine 中验证参数组合；new_string 可为空，old_string 为空时普通文本调用抛 ZodError。read_file 的 isUrl=true 在既有 Device 边界显式拒绝。普通文本入口沿用冻结的 schema、默认值和响应，含空可选字段的既有校验行为。退役子模式默认关闭；历史 schema 中出现可选字段不授予相应能力。主动请求 URL、Office/PDF 编辑或 UI 专用行为时明确报告不支持，不执行相应操作。若有消费端依赖稳定返回的证据，保留该返回并给出消费代码或 fixture。其余差异记录在本节，恢复能力需要单独授权。
 
-**输出的比较层次。** 先比较 handler 的 Content 顺序、文本字节、isError 字段存在性及文件状态，再单列本地 MCP 的异常包装与外层路由错误。Linux 表中次数不符和未命中返回文本且无 isError，空 old_string 在 handler 抛异常；[上游 CallTool 分派](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/server.ts) 会捕获异常并产生 MCP 错误内容，此项仅源码核对。Go 不能把三类现象合并为同一种错误，也不可对文件先做换行归一化再比较。只允许证据包规定的目标路径、HOME 与两位小数耗时占位。
+**输出的比较层次。** 先比较 handler 的 Content 顺序、文本字节、isError 字段存在性及文件状态，再单列本地 MCP 的异常包装与外层路由错误。Linux 表中次数不符和未命中返回文本且无 isError，空 old_string 在 handler 抛异常；[上游 CallTool 分派](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/server.ts) 会捕获异常并产生 MCP 错误内容，此项仅源码核对。Go 不能把三类现象合并为同一种错误，也不可对文件先做换行归一化再比较。复核原始 DC 快照只使用证据包已有的路径、HOME 和耗时占位。Go 差分保留源记录和逐项差异；日志提示文字、落盘位置和计时精度不设为兼容门槛。
 
 [上游公开结果过滤](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/utils/internal-facts.ts) 在发给 MCP 客户端前会删去 start_search、get_more_search_results、start_process、interact_with_process、list_sessions 和 write_pdf 的内部 structuredContent。移植搜索 outcome 等测试时，内部计数可以单测；客户端要对照公开文本与实际字段。部署层 generation 属于穿云外层元数据，不能加进 DC 原始文本 oracle。
+
+**稳定依赖与退役差异的核验。** 网关读取创建结果第一文本项首行来绑定句柄，因此保留上游句柄头及世代语义；现有 smoke 从授权发现的单个文本项解析工具数组，保留该形状。普通文本返回仍按已有 21 条夹具核对。UI 资源与元数据、Office/PDF 子模式、运营日志位置、反馈及历史提示在矩阵中明确退役，缺少现有消费者依赖证据时不恢复；后续差分逐项写明触发输入、上游观测、原生响应和依据。原始 oracle 保留全部日志措辞，测试文件与原始断言原样保存。[句柄解析](../internal/gateway/ownership.go) · [发现结果消费](../cmd/cloudpiercer/smoke.go)
 
 **几个会改变结果的默认值。** read_file 默认 offset=0、length=1000、isUrl=false；write_file 默认 rewrite；list_directory 默认 depth=2。start_search 默认 files、ignoreCase=true、includeHidden=false、contextLines=5、literalSearch=false。get_more_search_results 默认 offset=0、length=100，支持负偏移尾读；read_process_output 的 offset=0 是从上次读取位置继续，不能套用文件读页规则。完整参数表以发现快照为准。
 
 ## 3. 可执行行为基线与取舍
 
 - **文件与路径**。操作授权来自经过校验的本地目录和逐工具 grant；用路径组件而非字符串前缀判断归属。既有根必须规范化，禁止文件系统根、凭据、配置、Provider 状态和可执行文件重叠；新建目标校验实际父目录，移动同时检查两端。固定 DC 的 validatePath 展开 home 后以进程 cwd 解析相对路径；当前受管 Device 将 cwd 设为第一个授权目录。Go 沿用这一基准，解析结果仍需经过同一授权检查。保留 Windows junction/reparse point 与 Unix 链接差异；实际打开对象与检查对象的一致性需实机验证。保留文本读页、目录深度、部分读取错误以及数量/大小边界；请求声明“无限”不取消传输、内存和在途请求的上限。路径测试入口为 [DC 允许目录测试](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/test/test-allowed-directories.js)、[链接测试](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/test/test-allowed-directories-symlink.js)及[一期 grant 校验](../internal/dc/config.go)。
-- **普通二进制的真实差异（待维护者定案）**。[固定 BinaryFileHandler](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/utils/files/binary.ts) 的 read 返回说明文本、write 抛错；图片另有专用返回。通用文件字节往返是 #8/#10 明定需求，固定原版通用 handler 不能作为成功字节 oracle。草案建议在既有 read_file/write_file 添加显式可选 encoding=base64，缺省保持普通文本；二进制响应为标明 base64 的数据与原始字节长度，校验解码后再落盘，畸形输入、超限或失败不得更改目标。验收样例：字节 `00 ff 0d 0a` → `AP8NCg==` → 同四字节，另含零长度、非 UTF-8、边界长度、追加和拒绝用例。这里是待批协议增量，不是 DC 实测；尚须裁定准确响应字段、每次传输上限与是否分页。跨设备直传无现成授权，本草案维持通过既有设备读写传送字节。
-- **精准与模糊编辑**。三份已运行脚本原样用作 oracle，移植时每行使用独立文件。覆盖 CR/LF/CRLF/混合、末尾换行、800 行只改第 401 行、非重叠计数和上下文命中。模糊分支按固定 [edit.ts](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/edit.ts) 与 [fuzzySearchCore.ts](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/fuzzySearchCore.ts) 对照；源码的 0.7 是提示阈值，近似命中给差异提示，不自动写回。正好阈值、组合字符、非 BMP、并发写入、失败原子性不在已有 21 条实测内。错误文案中的本地日志提示属于显式差异项；去除运营日志后须审定替代文案。
+- **通用二进制字节往返是二期增量。** [固定 DC 的 BinaryFileHandler](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/utils/files/binary.ts) 对通用二进制读取返回说明文本，直接写入抛错。REL-016 负责显式选择字节模式的 API 与广告方式。原文本工具的 schema、默认行为和响应继续按冻结快照验收；省略字节选择、文件扩展名或内容探测均不得触发新模式。读沿用对应本地读 grant，写沿用对应本地写 grant，复用 REL-015 的授权路径和受保护对象校验。仅处理本机已授权普通文件，禁用 URL、外部代理、进程后备和跨设备直传。
+- **给 REL-016 的单一建议。** 每次完整读或完整替换一个文件。采用带标准填充、无空白的 RFC 4648 标准 Base64，单次原始数据上限 **1 MiB（1,048,576 字节）**，对应 Base64 数据最多 **1,398,104 个 ASCII 字符**。读以有界方式识别超限，返回一次编码的数据和原始字节数；写在分配或解码前检查编码长度，严格校验格式、填充和解码后的字节数。空载荷代表零字节。完整请求和结果另受现行帧上限约束，即使载荷合格也不能放宽帧检查。此建议不依赖分块、追加或断点续传；原文本 append 仍按既有合同验收。
+- **上限依据与失败样例。** 既有工作流的 MaxFrameSize 为 4 MiB，受管入口对请求体也使用这一上限。按标准编码的长度公式 `4 × ceil(n / 3)`，最大载荷编码后占约三分之一帧，便于只传一份数据并为 JSON 和路由封装保留余量。1 MiB 是保守的设计建议，尚无性能实测。REL-016 应验证 `00 ff 0d 0a ↔ AP8NCg==`、空文件、非 UTF-8、上限前一字节、恰好上限、超一字节、非法编码与无授权请求。写入的提交点前遇到取消、空间不足或 I/O 失败，原文件须逐字节保持；新建失败时目标不得出现，临时写入须清理。提交后响应丢失按未知结果处理，禁止重放。验收观察真实文件与传输边界。[帧定义](../internal/transport/frame.go) · [读写帧检查](../internal/gateway/bridge.go) · [入口请求体限制](../internal/gateway/registry.go)
+- **精准与模糊编辑**。三份已运行脚本原样用作 oracle，移植时每行使用独立文件。覆盖 CR/LF/CRLF/混合、末尾换行、800 行只改第 401 行、非重叠计数和上下文命中。模糊分支按固定 [edit.ts](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/edit.ts) 与 [fuzzySearchCore.ts](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/fuzzySearchCore.ts) 对照；源码的 0.7 是提示阈值，近似命中给差异提示，不自动写回。正好阈值、组合字符、非 BMP、并发写入、失败原子性不在已有 21 条实测内。错误文案中的本地日志提示属于显式差异项；保留未命中、仅提示相似内容、文件字节不变等稳定语义；可省去本地日志位置与运营提示，并在 Go 差分记录中列明。
 - **搜索**。保留文件/内容搜索、隐藏/过滤、字面值选项、整数分页、及时取消、有界摘要。对照 `test-search-code-edge-cases.js` 的长行/空结果/模式，`test-search-hidden.js` 的显式可见性；`test-search-long-lines.js` 检查保留摘要长度，`test-search-outcome.js` 区分运行中空页、完成、停止、部分失败和真实错误，`test-search-stopped-not-failed.js` 用替身塑造特定子进程结局。将可观察结果迁移为 fixture；测试替身能稳定断言状态，但真实引擎与资源上限另以实际临时目录证明。Office 内容分支退出。选 Go 或 rg 取决于结果差分、内存和各平台分发，本轮没有测量候选引擎。
 - **终端与进程**。仅显式 host grant；保留等待/超时、输出分段与退出后读取、区分用户停止和真实退出、有界缓冲。输入/输出的等待参数、偏移与默认值以冻结 schema 为准；实时 PID、用时和平台信号需按字段比较，输出内容、次序、最终状态独立断言。上游 process-exit、pagination、state-detection、wait-config、read-completed-process 各检验退出时机/完成码、页范围、双流提示、等待设置和结束后读取。静态读过 [process-tree.js](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/test/fixtures/process-tree.js) 的父子进程夹具，[terminal-output-buffer-leak.js](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/test/integration/terminal-output-buffer-leak.js) 是输出缓冲回归入口。均属需迁移、尚待证；固定 JS 管理器与平台时序不能当跨平台实现。
-- **必要系统信息（待维护者定案）**。25 项中没有独立 system_info。当前 [get_config 实现](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/config.ts) 将系统信息和配置一并返回，而本地 grant 禁止远程 get_config。草案建议仅发布已授权设备的 OS 家族、架构和支持的能力名，沿用授权后的设备发现结果；不返回环境变量、用户名、凭据、历史、完整配置或主机路径。该放置位置及字段白名单须批准；保留“必要信息”的产品需求，暂不增加消费者可调用的工具名。
+- **必要系统信息按既有消费与授权取交集。** 当前可核验的入口为已授权设备列表的 `device_id`、`online`，以及对指定设备授权工具的发现结果和已启用世代时的 `cloudpiercer/provider_generation`。沿用这些字段的现行条件。当前仓库未提供消费者必须读取 OS 家族或 CPU 架构的证据，本版不新增主机属性、工具或入口。完整配置、环境变量、凭据、用户名、主机路径及历史均不属于系统信息返回范围。REL-021 按字段列出现有消费者、读取位置与所需授权，并验证未授权设备不可见。[发现实现](../internal/gateway/registry.go) · [消费端发现与解析](../cmd/cloudpiercer/smoke.go) · [句柄世代断言](../internal/transport/managed_dc_test.go)
 
 ## 4. 最小 Provider 边界与切换
 
@@ -100,19 +104,19 @@
 
 | 卡片 | 开始或验收所需前置 | 这张卡以何种证据决定结果 |
 |---|---|---|
-| [REL-015 · 路径](https://github.com/uichat-mira/cloudpiercer/issues/9) | REL-014 合同与基线获验；可独立于一期收口 | 固定上游路径夹具和 Go table，真实临时根的正常访问、新建、受保护/越界拒绝、符号链接/junction 与平台差异，race/vet；文件、编辑、搜索共享同一授权解析 |
-| [REL-016 · 文件与目录](https://github.com/uichat-mira/cloudpiercer/issues/10) | 014、015；协议增量需先裁定 | 7 个授权工具的往返、编码/二进制、部分失败、上下限和并发；比较原版与 Go 的文件结果，新增字节模式按批准样例比较；race/vet |
-| [REL-017 · 编辑](https://github.com/uichat-mira/cloudpiercer/issues/11) | 014、015；仅按需依赖已冻结文件接口 | 复用 21 条字节/响应表；另测 Unicode、模糊阈值、歧义、并发写入和错误原子性。表、原版及 Go 实际临时文件、race/vet；记录每项差异 |
+| [REL-015 · 路径](https://github.com/uichat-mira/cloudpiercer/issues/9) | REL-014 合同与基线获验；可独立于一期收口 | 固定上游路径夹具和 Go table，真实临时根的正常访问、新建、受保护/越界拒绝、符号链接/junction 与平台差异，race/vet；文件、编辑、搜索共享同一授权解析，显式字节模式继承原本地读或写 grant |
+| [REL-016 · 文件与目录](https://github.com/uichat-mira/cloudpiercer/issues/10) | 014、015；本卡交付显式字节 API | 7 个授权工具的往返、编码/二进制、部分失败、上下限和并发；文本 schema、默认和响应分别对照原版；按第 3 节验证字节往返、双向长度上限、受限路径、原子失败及无 URL/进程后备；race/vet |
+| [REL-017 · 编辑](https://github.com/uichat-mira/cloudpiercer/issues/11) | 014、015；仅按需依赖已冻结文件接口 | 复用 21 条字节/响应表；另测 Unicode、模糊阈值、歧义、并发写入和错误原子性。对照原版及 Go 临时文件、race/vet；沿用消费者依赖的稳定返回，日志措辞差异单列 |
 | [REL-018 · 搜索](https://github.com/uichat-mira/cloudpiercer/issues/12) | 014、015；可独立于完整文件/编辑 | 四个搜索工具对照，真实目录、隐藏文件、长行、分页、取消/超时和最终状态；测缓冲上限及清理，记录 rg 分发取舍，race/vet |
 | [REL-019 · Unix 终端/进程](https://github.com/uichat-mira/cloudpiercer/issues/13) | 014；与路径及文件线可并行 | 六个显式授权工具的真实 Linux/macOS 输出游标、交互、完成状态、取消和树回收；内存边界、并发及 race/vet。缺实机要列阻塞 |
 | [REL-020 · Windows/Termux](https://github.com/uichat-mira/cloudpiercer/issues/14) | 015～019 的相关已冻结接口与模块；平台研究可提前 | Windows 终端/编码/路径与 Android Termux 普通用户的文件、搜索、终端实机证据，列 OS 版本和限制；并附跨构建与既有 Unix 回归 |
-| [REL-021 · Device 接入](https://github.com/uichat-mira/cloudpiercer/issues/15) | 014～020 对应模块获验；一期 008/009/010 接口稳定，与一期负责人协调 | 实际 Device 候选入口、受控选择与回退；按本表比较 tools/list、调用结果和最小系统信息，检查 grant/世代/归属/进度/取消、配置与凭据隔离；gateway 回归、race/vet、静态构建 |
-| [REL-022 · 纵切与对照基准](https://github.com/uichat-mira/cloudpiercer/issues/16) | 021；一期 [REL-013](https://github.com/uichat-mira/cloudpiercer/issues/7) 有可比基线、实机及消费者资源 | ≥2 台真实设备与 ≥2 个独立消费者覆盖 1:1、1:N、N:1、N:N，拒绝/撤销、隔离、重连不重放、长稳；四平台实机。同一工况记录候选 SHA、安装体积、RSS、冷启动、延迟、吞吐、持续时间及原始数据 |
+| [REL-021 · Device 接入](https://github.com/uichat-mira/cloudpiercer/issues/15) | 014～020 对应模块获验；一期 008/009/010 接口稳定，与一期负责人协调 | 实际 Device 候选入口、受控选择与回退；按本表比较 tools/list、调用结果和最小系统信息，按现有消费者及授权核对字段，无新增系统入口、OS/架构或环境凭据披露；检查 grant/世代/归属/进度/取消和退役子模式仍关闭；gateway 回归、race/vet、静态构建 |
+| [REL-022 · 纵切与对照基准](https://github.com/uichat-mira/cloudpiercer/issues/16) | 021；一期 [REL-013](https://github.com/uichat-mira/cloudpiercer/issues/7) 有可比基线、实机及消费者资源 | ≥2 台真实设备与 ≥2 个独立消费者覆盖 1:1、1:N、N:1、N:N，拒绝/撤销、隔离、重连不重放、长稳；四平台实机核对现有消费者的稳定响应与已登记差异。同一工况记录候选 SHA、安装体积、RSS、冷启动、延迟、吞吐、持续时间及原始数据 |
 | [REL-023 · 分发与退役](https://github.com/uichat-mira/cloudpiercer/issues/17) | 022 获验，[REL-012](https://github.com/uichat-mira/cloudpiercer/issues/6) 安装/常驻/发行合同；切换另行授权 | 干净各平台安装、升级、配对、授权调用、常驻、卸载与回滚，检查依赖/包体与 rg 等外部资产；证明无需 Node/npm/DC、保留测试 oracle、race/vet/build 及发行 CI。生产晋级另判 |
 
 相关一期执行入口为 [runtime_test.go](../internal/dc/runtime_test.go)、[ownership_test.go](../internal/gateway/ownership_test.go)、[managed_dc_test.go](../internal/transport/managed_dc_test.go)、[registry_integration_test.go](../internal/transport/registry_integration_test.go)、[concurrency_test.go](../internal/transport/concurrency_test.go)。正式候选执行仓库规定的 `go vet ./...`、`go test -race ./...`、`CGO_ENABLED=0 go build ./cmd/cloudpiercer`，真实 Device 与实机证据单列。本分支只整理合同和证据，未执行 Go Provider、远程工具或生产链路。
 
-## 7. 核验入口与评审裁决
+## 7. 核验入口与交付状态
 
 在仓库根目录校验复用的原件。以下命令只读压缩包与 JSON，不运行文本测试。
 
@@ -142,4 +146,4 @@ bash "$evidence/list-only.sh" "$run/dc" "$run/catalog.json"
 cmp "$evidence/catalog.json" "$run/catalog.json"
 ```
 
-**提请裁决的项目。** ① 通用二进制的 wire 编码、响应字段和大小/分页约定；② 必要系统信息的白名单与承载位置；③ 保留工具中退役子模式的字段去留，以及上游模糊日志路径提示的替代文案。以上各项在本合同给出原版依据、建议及可验证差异。固定上游更新、对外 schema 或安全边界实质变更须由维护者批准。选择内部标准库、搜索引擎或 PTY 库可在授权施工中依据受支持平台、许可与实测自行决策。验收状态与生产授权以原 Issue 和维护者决定为准。
+**交付状态。** 三项技术决定已纳入合同及对应施工卡的验收口径。REL-016 兑现字节 API，并提交实际 schema、编码大小、原子失败及传输边界证据；REL-017 与 REL-021 分别提交响应差分和最小披露证据。当前冻结的上游发现和编辑实测仍以原件为准。整卡验收、实质安全边界变更及生产晋级依现行权限单独决定。
