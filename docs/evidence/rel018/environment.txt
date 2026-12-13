@@ -1,0 +1,4 @@
+Linux x86_64
+v24.24.0
+ripgrep 15.0.0 (rev 3a612f88b8)
+d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b
