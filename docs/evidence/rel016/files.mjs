@@ -28,5 +28,20 @@ export async function capture(group, handlers) {
     }
     return;
   }
+  if (group === 'write') {
+    const write = (path, content, mode) => call('handleWriteFile', mode === undefined ? {path, content} : {path, content, mode},
+      () => ({[path]: fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : null}));
+    await write('note.txt', '穿云🙂\r\nB');
+    await write('note.txt', 'discard');
+    await write('note.txt', '\rC\n', 'append');
+    await write('note.txt', 'lf\ncrlf\r\ncr\rlast', 'rewrite');
+    await write('empty.txt', '');
+    await write('empty.txt', 'filled');
+    await write('new.txt', 'tail', 'append');
+    await write('limit.txt', 'x\n'.repeat(50), 'rewrite');
+    await write('limit.txt', 'x\n'.repeat(51), 'rewrite');
+    await write('missing/child.txt', 'no', 'rewrite');
+    return;
+  }
   throw Error('unknown fixture group');
 }

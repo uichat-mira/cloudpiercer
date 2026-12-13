@@ -123,3 +123,86 @@ func TestReadScope(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func checkState(t *testing.T, root string, row fileCase) {
+	t.Helper()
+	for name, want := range row.State {
+		if !filepath.IsLocal(name) {
+			t.Fatal(name)
+		}
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if want == nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("%s still exists: %v", name, err)
+			}
+		} else if err != nil || string(data) != *want {
+			t.Fatalf("%s: %q %v, want %q", name, data, err, *want)
+		}
+	}
+}
+
+func TestWriteOracle(t *testing.T) {
+	g, root := directoryGrant(t, "write_file")
+	for i, row := range fileCases(t, "write", 10) {
+		a := row.Args
+		text, err := g.WriteFile(t.Context(), a.Path, a.Content, a.Mode)
+		if row.Name != "handleWriteFile" || len(row.Result.Content) != 1 {
+			t.Fatal(row)
+		}
+		want := row.Result.Content[0].Text
+		if row.Result.IsError == nil {
+			if err != nil || text != want {
+				t.Fatalf("row %d: %q %v want %q", i+1, text, err, want)
+			}
+		} else if err == nil || text != "" || !("Error: "+err.Error() == want || strings.HasPrefix(want, "Error: ENOENT:") && errors.Is(err, fs.ErrNotExist)) {
+			t.Fatalf("row %d error: %q %v want %q", i+1, text, err, want)
+		}
+		checkState(t, root, row)
+	}
+}
+
+func TestWriteScope(t *testing.T) {
+	g, root := directoryGrant(t, "write_file")
+	seed(t, root, "note", "initial")
+	seed(t, root, "binary", "\x00\xff")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, tc := range []struct {
+		ctx              context.Context
+		path, body, mode string
+	}{
+		{ctx, "note", "changed", "rewrite"}, {t.Context(), "note", "changed", ""}, {t.Context(), "note", "\x00", "append"},
+		{t.Context(), "binary", "changed", "rewrite"}, {t.Context(), ".", "x", "rewrite"},
+		{t.Context(), "note", strings.Repeat("x", 1<<20+1), "rewrite"},
+	} {
+		if got, err := g.WriteFile(tc.ctx, tc.path, tc.body, &tc.mode); err == nil || got != "" {
+			t.Errorf("accepted %q", tc.path)
+		}
+	}
+	outside := t.TempDir()
+	if _, err := g.WriteFile(t.Context(), filepath.Join(outside, "new"), "x", nil); !errors.Is(err, fs.ErrPermission) {
+		t.Fatal(err)
+	}
+	other, _ := directoryGrant(t, "read_file")
+	if _, err := other.WriteFile(t.Context(), "note", "x", nil); !errors.Is(err, fs.ErrPermission) {
+		t.Fatal(err)
+	}
+	checkState(t, root, fileCase{State: map[string]*string{"note": new("initial"), "binary": new("\x00\xff")}})
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 2 {
+		t.Fatal(entries, err)
+	}
+}
+
+func TestWriteConcurrentAppend(t *testing.T) {
+	g, root := directoryGrant(t, "write_file")
+	done := make(chan error, 16)
+	for range cap(done) {
+		go func() { _, err := g.WriteFile(t.Context(), "log", "x", new("append")); done <- err }()
+	}
+	for range cap(done) {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	checkState(t, root, fileCase{State: map[string]*string{"log": new(strings.Repeat("x", cap(done)))}})
+}

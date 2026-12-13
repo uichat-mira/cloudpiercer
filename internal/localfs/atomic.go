@@ -1,0 +1,123 @@
+//go:build linux || darwin || windows
+
+package localfs
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// UpdateRegular builds and publishes one complete file in an existing parent.
+// A positive limit requests the previous bytes for a text update. A zero
+// limit requests metadata only, e.g. for an explicit byte replacement.
+func (r *Roots) UpdateRegular(ctx context.Context, name string, limit int, build func(fs.FileInfo, []byte) ([]byte, error)) error {
+	root, rel, err := r.locate(name)
+	if err != nil {
+		return err
+	}
+	r.mutations.Lock()
+	defer r.mutations.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	dir, base := filepath.Dir(rel), filepath.Base(rel)
+	info, err := root.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || base == "." {
+		return errors.ErrUnsupported
+	}
+	parent, err := root.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	old, err := parent.Lstat(base)
+	var data []byte
+	if err == nil {
+		if !old.Mode().IsRegular() {
+			return errors.ErrUnsupported
+		}
+		// A writable parent alone must not grant write access to the file.
+		f, err := parent.OpenFile(base, os.O_WRONLY|regularFlags, 0)
+		if err != nil {
+			return err
+		}
+		current, statErr := f.Stat()
+		if err := errors.Join(statErr, f.Close()); err != nil {
+			return err
+		}
+		if !os.SameFile(old, current) {
+			return fs.ErrInvalid
+		}
+		if limit > 0 {
+			data, err = readRegular(ctx, parent, base, limit)
+			if err != nil {
+				return err
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	next, err := build(old, data)
+	if err != nil {
+		return err
+	}
+	return stage(ctx, parent, base, old, func(w io.Writer) error {
+		_, err := w.Write(next)
+		return err
+	})
+}
+
+// Keep the staging entry and destination relative to the same open parent.
+// The link/rename is the commit point. Never replay on a later error.
+func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, write func(io.Writer) error) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	temp := ".cloudpiercer-" + rand.Text()
+	f, err := parent.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			err = errors.Join(err, parent.Remove(temp))
+		}
+	}()
+	err = write(f)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	if old != nil {
+		current, err := parent.Lstat(base)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(old, current) || current.Size() != old.Size() || !current.ModTime().Equal(old.ModTime()) {
+			return errors.New("destination changed during write")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if old == nil {
+		// A concurrent creator wins. Never replace its content on a default write.
+		return parent.Link(temp, base)
+	}
+	if err := parent.Rename(temp, base); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}

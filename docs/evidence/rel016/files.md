@@ -18,3 +18,9 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./internal/localfs/...
 源为 `src/utils/files/text.ts`、`src/tools/filesystem.ts` 和 `src/handlers/filesystem-handlers.ts`，参考 test-read-file-line-breaks、test-read-file-large-offsets、test-read-multiple-files 的普通文本断言。[原版 14 条](read.jsonl) 在 TestReadOracle 全部通过。单读 11 条覆盖混合换行、空文件、UTF-16LE BOM、负偏移、显式零与负长度、超过 10 MiB 的深偏移与尾部。批读 3 条覆盖空数组、重复、有序成功块与缺失项。只从上游缺失项移除含工作区的 stat 路径。授权拒绝按项号报告，未授权路径不回显。定向测试、race、vet 及三项交叉构建通过。
 
 仅普通文件，整数分页，默认 1000 行。单文件最多 16 MiB，单页含状态行最多 1 MiB。每批最多 64 项，单路径 4096 字节，成功取得的输入累计最多 32 MiB，输出最多 2 MiB。按有界完整文件取页，未移植大文件随机定位优化。不返回目录回退列表，不为元数据授权附加正文访问。无效编码、NUL、末组件链接及特殊对象拒绝，未移植二进制探测库、图片、Office、PDF、URL 或 UI。未测实机、协议帧、链接、底层阻塞或外部并发修改。
+
+## write_file
+
+在 4450f95 上继续。采样参数改为 `write`。参考上游 `handleWriteFile`、`TextFileHandler.write/countLines` 和 `test/test-write-file-line-count.js`。[10 条原版响应及落盘状态](write.jsonl) 在 TestWriteOracle 全部通过。对比新建、空文件、非空文件省略 mode 拒绝、append、rewrite、混合换行、50/51 行提示和缺失父目录。保留成功尾随空格及提示内空白。省略 mode 在上游必须真正省略该属性。缺失父目录按 ENOENT 比较。定向测试、race、vet 及三项交叉构建通过。
+
+本地写入只接受 UTF-8 无 NUL，单次正文最多 1 MiB，已有文本及追加结果最多 16 MiB。已有文件须可读可写。读写均保留原始文件换行，只有显示的分页视图统一换行。单 grant 内串行提交，16 次并发追加无丢失。临时父目录句柄内以 0600 创建随机同级文件，写入、同步、关闭后发布。新建以 Link 防覆盖，替换用 Rename。测试在真实临时文件上写入部分数据后注入短写错误或取消，原文件未变，新目标与暂存文件均未留下。未模拟真实磁盘耗尽、掉电、其他程序同时修改或提交后的清理失败。依赖卷支持硬链接，替换会改变 inode，不保留原权限、ACL、其他硬链接关系或扩展属性。提交后结果不明不得重放。

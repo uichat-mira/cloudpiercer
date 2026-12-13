@@ -21,12 +21,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Roots borrows one generation's directory handles in grant order.
 type Roots struct {
-	dirs []*os.Root
-	home string
+	mutations sync.Mutex // Serialize replacements and moves within this grant.
+	dirs      []*os.Root
+	home      string
 }
 
 // New takes handles opened with the validated, canonical AllowedDirectories

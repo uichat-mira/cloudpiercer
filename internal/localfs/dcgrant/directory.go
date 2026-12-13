@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -36,11 +37,21 @@ func (g *Grant) authorize(ctx context.Context, tool, path string) error {
 
 // Drop filesystem paths from errors, including paths assembled by os.Root.
 func localError(err error) error {
-	var e *fs.PathError
-	for errors.As(err, &e) {
-		err = e.Err
+	switch e := err.(type) {
+	case *fs.PathError:
+		return localError(e.Err)
+	case *os.LinkError:
+		return localError(e.Err)
+	case interface{ Unwrap() []error }:
+		all := e.Unwrap()
+		clean := make([]error, len(all))
+		for i, cause := range all {
+			clean[i] = localError(cause)
+		}
+		return errors.Join(clean...)
+	default:
+		return err
 	}
-	return err
 }
 
 // CreateDirectory creates missing parents and accepts an existing directory.
