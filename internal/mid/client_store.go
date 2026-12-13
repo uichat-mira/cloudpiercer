@@ -32,7 +32,7 @@ const durableClientLimit = 4096
 
 func (b *Broker) loadClients(path string) error {
 	dir, err := os.Lstat(filepath.Dir(path))
-	if err != nil || !dir.IsDir() || dir.Mode().Perm()&0077 != 0 {
+	if err != nil || !dir.IsDir() || secretfile.CheckPrivate(filepath.Dir(path)) != nil {
 		return errors.New("OAuth client store requires a private state directory")
 	}
 	info, err := os.Lstat(path)
@@ -40,7 +40,7 @@ func (b *Broker) loadClients(path string) error {
 		b.clientPath = path
 		return b.saveClients()
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 128<<20 {
+	if err != nil || !info.Mode().IsRegular() || secretfile.CheckPrivate(path) != nil || info.Size() > 128<<20 {
 		return errors.New("invalid OAuth client store file")
 	}
 	f, err := os.Open(path)

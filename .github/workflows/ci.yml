@@ -136,6 +136,7 @@ jobs:
           go-version-file: go.mod
       - name: Native private credentials and single-instance lock
         run: go test ./cmd/cloudpiercer -run '^Test(PrivatePairDirectory|PairedDeviceLock|DeviceCheckRejectsInvalidConfiguration)$' -count=1
+          go test ./internal/secretfile ./internal/mid -run '^Test(PrivateState.*|DurableDCRRegistration|GrantStoreAtomicCommit)$' -count=1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.23.2'

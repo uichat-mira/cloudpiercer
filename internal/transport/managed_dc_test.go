@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -147,9 +148,26 @@ func TestManagedDCRegistry(t *testing.T) {
 		if !ok || gen == "" {
 			t.Fatal("missing generation")
 		}
-		b, _ := json.Marshal(r)
-		if !strings.Contains(string(b), "start_process") || strings.Contains(string(b), "set_config_value") {
-			t.Fatalf("wrong catalog %s", b)
+		if len(r.Content) != 1 {
+			t.Fatal("expected a single catalog payload")
+		}
+		payload, ok := r.Content[0].(*mcp.TextContent)
+		if !ok {
+			t.Fatal("expected catalog text")
+		}
+		var tools []struct{ Name string }
+		if err := json.Unmarshal([]byte(payload.Text), &tools); err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, 0, len(tools))
+		for _, tool := range tools {
+			names = append(names, tool.Name)
+		}
+		want := slices.Clone(cfg.Tools)
+		slices.Sort(names)
+		slices.Sort(want)
+		if !slices.Equal(names, want) {
+			t.Fatalf("wrong granted catalog: got %v want %v", names, want)
 		}
 		return gen
 	}

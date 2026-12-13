@@ -35,7 +35,7 @@ func privateRead(path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > limit {
+	if !info.Mode().IsRegular() || secretfile.CheckPrivate(path) != nil || info.Size() > limit {
 		return nil, errors.New("invalid private OAuth state file")
 	}
 	return os.ReadFile(path)

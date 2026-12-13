@@ -25,6 +25,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
+	"github.com/uichat-mira/cloudpiercer/internal/secretfile"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -176,8 +177,8 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	if !ok {
 		t.Fatal("delegation not configured")
 	}
-	stateDir := t.TempDir()
-	if err := os.Chmod(stateDir, 0700); err != nil {
+	stateDir := filepath.Join(t.TempDir(), "private-state")
+	if err := secretfile.Mkdir(stateDir); err != nil {
 		t.Fatal(err)
 	}
 	var broker *mid.Broker
