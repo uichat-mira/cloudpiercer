@@ -1,0 +1,74 @@
+[
+  {
+    "name": "threshold",
+    "text": "abcdefgXYZ",
+    "query": "abcdefghij",
+    "value": "abcdefgXYZ",
+    "distance": 3,
+    "similarity": 0.7,
+    "diff": "abcdefg{-hij-}{+XYZ+}"
+  },
+  {
+    "name": "below",
+    "text": "abcdefWXYZ",
+    "query": "abcdefghij",
+    "value": "abcdefWXYZ",
+    "distance": 4,
+    "similarity": 0.6,
+    "diff": null
+  },
+  {
+    "name": "rounded",
+    "text": "aaaaaaaaaaaaaaaaxxxxxxx",
+    "query": "aaaaaaaaaaaaaaaaaaaaaaa",
+    "value": "aaaaaaaaaaaaaaaaxxxxxxx",
+    "distance": 7,
+    "similarity": 0.6956521739130435,
+    "diff": null
+  },
+  {
+    "name": "non-BMP",
+    "text": "🙂ABCD",
+    "query": "🙂ABXD",
+    "value": "🙂ABCD",
+    "distance": 1,
+    "similarity": 0.8333333333333334,
+    "diff": "🙂AB{-X-}{+C+}D"
+  },
+  {
+    "name": "combining",
+    "text": "éclair",
+    "query": "éclair",
+    "value": "́clair",
+    "distance": 1,
+    "similarity": 0.8333333333333334,
+    "diff": "{-é-}{+́+}clair"
+  },
+  {
+    "name": "two-candidates",
+    "text": "foo1|foo2",
+    "query": "foo3",
+    "value": "foo1",
+    "distance": 1,
+    "similarity": 0.75,
+    "diff": "foo{-3-}{+1+}"
+  },
+  {
+    "name": "trim",
+    "text": "01234hello world9876",
+    "query": "hello wurld",
+    "value": "hello world",
+    "distance": 1,
+    "similarity": 0.9090909090909091,
+    "diff": "hello w{-u-}{+o+}rld"
+  },
+  {
+    "name": "CRLF",
+    "text": "hello\r\nword",
+    "query": "hello\nworld",
+    "value": "hello\r\nword",
+    "distance": 2,
+    "similarity": 0.8181818181818181,
+    "diff": "hello{-\nworl-}{+\r\nwor+}d"
+  }
+]

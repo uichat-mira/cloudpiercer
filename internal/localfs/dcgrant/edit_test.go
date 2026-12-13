@@ -21,7 +21,10 @@ import (
 )
 
 // Reuse the recorded DC handler calls directly, including all original bytes.
-func TestEditExactOracle(t *testing.T) {
+func TestEditExactOracle(t *testing.T) { checkEditOracle(t, false) }
+func TestEditFuzzyOracle(t *testing.T) { checkEditOracle(t, true) }
+
+func checkEditOracle(t *testing.T, suggest bool) {
 	z, err := zip.OpenReader("../../../docs/evidence/rel014/linux-edit-evidence.zip")
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +78,11 @@ func TestEditExactOracle(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := row.Request
-			got, callErr := g.EditBlockExact(t.Context(), row.Filename, a.Old, a.New, a.Count)
+			edit := g.EditBlockExact
+			if suggest {
+				edit = g.EditBlock
+			}
+			got, callErr := edit(t.Context(), row.Filename, a.Old, a.New, a.Count)
 			checkEditedFile(t, path, row.After, before, bytes.Equal(row.Before, row.After))
 
 			if ex := row.Expected.Threw; ex != nil {
@@ -93,6 +100,14 @@ func TestEditExactOracle(t *testing.T) {
 			want := strings.ReplaceAll(r.Content[0].Text, "{FILE}", row.Filename)
 			switch {
 			case strings.HasPrefix(want, "Search content not found"):
+				if suggest {
+					stable, _, found := strings.Cut(want, " (Fuzzy search completed in {MS}ms)")
+					if !found || got != (dcgrant.EditResult{Text: stable}) {
+						t.Fatalf("suggestion: %+v, want %q", got, stable)
+					}
+					t.Logf("unchanged, stable text identical: %q", got.Text)
+					return
+				}
 				if !got.NeedsFuzzy || got.Replacements != 0 || got.Text != "Search content not found in "+row.Filename+"." {
 					t.Fatalf("expected fuzzy handoff, got %+v", got)
 				}

@@ -47,3 +47,5 @@ CGO_ENABLED=0 go build -o "$run/cloudpiercer" ./cmd/cloudpiercer
 - 复用 `edit_block` 既有授权和 [Roots.UpdateRegular](../../../internal/localfs/atomic.go) 的锁、快照与提交。仅普通 UTF-8 无 NUL 文件，拒绝 DC 的 DOCX、PDF、表格和图片专用后缀。未移植通用二进制探测、专用格式或范围编辑。原文及结果各限 16 MiB，两个输入串各限 1 MiB，含状态的预览限 1 MiB。扩张和预览超限均在发布前拒绝。
 - 原子替换以 0600 新建同目录文件后改名，无法复制原权限。本切片仅允许已有模式为 0600 的文件，0644 和 0700 回归均验证原件不动。仍会更换 inode，未保证所有者、ACL、扩展属性、硬链接关系或特殊 umask 下的权限保留。文件层未改动，通用权限保留和外部并发修改仍待处理。
 - 文件适配仅在 Linux/Darwin 构建标签下提供。本次仅在 Linux 合成目录实测。未测 macOS、Windows、Termux、磁盘耗尽、掉电、跨 grant 写入或其他程序同时修改。未改变原有授权、公开工具和默认运行方式。
+
+后续批次见[只读模糊建议及上游差分](fuzzy.md)。

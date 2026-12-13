@@ -34,6 +34,16 @@ var errNoEdit = errors.New("no exact edit to publish")
 // grant. A nil count defaults to one. Only a positive Replacements indicates
 // a committed edit. There is no structured document or UI dispatch here.
 func (g *Grant) EditBlockExact(ctx context.Context, path, old, replacement string, expected *float64) (EditResult, error) {
+	return g.editBlock(ctx, path, old, replacement, expected, false)
+}
+
+// EditBlock adds a read-only suggestion on an exact miss. A suggestion
+// never counts as a replacement, even when the reported score rounds to 100%.
+func (g *Grant) EditBlock(ctx context.Context, path, old, replacement string, expected *float64) (EditResult, error) {
+	return g.editBlock(ctx, path, old, replacement, expected, true)
+}
+
+func (g *Grant) editBlock(ctx context.Context, path, old, replacement string, expected *float64, suggest bool) (EditResult, error) {
 	if err := g.authorize(ctx, "edit_block", path); err != nil {
 		return EditResult{}, err
 	}
@@ -58,6 +68,7 @@ func (g *Grant) EditBlockExact(ctx context.Context, path, old, replacement strin
 	}
 
 	var result EditResult
+	var snapshot []byte
 	err := g.Files.UpdateRegular(ctx, path, maxTextFile, func(info fs.FileInfo, data []byte) ([]byte, error) {
 		if info == nil {
 			return nil, fs.ErrNotExist
@@ -69,10 +80,19 @@ func (g *Grant) EditBlockExact(ctx context.Context, path, old, replacement strin
 		}
 		next, r, err := exactEdit(data, path, old, replacement, want)
 		result = r
+		if suggest && r.NeedsFuzzy {
+			snapshot = data
+		}
 		return next, err
 	})
 	if err != nil && err != errNoEdit {
 		return EditResult{}, localError(err)
+	}
+	// Search the same snapshot outside the mutation lock. errNoEdit has
+	// already prevented staging, and this path has no write callback.
+	if suggest && result.NeedsFuzzy {
+		text, err := fuzzyAdvice(ctx, path, snapshot, old)
+		return EditResult{Text: text}, err
 	}
 	return result, nil
 }

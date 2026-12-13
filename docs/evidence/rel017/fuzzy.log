@@ -1,0 +1,61 @@
+go version go1.27.5 linux/amd64
+--- PASS: TestAtomicFailure (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.008s
+--- PASS: TestEditExactOracle (0.06s)
+=== RUN   TestEditFuzzyOracle
+=== RUN   TestEditFuzzyOracle/line-endings/01
+=== RUN   TestEditFuzzyOracle/line-endings/02
+=== RUN   TestEditFuzzyOracle/line-endings/03
+=== RUN   TestEditFuzzyOracle/line-endings/04
+=== RUN   TestEditFuzzyOracle/line-endings/05
+=== RUN   TestEditFuzzyOracle/line-endings/06
+=== RUN   TestEditFuzzyOracle/line-endings/07
+=== RUN   TestEditFuzzyOracle/line-endings/08
+=== RUN   TestEditFuzzyOracle/line-endings/09
+=== RUN   TestEditFuzzyOracle/line-endings/10
+    edit_test.go:108: unchanged, stable text identical: "Search content not found in empty.txt. The closest match was \"\" with only 0% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyOracle/line-endings/11
+=== RUN   TestEditFuzzyOracle/line-endings/12
+=== RUN   TestEditFuzzyOracle/occurrences/01
+=== RUN   TestEditFuzzyOracle/occurrences/02
+=== RUN   TestEditFuzzyOracle/occurrences/03
+=== RUN   TestEditFuzzyOracle/occurrences/04
+=== RUN   TestEditFuzzyOracle/occurrences/05
+=== RUN   TestEditFuzzyOracle/occurrences/06
+    edit_test.go:108: unchanged, stable text identical: "Search content not found in context_test.txt. The closest match was \"s is a target line.\nEnd of main content\n\nFooter section\nThis is a MODIFIED target\" with only 25% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyOracle/occurrences/07
+=== RUN   TestEditFuzzyOracle/overlapping-matches/01
+=== RUN   TestEditFuzzyOracle/overlapping-matches/02
+--- PASS: TestEditFuzzyOracle (0.05s)
+--- PASS: TestEditExactText (0.02s)
+--- PASS: TestEditExactRefusal (0.00s)
+--- PASS: TestEditExactFailure (0.03s)
+--- PASS: TestEditExactConcurrent (0.01s)
+--- PASS: TestEditExactPreview (0.00s)
+=== RUN   TestEditFuzzyExamples
+=== RUN   TestEditFuzzyExamples/threshold
+    fuzzy_test.go:51: DC score 0.7, Go unchanged: "Exact match not found, but found a similar text with 70% similarity:\n\nDifferences:\nabcdefg{-hij-}{+XYZ+}\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/below
+    fuzzy_test.go:51: DC score 0.6, Go unchanged: "Search content not found in file.txt. The closest match was \"abcdefWXYZ\" with only 60% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyExamples/rounded
+    fuzzy_test.go:51: DC score 0.6956521739130435, Go unchanged: "Search content not found in file.txt. The closest match was \"aaaaaaaaaaaaaaaaxxxxxxx\" with only 70% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyExamples/non-BMP
+    fuzzy_test.go:51: DC score 0.8333333333333334, Go unchanged: "Exact match not found, but found a similar text with 83% similarity:\n\nDifferences:\n🙂AB{-X-}{+C+}D\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/combining
+    fuzzy_test.go:51: DC score 0.8333333333333334, Go unchanged: "Exact match not found, but found a similar text with 83% similarity:\n\nDifferences:\n{-é-}{+́+}clair\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/two-candidates
+    fuzzy_test.go:51: DC score 0.75, Go unchanged: "Exact match not found, but found a similar text with 75% similarity:\n\nDifferences:\nfoo{-3-}{+1+}\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/trim
+    fuzzy_test.go:51: DC score 0.9090909090909091, Go unchanged: "Exact match not found, but found a similar text with 91% similarity:\n\nDifferences:\nhello w{-u-}{+o+}rld\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/CRLF
+    fuzzy_test.go:51: DC score 0.8181818181818181, Go unchanged: "Exact match not found, but found a similar text with 82% similarity:\n\nDifferences:\nhello{-\nworl-}{+\r\nwor+}d\n\nTo replace this text, use the exact text found in the file."
+--- PASS: TestEditFuzzyExamples (0.01s)
+=== RUN   TestEditFuzzyLimits
+--- PASS: TestEditFuzzyLimits (0.02s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	0.195s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.023s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	3.428s
+go vet ./... passed
+CGO_ENABLED=0 build passed
