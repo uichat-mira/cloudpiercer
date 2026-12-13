@@ -95,3 +95,30 @@ availability. The opt-in TestNativeServiceLifecycle uses real DC with a
 disposable loopback-only pairing and tests install, stop, start, update,
 uninstall and key preservation. Production pairing, real MCP call and
 reboot/login recovery require separate evidence on each target OS.
+
+## Native verification record — 2026-12-14
+
+- macOS arm64, physical Mac: the disposable native lifecycle fixture passed
+  against f5ed340 (install, stop, start, binary replacement, uninstall,
+  private key preserved). The real DC provider also passed the owned MID,
+  delegated OAuth and credential rotation/revocation integration fixtures.
+- Linux amd64, GitHub-hosted Ubuntu: the native systemd user manager and
+  the same actual lifecycle fixture passed on
+  https://github.com/uichat-mira/cloudpiercer/actions/runs/49161460112 .
+  Linger was enabled only on the disposable runner. The actual DC/MID/OAuth
+  integration fixtures passed as well.
+- Windows amd64, physical PC: the exact checksum-verified 926bfaf candidate
+  from https://github.com/uichat-mira/cloudpiercer/actions/runs/49161812053
+  passed private ACL, single-instance lock and Task Scheduler lifecycle
+  (52.69 seconds for install, stop, start, update and uninstall). The key
+  was unchanged and the managed installation removed. The initial XML
+  import failure was fixed by using the native ScheduledTasks string XML
+  interface; no administrator elevation or production pairing was added.
+
+The native lifecycle fixture intentionally uses an unavailable loopback
+endpoint. Provider/MCP integration fixtures exercise the actual provider and
+protocol separately with test identities. Neither is evidence of a new live
+Mira ID account approval, a real user login after host reboot, or a fresh
+production authorization. Those are still acceptance gaps, not a reason to
+modify existing devices, restart a work machine, or alter the production
+server user's login policy.
