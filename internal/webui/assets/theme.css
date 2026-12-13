@@ -73,3 +73,27 @@ details form { margin-top: var(--space-3); }
 
 .owner-shell { max-width: 480px; margin-inline: auto; }
 .footer a { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Product navigation stays explicit at phone widths; no hidden menu. */
+.header-links { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); font-size: 13px; }
+.header-links a { min-height: var(--control); display: inline-flex; align-items: center; }
+.header-links a[aria-current="page"], .text-link { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.text-link { color: var(--accent); }
+.nav { flex-wrap: wrap; overflow: visible; gap: var(--space-1); }
+.nav a { padding-inline: var(--space-2); }
+.device-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.account-line { overflow-wrap: anywhere; }
+.count { color: var(--muted); font-size: 13px; font-weight: 500; margin-left: var(--space-1); }
+.empty-state { padding: var(--space-6) var(--space-4); }
+.pairing-help { margin: 0 0 var(--space-4); }
+.platforms { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-3); }
+.platforms > div { background: var(--subtle); padding: var(--space-3); border-radius: var(--radius-sm); }
+.platforms p { margin-top: var(--space-1); overflow-wrap: anywhere; }
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
+@media(max-width:420px) {
+  .header { gap: var(--space-2); }
+  .header-links { gap: var(--space-2); font-size: 12px; }
+  .device-actions .button,.device-actions button { padding-inline: var(--space-2); font-size: 13px; }
+  .device-head h1 { font-size: 24px; }
+  .platforms { grid-template-columns: 1fr; gap: var(--space-2); }
+}

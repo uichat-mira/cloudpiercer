@@ -91,9 +91,10 @@ func randomValue() string {
 }
 
 // EnableManagementUI is called once at startup when pairing is configured.
-func (a *Application) EnableManagementUI() { a.managementUI = true }
-func (a *Application) EnableOwnerUI()      { a.ownerUI = true }
-func (a *Application) AuthOrigin() string  { return a.authOrigin }
+func (a *Application) EnableManagementUI()       { a.managementUI = true }
+func (a *Application) ManagementUIEnabled() bool { return a.managementUI }
+func (a *Application) EnableOwnerUI()            { a.ownerUI = true }
+func (a *Application) AuthOrigin() string        { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
 	webui.Register(mux)
@@ -156,6 +157,12 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (a *Application) start(w http.ResponseWriter, r *http.Request) {
+	// The public product login must use the same verified browser session
+	// as device management. Preserve the old URL, not the old dead-end flow.
+	if a.managementUI {
+		http.Redirect(w, r, "/pair/verify", http.StatusSeeOther)
+		return
+	}
 	a.begin(w, r, nil)
 }
 func (a *Application) begin(w http.ResponseWriter, r *http.Request, complete func(http.ResponseWriter, *http.Request, Login)) {

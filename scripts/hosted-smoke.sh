@@ -11,6 +11,10 @@ status() { test "$(fetch -o /dev/null -w '%{http_code}' "$origin$1")" = "$2"; }
 systemctl is-active --quiet caddy
 status /mcp 401
 status /pair/verify 303
+status /auth/login 303
+fetch -D - -o /dev/null "$origin/auth/login" | tr -d '\r' | grep -iFx 'location: /pair/verify' >/dev/null
+fetch -f "$origin/" | grep -F 'href="/pair/verify"' >/dev/null
+fetch -f "$origin/owner" | grep -F 'href="/pair/verify"' >/dev/null
 status /owner 200
 status /owner/application 303
 for asset in / /brand/cloudpiercer/theme.css /brand/cloudpiercer/icon-v1.png /brand/cloudpiercer/icon-32.png; do

@@ -55,3 +55,41 @@ func TestPageBoundaries(t *testing.T) {
 		t.Fatal("public page has no management entry or exposes protected form")
 	}
 }
+
+func TestProductNavigation(t *testing.T) {
+	render := func(p Page) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		Render(w, 200, p)
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		return w.Body.String()
+	}
+	home := render(Page{View: "home", Hosted: true, Managed: true, OwnerEnabled: true})
+	for _, want := range []string{"使用 Mira ID 登录", "我的设备", "安装客户端", "下载穿云客户端", "实例管理员入口", "device-install.md", "actions/workflows/ci.yml"} {
+		if !strings.Contains(home, want) {
+			t.Fatalf("missing home entry %q", want)
+		}
+	}
+	if strings.Contains(home, "/auth/login") {
+		t.Fatal("duplicate hosted login entry")
+	}
+	manage := render(Page{View: "manage", Hosted: true, Managed: true, DelegationEnabled: true, Account: "account-a", AuthOrigin: "https://mid.example"})
+	for _, want := range []string{"我的设备", "添加设备", "还没有设备", "已有短码", "Mira ID 关联服务", "id=\"download\"", "id=\"authorizations\"", "id=\"connection\""} {
+		if !strings.Contains(manage, want) {
+			t.Fatalf("missing device journey %q", want)
+		}
+	}
+	if strings.Contains(manage, "/auth/login") {
+		t.Fatal("management sends user into another login flow")
+	}
+	owner := render(Page{View: "owner-login", Hosted: true, Managed: true, OwnerEnabled: true})
+	if !strings.Contains(owner, "使用 Mira ID 登录我的设备") || !strings.Contains(owner, "action=\"/owner/login\"") {
+		t.Fatal("owner and product navigation not distinct")
+	}
+	standalone := render(Page{View: "home", Managed: true})
+	if strings.Contains(standalone, "使用 Mira ID 登录") {
+		t.Fatal("standalone advertised MID login")
+	}
+}

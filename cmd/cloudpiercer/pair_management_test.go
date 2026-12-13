@@ -288,6 +288,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	p.queue = q
 	mux := http.NewServeMux()
+	app.EnableManagementUI()
 	app.Register(mux)
 	p.register(mux)
 	ownerDir := t.TempDir()
@@ -350,9 +351,9 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	if w := request("GET", path, nil, nil, true); w.Code != 403 {
 		t.Fatal("hosted fallback", w.Code)
 	}
-	login := func(expect int) *http.Cookie {
+	loginAt := func(startPath string, expect int) *http.Cookie {
 		t.Helper()
-		start := request("GET", path, nil, nil, false)
+		start := request("GET", startPath, nil, nil, false)
 		if start.Code != 303 {
 			t.Fatal("login redirect", start.Code)
 		}
@@ -374,11 +375,18 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		}
 		for _, cookie := range w.Result().Cookies() {
 			if cookie.Name == managementCookie && cookie.Secure && cookie.HttpOnly {
+				if !cookie.Expires.Equal(expiry) {
+					t.Fatalf("management expiry %s must equal verified MID expiry %s", cookie.Expires, expiry)
+				}
 				return cookie
 			}
 		}
 		t.Fatal("management cookie missing")
 		return nil
+	}
+	login := func(expect int) *http.Cookie { return loginAt(path, expect) }
+	if w := request("GET", mid.StartPath, nil, nil, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
+		t.Fatal("legacy login must enter device management", w.Code)
 	}
 	if owned {
 		foreign := login(303)
@@ -413,7 +421,14 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		login(403)
 	}
 	subject.Store("account-owner")
-	cookie := login(303)
+	// Exercise the public login link without a preexisting pairing code.
+	cookie := loginAt("/pair/verify", 303)
+	if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "我的设备") || !strings.Contains(w.Body.String(), ">win<") {
+		t.Fatal("ordinary login did not reach own device list", w.Code)
+	}
+	if w := request("GET", mid.StartPath, nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
+		t.Fatal("logged-in user sent into another authorization flow", w.Code)
+	}
 	if w := request("GET", "/owner/application", nil, cookie, false); w.Code != 303 {
 		t.Fatal("MID cookie became Owner authority", w.Code)
 	}

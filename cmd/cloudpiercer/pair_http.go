@@ -523,7 +523,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		}
 	}
 	if r.Method != "GET" || r.URL.Path != "/pair/verify" {
-		http.Error(w, "MID management session required", 403)
+		webui.Render(w, http.StatusForbidden, webui.Page{Title: "登录已失效", Message: "请重新登录后再确认操作。本次操作未执行。", Hosted: true, Managed: true, Back: "/pair/verify"})
 		return "", false
 	}
 	code := r.URL.Query().Get("code")
@@ -540,10 +540,9 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		hash := sha256.Sum256([]byte(value))
 		ref := hex.EncodeToString(hash[:])
 		now := time.Now()
-		expires := now.Add(5 * time.Minute)
-		if login.ExpiresAt.Before(expires) {
-			expires = login.ExpiresAt
-		}
+		// Use the actual verified MID expiry, not a second arbitrary
+		// five-minute browser session. Every request still revalidates MID.
+		expires := login.ExpiresAt
 		p.sessionMu.Lock()
 		for k, s := range p.sessions {
 			if !s.expires.After(now) {
