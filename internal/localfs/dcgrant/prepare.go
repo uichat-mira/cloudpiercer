@@ -4,9 +4,7 @@ package dcgrant
 
 import (
 	"errors"
-	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/uichat-mira/cloudpiercer/internal/dc"
 	"github.com/uichat-mira/cloudpiercer/internal/localfs"
@@ -22,51 +20,19 @@ type Grant struct {
 
 // Prepare takes the trusted config path, private provider home and the same
 // protected paths as dc.Load (including the device certificate, key and CA).
-// dc.Load alone decides config, credential, state and executable exclusions.
-// Keep the local configuration and directory layout stable during setup.
+// dc.LoadWithRoots applies those exclusions while holding the same handles
+// that Files will borrow. Keep protected names and mounts stable during setup.
 func Prepare(configPath, home string, protected ...string) (*Grant, error) {
-	cfg, err := dc.Load(configPath, protected...)
+	cfg, dirs, err := dc.LoadWithRoots(configPath, protected...)
 	if err != nil {
 		return nil, err
 	}
-	g := &Grant{Tools: cfg.Tools}
-	for _, name := range cfg.AllowedDirectories {
-		dir, err := os.OpenRoot(name)
-		if err != nil {
-			return nil, errors.Join(err, g.Close())
-		}
-		g.dirs = append(g.dirs, dir)
-		if err := checkBinding(dir); err != nil {
-			return nil, errors.Join(err, g.Close())
-		}
-	}
+	g := &Grant{Tools: cfg.Tools, dirs: dirs}
 	g.Files, err = localfs.New(g.dirs, home)
 	if err != nil {
 		return nil, errors.Join(err, g.Close())
 	}
 	return g, nil
-}
-
-// OpenRoot follows links in its own argument. Reject an observed change of
-// canonical name or object at binding time. These snapshot checks cannot
-// make grant validation and directory acquisition one atomic OS operation.
-func checkBinding(dir *os.Root) error {
-	bound, err := dir.Stat(".")
-	if err != nil {
-		return err
-	}
-	name, err := filepath.EvalSymlinks(dir.Name())
-	if err != nil {
-		return err
-	}
-	current, err := os.Lstat(name)
-	if err != nil {
-		return err
-	}
-	if name != dir.Name() || !os.SameFile(bound, current) {
-		return fs.ErrPermission
-	}
-	return nil
 }
 
 // Close releases every root after callers finish. Files already returned

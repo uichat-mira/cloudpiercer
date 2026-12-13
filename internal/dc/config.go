@@ -31,6 +31,12 @@ var fileTools = []string{"read_file", "read_multiple_files", "write_file", "crea
 var hostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes"}
 
 func canonical(path string, dir bool) (string, error) {
+	return canonicalWithStat(path, dir, os.Stat)
+}
+
+// Only the opt-in local filesystem path retains the directory it inspects.
+// Both loaders run the same type, overlap and tool checks.
+func canonicalWithStat(path string, dir bool, stat func(string) (os.FileInfo, error)) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", errors.New("absolute local path required")
 	}
@@ -38,7 +44,7 @@ func canonical(path string, dir bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	info, err := os.Stat(real)
+	info, err := stat(real)
 	if err != nil {
 		return "", err
 	}
@@ -56,6 +62,10 @@ func within(root, path string) bool {
 }
 
 func Load(path string, protected ...string) (Config, error) {
+	return load(path, os.Stat, protected...)
+}
+
+func load(path string, statAllowed func(string) (os.FileInfo, error), protected ...string) (Config, error) {
 	var cfg Config
 	if !filepath.IsAbs(path) {
 		return cfg, errors.New("absolute dc-config required")
@@ -80,12 +90,16 @@ func Load(path string, protected ...string) (Config, error) {
 	if err := d.Decode(new(any)); err != io.EOF {
 		return cfg, errors.New("unexpected trailing DC config")
 	}
-	if err := cfg.validate(append(protected, path)...); err != nil {
+	if err := cfg.validateWithStat(statAllowed, append(protected, path)...); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
 }
 func (c *Config) validate(protected ...string) error {
+	return c.validateWithStat(os.Stat, protected...)
+}
+
+func (c *Config) validateWithStat(statAllowed func(string) (os.FileInfo, error), protected ...string) error {
 	var err error
 	c.Entry, err = installedEntry(c.Entry)
 	if err != nil {
@@ -111,7 +125,7 @@ func (c *Config) validate(protected ...string) error {
 	}
 	seen := map[string]bool{}
 	for i, path := range c.AllowedDirectories {
-		dir, err := canonical(path, true)
+		dir, err := canonicalWithStat(path, true, statAllowed)
 		if err != nil {
 			return fmt.Errorf("allowed directory: %w", err)
 		}

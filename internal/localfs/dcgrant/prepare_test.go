@@ -13,7 +13,13 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant"
 )
 
-func TestPrepare(t *testing.T) {
+type grantFixture struct {
+	base, home, config, credential string
+	cfg                            dc.Config
+}
+
+func newGrantFixture(t *testing.T) grantFixture {
+	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -33,8 +39,9 @@ func TestPrepare(t *testing.T) {
 		}
 	}
 
-	// Real dc.Load with inert installation metadata. No executable is run.
-	workspace, archive := dir("workspace"), dir("archive")
+	// Inert installation metadata for the real managed grant validator.
+	dir("workspace")
+	dir("archive")
 	home := dir("state/home")
 	config := filepath.Join(dir("config"), "dc.json")
 	credential := filepath.Join(dir("credentials"), "fixture.key")
@@ -48,27 +55,36 @@ func TestPrepare(t *testing.T) {
 	for _, path := range []string{cfg.Entry, cfg.Node, credential} {
 		write(t, path, nil)
 	}
-	save := func(t *testing.T, roots ...string) {
-		t.Helper()
-		cfg.AllowedDirectories = roots
-		data, err := json.Marshal(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		write(t, config, data)
-	}
+	return grantFixture{base: base, home: home, config: config, credential: credential, cfg: cfg}
+}
 
+func (f grantFixture) prepare(t *testing.T, roots ...string) (*dcgrant.Grant, error) {
+	t.Helper()
+	f.cfg.AllowedDirectories = roots
+	data, err := json.Marshal(f.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.config, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dcgrant.Prepare(f.config, f.home, f.credential)
+}
+
+func TestPrepare(t *testing.T) {
+	fixture := newGrantFixture(t)
+	workspace := filepath.Join(fixture.base, "workspace")
+	archive := filepath.Join(fixture.base, "archive")
 	for _, tc := range []struct{ label, protected string }{
-		{"configuration", filepath.Dir(config)},
-		{"device credential", filepath.Dir(credential)},
-		{"provider state", cfg.StateDir},
-		{"inside provider state", home},
-		{"provider install", filepath.Join(base, "package")},
-		{"node executable", filepath.Dir(cfg.Node)},
+		{"configuration", filepath.Dir(fixture.config)},
+		{"device credential", filepath.Dir(fixture.credential)},
+		{"provider state", fixture.cfg.StateDir},
+		{"inside provider state", fixture.home},
+		{"provider install", filepath.Join(fixture.base, "package")},
+		{"node executable", filepath.Dir(fixture.cfg.Node)},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			save(t, workspace, tc.protected)
-			g, err := dcgrant.Prepare(config, home, credential)
+			g, err := fixture.prepare(t, workspace, tc.protected)
 			if g != nil {
 				g.Close()
 				t.Fatal("published a grant with a protected directory")
@@ -80,15 +96,15 @@ func TestPrepare(t *testing.T) {
 	}
 
 	t.Run("valid grant and close", func(t *testing.T) {
-		save(t, workspace, archive)
-		g, err := dcgrant.Prepare(config, home, credential)
+		names := []string{workspace, archive}
+		g, err := fixture.prepare(t, names...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(g.Tools, cfg.Tools) {
-			t.Errorf("tools = %v, want %v", g.Tools, cfg.Tools)
+		if !slices.Equal(g.Tools, fixture.cfg.Tools) {
+			t.Errorf("tools = %v, want %v", g.Tools, fixture.cfg.Tools)
 		}
-		for _, name := range cfg.AllowedDirectories {
+		for _, name := range names {
 			f, err := g.Files.Open(name)
 			if err != nil {
 				t.Error(err)
@@ -99,7 +115,7 @@ func TestPrepare(t *testing.T) {
 		if err := g.Close(); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range cfg.AllowedDirectories {
+		for _, name := range names {
 			f, err := g.Files.Open(name)
 			if f != nil {
 				f.Close()
