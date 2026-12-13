@@ -1,6 +1,6 @@
 // Package localfs opens paths under an already authorized set of directory
-// handles. Tool grants and exclusion of protected paths stay with the caller
-// (see internal/dc/config.go). Never derive a root from a request.
+// handles. The dcgrant subpackage prepares handles using the managed grant.
+// Never derive a root from a request.
 //
 // The cwd and home semantics follow Desktop Commander 0.3.5, expandHome and
 // validatePath in src/tools/filesystem.ts (MIT, © 2024-2025 Eduard Ruzga
@@ -69,6 +69,9 @@ func (r *Roots) CreateNew(name string) (*os.File, error) {
 
 // locate only selects a handle. Keep the relative name private so a caller
 // cannot accidentally check a path here and reopen it by name outside Root.
+// DC's validatePath applies path.resolve to the request before realpath.
+// Join and Rel deliberately clean the request in that order. Link targets
+// encountered during the actual open are resolved by os.Root alone.
 func (r *Roots) locate(name string) (*os.Root, string, error) {
 	if name == "" || len(r.dirs) == 0 {
 		return nil, "", fs.ErrInvalid
