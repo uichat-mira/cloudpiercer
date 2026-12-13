@@ -87,3 +87,33 @@ preflight, the production deployment must select the already verified
 digest, stop the previous service, activate Compose, check the existing
 public and authenticated chain, and implement bounded failure recovery
 before replacing the SCP deployment path.
+
+## Digest release transaction (second slice)
+
+The publish job pulls the exact immutable reference back from GHCR with
+the runner's temporary package credentials, verifies the source revision,
+and runs the actual Compose failure/rollback fixture. The fixture uses a
+loopback-only disposable registry and a deliberately unstartable image;
+it never publishes the broken image to GHCR. Only after the checks succeed
+does CI retain the verified reference artifact for promotion.
+
+For a prepared operator directory (compose.yml and operator.env):
+
+    scripts/compose-release.sh preflight /path/to/deploy cloudpiercer IMAGE@sha256:DIGEST
+    scripts/compose-release.sh activate /path/to/deploy cloudpiercer IMAGE@sha256:DIGEST
+
+The script serializes releases with a host lock; pulls before interrupting
+the running service; checks the configured loopback Host guard and MID
+manifest; records the successfully activated digest; and stops the failed
+container before recovering the previous image. It never restores a stale
+binding or OAuth snapshot. The optional fifth argument is the existing
+enabled/active systemd service for initial migration (root only), or "-".
+A sixth argument "https" adds a public HTTPS gate. Initial native cutover
+requires separate production authorization and real host validation. If
+interrupted by host failure or SIGKILL before committing current-image,
+inspect the running container and unit before retrying; the script refuses
+unrecorded containers. Do not automatically roll back state.
+
+The public GHCR package visibility must permit anonymous pull for community
+installations. An authenticated CI pull proves distribution, not anonymous
+access or reachability from the production host.

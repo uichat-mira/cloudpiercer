@@ -58,6 +58,7 @@ jobs:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: cloudpiercer-server-image
@@ -78,6 +79,19 @@ jobs:
           digest="$(sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}) size:.*$/\1/p' image/push.log | tail -1)"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf 'Candidate (not production): %s@%s\n' "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s@%s\n' "$repository" "$digest" > image/candidate-ref
+          # Pull the immutable reference back from the registry, then exercise
+          # a real failed upgrade with a deliberately broken local fixture.
+          docker image rm "$candidate" cloudpiercer-ci:verified
+          docker pull "$repository@$digest"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$repository@$digest")" = "$GITHUB_SHA"
+          python3 scripts/test-compose-release.py "$repository@$digest"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloudpiercer-verified-image-reference
+          path: image/candidate-ref
+          if-no-files-found: error
+          retention-days: 30
   gate:
     name: Mira Gate
     runs-on: ubuntu-latest
