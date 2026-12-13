@@ -30,3 +30,11 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./internal/localfs/...
 在 e4accf0 上继续。采样参数为 `move`，参考固定上游 `handleMoveFile`、`src/tools/filesystem.ts`、`src/utils/rename.ts` 及 test-move-file 的普通改名断言。[6 条原版记录](move.jsonl) 在 TestMoveOracle 全部通过。比较大小写变更、移入已有目录、父目录缺失、覆盖已有普通文件、源缺失与同名操作的成功文本或错误类别，并逐次核对两端实际内容。定向测试、race、vet 及三项交叉构建通过。
 
 仅普通文件。源与目标均经原授权根检查，两个普通非授权临时路径场景均拒绝。相同根走 Root.Rename。Linux 另验证同卷两个已授权根之间通过各自打开的父目录句柄 renameat 改名。Windows 跨根拒绝。未实现跨卷复制删除、Windows 占用重试、目录或链接移动，未测其他程序同时替换目录项。跨卷改名失败直接上报，不再自动执行其他操作。
+
+## 显式本地 Base64
+
+在 2f08e31 上继续。采样参数为 `bytes`。[固定上游两条基线](bytes.jsonl) 对应 `src/utils/files/factory.ts` 与 `binary.ts`。相同的 00 ff 0d 0a 样本，原版只返回二进制提示并拒绝文本改写，字节未变。Go 文本入口明确拒绝此样本，不提供进程提示。Base64 由二期合同新增，原版没有可以对比成功往返的通用字节接口。
+
+显式调用 [Grant.ReadBase64 或 Grant.ReplaceBase64](../../../internal/localfs/dcgrant/bytes.go) 才启用，分别要求 read_file 或 write_file 授权。仅完整单文件，读取返回一次编码的数据与原始字节数，替换返回原始字节数。文件名和文本内容均不触发切换。未登记为 MCP 工具，未改变原 schema 或授权。未应答的写入不得重放。
+
+TestBytesExplicit、TestBytesLimits、TestBytesRejected 全部通过。覆盖 AP8NCg==、空载荷、1/2/3 字节、非 UTF-8、1048575/1048576/1048577 字节、编码长度超 1398104、非标准字符、空白、缺失或错误填充、非零尾位、取消及授权拒绝。逐次核验原文件与缺失目标，复用同一暂存提交逻辑。定向测试、race、vet 和三项交叉编译通过。未运行全仓 race、真实设备或生产，未测传输帧、发现广告、协议接入和外部设备。交叉编译不能证明实机兼容。

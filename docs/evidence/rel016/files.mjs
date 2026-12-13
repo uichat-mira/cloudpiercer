@@ -58,5 +58,16 @@ export async function capture(group, handlers) {
     await move('existing.txt','existing.txt');
     return;
   }
+  if (group === 'bytes') {
+    // Baseline only. DC has no general-purpose byte selector.
+    const path = 'sample.bin';
+    const sample = Buffer.from([0, 255, 13, 10]);
+    fs.writeFileSync(path, sample);
+    const observe = () => ({[path]: fs.readFileSync(path).toString('base64')});
+    await call('handleReadFile', {path}, observe);
+    await call('handleWriteFile', {path, mode: 'rewrite', content: 'AP8NCg=='}, observe);
+    assert.deepEqual(fs.readFileSync(path), sample);
+    return;
+  }
   throw Error('unknown fixture group');
 }
