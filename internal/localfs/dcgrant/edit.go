@@ -30,7 +30,7 @@ type EditResult struct {
 
 var errNoEdit = errors.New("no exact edit to publish")
 
-// EditBlockExact edits an existing private UTF-8 file under the edit_block
+// EditBlockExact edits an existing ordinary UTF-8 file under the edit_block
 // grant. A nil count defaults to one. Only a positive Replacements indicates
 // a committed edit. There is no structured document or UI dispatch here.
 func (g *Grant) EditBlockExact(ctx context.Context, path, old, replacement string, expected *float64) (EditResult, error) {
@@ -69,13 +69,8 @@ func (g *Grant) editBlock(ctx context.Context, path, old, replacement string, ex
 
 	var result EditResult
 	var snapshot []byte
-	err := g.Files.UpdateRegular(ctx, path, maxTextFile, func(info fs.FileInfo, data []byte) ([]byte, error) {
-		if info == nil {
-			return nil, fs.ErrNotExist
-		}
-		// UpdateRegular creates a new inode with mode 0600. Do not silently
-		// remove execute or sharing bits while the file layer lacks mode copy.
-		if info.Mode() != 0600 || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+	err := g.Files.EditRegular(ctx, path, maxTextFile, func(_ fs.FileInfo, data []byte) ([]byte, error) {
+		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 			return nil, errors.ErrUnsupported
 		}
 		next, r, err := exactEdit(data, path, old, replacement, want)

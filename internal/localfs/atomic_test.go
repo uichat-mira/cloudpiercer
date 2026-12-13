@@ -26,7 +26,7 @@ func TestAtomicFailure(t *testing.T) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				t.Fatal(err)
 			}
-			err = stage(ctx, root, path, old, func(w io.Writer) error {
+			err = stage(ctx, root, path, old, false, func(w io.Writer) error {
 				if _, err := w.Write([]byte("partial")); err != nil {
 					return err
 				}

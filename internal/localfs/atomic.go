@@ -16,6 +16,16 @@ import (
 // A positive limit requests the previous bytes for a text update. A zero
 // limit requests metadata only, e.g. for an explicit byte replacement.
 func (r *Roots) UpdateRegular(ctx context.Context, name string, limit int, build func(fs.FileInfo, []byte) ([]byte, error)) error {
+	return r.updateRegular(ctx, name, limit, false, build)
+}
+
+// EditRegular requires an existing file and checks the edit-specific mode
+// constraints before publishing. It never creates a missing target.
+func (r *Roots) EditRegular(ctx context.Context, name string, limit int, build func(fs.FileInfo, []byte) ([]byte, error)) error {
+	return r.updateRegular(ctx, name, limit, true, build)
+}
+
+func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit bool, build func(fs.FileInfo, []byte) ([]byte, error)) error {
 	root, rel, err := r.locate(name)
 	if err != nil {
 		return err
@@ -50,6 +60,9 @@ func (r *Roots) UpdateRegular(ctx context.Context, name string, limit int, build
 			return err
 		}
 		current, statErr := f.Stat()
+		if edit && statErr == nil {
+			statErr = checkEditSource(f, old, current)
+		}
 		if err := errors.Join(statErr, f.Close()); err != nil {
 			return err
 		}
@@ -62,14 +75,14 @@ func (r *Roots) UpdateRegular(ctx context.Context, name string, limit int, build
 				return err
 			}
 		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	} else if edit || !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	next, err := build(old, data)
 	if err != nil {
 		return err
 	}
-	return stage(ctx, parent, base, old, func(w io.Writer) error {
+	return stage(ctx, parent, base, old, edit, func(w io.Writer) error {
 		_, err := w.Write(next)
 		return err
 	})
@@ -77,7 +90,7 @@ func (r *Roots) UpdateRegular(ctx context.Context, name string, limit int, build
 
 // Keep the staging entry and destination relative to the same open parent.
 // The link/rename is the commit point. Never replay on a later error.
-func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, write func(io.Writer) error) (err error) {
+func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, edit bool, write func(io.Writer) error) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -93,6 +106,9 @@ func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, w
 		}
 	}()
 	err = write(f)
+	if err == nil && edit {
+		err = prepareEditMode(f, old)
+	}
 	if err == nil {
 		err = f.Sync()
 	}
@@ -104,7 +120,8 @@ func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, w
 		if err != nil {
 			return err
 		}
-		if !os.SameFile(old, current) || current.Size() != old.Size() || !current.ModTime().Equal(old.ModTime()) {
+		if !os.SameFile(old, current) || current.Size() != old.Size() || !current.ModTime().Equal(old.ModTime()) ||
+			(edit && !sameEditMetadata(old, current)) {
 			return errors.New("destination changed during write")
 		}
 	}

@@ -1,0 +1,40 @@
+go version go1.27.5 linux/amd64
+--- PASS: TestAtomicFailure (0.00s)
+=== RUN   TestAtomicModeFailure
+    editmode_linux_test.go:62: short write: 0644 retained, original unchanged, no temporary file
+    editmode_linux_test.go:62: context canceled: 0644 retained, original unchanged, no temporary file
+    editmode_linux_test.go:62: unsupported operation: 0644 retained, original unchanged, no temporary file
+--- PASS: TestAtomicModeFailure (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.005s
+--- PASS: TestEditExactOracle (0.05s)
+--- PASS: TestEditFuzzyOracle (0.04s)
+--- PASS: TestEditExactText (0.01s)
+--- PASS: TestEditExactRefusal (0.00s)
+--- PASS: TestEditExactFailure (0.01s)
+--- PASS: TestEditExactConcurrent (0.01s)
+--- PASS: TestEditExactPreview (0.00s)
+=== RUN   TestEditModeLinux
+=== RUN   TestEditModeLinux/0600
+    editmode_linux_test.go:45: before 0600, after 0600, new inode; count mismatch and fuzzy advice retained original
+=== RUN   TestEditModeLinux/0640
+    editmode_linux_test.go:45: before 0640, after 0640, new inode; count mismatch and fuzzy advice retained original
+=== RUN   TestEditModeLinux/0644
+    editmode_linux_test.go:45: before 0644, after 0644, new inode; count mismatch and fuzzy advice retained original
+--- PASS: TestEditModeLinux (0.01s)
+=== RUN   TestEditModeUnsupportedMetadata
+=== RUN   TestEditModeUnsupportedMetadata/hardlink
+    editmode_linux_test.go:82: rejected hardlink, unchanged: invalid argument
+=== RUN   TestEditModeUnsupportedMetadata/xattr
+    editmode_linux_test.go:82: rejected xattr, unchanged: unsupported operation
+=== RUN   TestEditModeUnsupportedMetadata/sticky
+    editmode_linux_test.go:82: rejected sticky, unchanged: unsupported operation
+--- PASS: TestEditModeUnsupportedMetadata (0.00s)
+--- PASS: TestEditFuzzyExamples (0.01s)
+--- PASS: TestEditFuzzyLimits (0.07s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	0.219s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.068s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	3.362s
+go vet ./... passed
+CGO_ENABLED=0 build passed

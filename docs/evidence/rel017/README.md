@@ -49,3 +49,19 @@ CGO_ENABLED=0 go build -o "$run/cloudpiercer" ./cmd/cloudpiercer
 - 文件适配仅在 Linux/Darwin 构建标签下提供。本次仅在 Linux 合成目录实测。未测 macOS、Windows、Termux、磁盘耗尽、掉电、跨 grant 写入或其他程序同时修改。未改变原有授权、公开工具和默认运行方式。
 
 后续批次见[只读模糊建议及上游差分](fuzzy.md)。
+
+## Linux 普通权限后续批次
+
+从 `e4e42357cf9ae47eb1f50c9dfa949092fa1711fd` 继续。前文的仅 0600 限制在 Linux 编辑入口扩为 **0600、0640、0644** 三种完整模式。带执行、组写、其他写或特殊位的模式不在集合内。沿用既有 edit_block 工具与目录授权、打开检查、锁、暂存、同步及改名提交。未改变普通写入、追加和 Base64 替换的权限策略，未增加公开调用入口。
+
+[编辑专用检查](../../../internal/localfs/editmode_linux.go) 要求单链接，源与暂存文件均能列出属性且没有可见扩展属性。暂存文件的 UID/GID 必须与原件一致，未调用 chown。只在已打开的暂存描述符上设置许可位并读回验证，随后同步关闭，提交前再检查目标身份、模式、链接数、UID/GID、ctime、大小与修改时间。失败不回退为直接写。**改名会更换 inode**，没有复制属主、ACL、xattr 或硬链接关系，也不保证识别文件系统隐藏的元数据。检查与改名之间仍有时间窗口，未证明可隔离外部写入。
+
+2026-12-13 Debian 13.7 linux/amd64，Go 1.27.5，[本批日志节选](mode.log)。在合成临时目录中，三种模式均验证次数拒绝及模糊提示不改文件，成功后重新读取权限及字节。多链接、用户扩展属性、sticky 位、0664 和 0700 均拒绝。另在 0644 原件上注入短写、取消及暂存扩展属性，原文件身份、修改时间、权限和字节不变，无残留暂存项。两套 21 条原件回放及 8 条建议样本回归通过。未实测不同 UID/GID、真实 ACL、特权位、非 Linux 平台、外部进程并发、异常文件系统或掉电。未运行全仓 race、实机或远程链路。
+
+```bash
+set -eu
+go test -count=1 -v -run 'Test(EditFuzzy|EditExact|AtomicFailure|EditMode|AtomicMode)' ./internal/localfs/...
+go test -count=1 -race ./internal/localfs/...
+go vet ./...
+CGO_ENABLED=0 go build -o "$(mktemp -d)/cloudpiercer" ./cmd/cloudpiercer
+```

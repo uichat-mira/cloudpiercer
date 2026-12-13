@@ -212,7 +212,7 @@ func TestEditExactFailure(t *testing.T) {
 		{"empty.txt", "a", "", "b", fs.ErrInvalid},
 		{"report.DOCX", "a", "a", "b", errors.ErrUnsupported},
 		{"sheet.xlsx", "a", "a", "b", errors.ErrUnsupported},
-		{"shared.txt", "a", "a", "b", errors.ErrUnsupported},
+		{"group-write.txt", "a", "a", "b", errors.ErrUnsupported},
 		{"executable", "a", "a", "b", errors.ErrUnsupported},
 		{"argument.txt", "a", "a", strings.Repeat("x", 1<<20+1), localfs.ErrFileLimit},
 		{"preview.txt", "ax", "a", strings.Repeat("x", 1<<20), localfs.ErrFileLimit},
@@ -221,7 +221,7 @@ func TestEditExactFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			seed(t, root, tc.name, tc.input)
 			path := filepath.Join(root, tc.name)
-			if mode := map[string]fs.FileMode{"shared.txt": 0644, "executable": 0700}[tc.name]; mode != 0 {
+			if mode := map[string]fs.FileMode{"group-write.txt": 0664, "executable": 0700}[tc.name]; mode != 0 {
 				if err := os.Chmod(path, mode); err != nil {
 					t.Fatal(err)
 				}
