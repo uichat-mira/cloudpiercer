@@ -1,0 +1,21 @@
+Compile only on Linux. No Darwin tests executed.
+$ git rev-parse HEAD
+d0bb206822abe52070f0f887e95f8d79336fd276
+$ go version
+go version go1.27.5 linux/amd64
+$ go env GOHOSTOS GOHOSTARCH GOTOOLCHAIN GOPROXY
+linux
+amd64
+local
+off
+$ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go test -c -tags=rel019fixture -o <temp>/ ./internal/outputlog/...
+$ file -b <temp>/outputlog.test
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ file -b <temp>/ptytest.test
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -tags=rel019fixture -o <temp>/ ./internal/outputlog/...
+$ file -b <temp>/outputlog.test
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ file -b <temp>/ptytest.test
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+Both compile-only builds completed (exit 0).
