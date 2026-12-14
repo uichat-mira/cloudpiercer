@@ -1,5 +1,5 @@
 // Package outputlog records supplied text and exit events in memory.
-// It has no process, stream, clock or session registry of its own.
+// Records can stand alone or share a bounded, caller-owned Collection.
 //
 // Adapted from Desktop Commander v0.3.5 src/terminal-manager.ts
 // (appendToLineBuffer, readOutputPaginated and readFromLineBuffer),
@@ -35,13 +35,17 @@ var (
 	ErrInvalidLength = errors.New("negative output page length")
 )
 
-// Record owns a single timeline. Use New and do not copy the record.
-type Record struct {
-	mu   sync.Mutex
+// Record refers to a single timeline. Copies share its lifetime.
+type Record struct{ *recordState }
+
+type recordState struct {
+	mu   *sync.Mutex
 	data *buffer
 }
 
 type buffer struct {
+	owner       *collection
+	expires     time.Time
 	started     time.Time
 	exit        *Exit
 	lines       [MaxRetainedLines]string // terminated lines, oldest at head
@@ -58,18 +62,47 @@ type Exit struct {
 }
 
 func New(start time.Time) *Record {
-	return &Record{data: &buffer{started: start, open: make([]byte, 0, MaxLineBytes)}}
+	return newRecord(start, nil)
+}
+
+func newRecord(start time.Time, owner *collection) *Record {
+	var mu *sync.Mutex
+	if owner == nil {
+		mu = new(sync.Mutex)
+	} else {
+		mu = owner.mu
+	}
+	b := &buffer{owner: owner, started: start, open: make([]byte, 0, MaxLineBytes)}
+	return &Record{&recordState{mu: mu, data: b}}
+}
+
+// lock returns the live buffer with its lock held, or nil with no lock held.
+// Old cursors must respect the same expiry boundary as a new reader.
+func (r *Record) lock() *buffer {
+	if r == nil || r.recordState == nil {
+		return nil
+	}
+	r.mu.Lock()
+	if b := r.data; b != nil && b.owner != nil && b.exit != nil {
+		if now := b.owner.now(); !now.Before(b.expires) {
+			b.owner.expire(now)
+		}
+	}
+	if r.data == nil {
+		r.mu.Unlock()
+		return nil
+	}
+	return r.data
 }
 
 // Append accepts one complete UTF-8 chunk. LF separates lines. A chunk may
 // arrive after an exit event. Reject malformed input before changing any state.
 func (r *Record) Append(text string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	b := r.data
+	b := r.lock()
 	if b == nil {
 		return ErrClosed
 	}
+	defer r.mu.Unlock()
 	if len(text) > MaxChunkBytes {
 		return ErrTooLarge
 	}
@@ -133,22 +166,30 @@ func (b *buffer) evict() {
 
 // RecordExit fixes completion metadata without changing any cursor or text.
 func (r *Record) RecordExit(at time.Time, code int) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	b := r.data
+	b := r.lock()
 	if b == nil {
 		return ErrClosed
 	}
+	defer r.mu.Unlock()
 	if b.exit != nil || at.Before(b.started) {
 		return ErrInvalidExit
 	}
 	b.exit = &Exit{Code: code, RuntimeMS: at.Sub(b.started).Milliseconds()}
+	if b.owner != nil {
+		b.owner.complete(r.recordState)
+	}
 	return nil
 }
 
 // Close releases retained output and invalidates all cursors. It is idempotent.
 func (r *Record) Close() {
-	r.mu.Lock()
+	b := r.lock()
+	if b == nil {
+		return
+	}
 	defer r.mu.Unlock()
+	if b.owner != nil {
+		b.owner.remove(r.recordState)
+	}
 	r.data = nil
 }

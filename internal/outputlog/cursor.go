@@ -3,7 +3,7 @@ package outputlog
 // Cursor is bound to one record. Reads on the same cursor serialize with
 // appends, exits and closure under the record lock.
 type Cursor struct {
-	record   *Record
+	record   Record
 	next     uint64 // absolute line number, including evicted lines
 	openSeen int    // bytes last returned from the unfinished line at next
 }
@@ -11,7 +11,10 @@ type Cursor struct {
 // Cursor starts an independent reader at the oldest retained line. A record
 // does not keep a list of readers or a copy of the text each one has seen.
 func (r *Record) Cursor() *Cursor {
-	return &Cursor{record: r}
+	if r == nil {
+		return &Cursor{}
+	}
+	return &Cursor{record: *r}
 }
 
 // Page indexes the retained lines from zero. Exit is nil until RecordExit.
@@ -29,15 +32,11 @@ type Page struct {
 // Nil length selects 1000 lines. An explicit zero consumes nothing.
 func (c *Cursor) Read(offset int, length *int) (Page, error) {
 	r := c.record
-	if r == nil {
-		return Page{}, ErrClosed
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	b := r.data
+	b := r.lock()
 	if b == nil {
 		return Page{}, ErrClosed
 	}
+	defer r.mu.Unlock()
 	limit := defaultLength
 	if length != nil {
 		limit = *length
