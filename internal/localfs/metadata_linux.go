@@ -2,6 +2,8 @@ package localfs
 
 import (
 	"os"
+	"runtime"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -21,6 +23,12 @@ func metadata(root *os.Root, rel string) (os.FileInfo, time.Time, time.Time, err
 	info, err := f.Stat()
 	if err != nil {
 		return nil, time.Time{}, time.Time{}, err
+	}
+	// Android app processes cannot assume statx is available under the OS
+	// syscall policy. Use the open handle's stat data, never ctime as birth.
+	if runtime.GOOS == "android" {
+		at := info.Sys().(*syscall.Stat_t).Atim
+		return info, time.Time{}, time.Unix(int64(at.Sec), int64(at.Nsec)), nil
 	}
 	var stat unix.Statx_t
 	if err := unix.Statx(int(f.Fd()), "", unix.AT_EMPTY_PATH, unix.STATX_BTIME|unix.STATX_ATIME, &stat); err != nil {

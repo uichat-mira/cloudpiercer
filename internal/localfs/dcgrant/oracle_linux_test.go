@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -79,19 +80,30 @@ func TestDirectoryOracle(t *testing.T) {
 			got, callErr = g.GetFileInfo(t.Context(), row.Args.Path)
 			if callErr == nil {
 				// Substitute only the two fields specific to the new inode.
-				var stat unix.Statx_t
-				if err := unix.Statx(unix.AT_FDCWD, filepath.Join(root, row.Args.Path), 0, unix.STATX_SIZE|unix.STATX_BTIME, &stat); err != nil {
-					t.Fatal(err)
-				}
+				path := filepath.Join(root, row.Args.Path)
+				var size int64
 				birth := "null"
-				if stat.Mask&unix.STATX_BTIME != 0 {
-					birth = time.Unix(stat.Btime.Sec, int64(stat.Btime.Nsec)).UTC().Format(`"2006-01-02T15:04:05.000Z"`)
+				if runtime.GOOS == "android" {
+					info, err := os.Stat(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					size = info.Size()
+				} else {
+					var stat unix.Statx_t
+					if err := unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_SIZE|unix.STATX_BTIME, &stat); err != nil {
+						t.Fatal(err)
+					}
+					size = int64(stat.Size)
+					if stat.Mask&unix.STATX_BTIME != 0 {
+						birth = time.Unix(stat.Btime.Sec, int64(stat.Btime.Nsec)).UTC().Format(`"2006-01-02T15:04:05.000Z"`)
+					}
 				}
 				lines := strings.Split(want, "\n")
 				if len(lines) != 8 || !strings.HasPrefix(lines[0], "size: ") || !strings.HasPrefix(lines[1], "created: ") {
 					t.Fatalf("bad metadata in row %d", i)
 				}
-				lines[0] = fmt.Sprintf("size: %d", stat.Size)
+				lines[0] = fmt.Sprintf("size: %d", size)
 				lines[1] = "created: " + birth
 				want = strings.Join(lines, "\n")
 			}

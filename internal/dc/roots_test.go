@@ -43,3 +43,33 @@ func TestCheckedDirectory(t *testing.T) {
 		})
 	}
 }
+
+// Exercise the target-name validation used by the opt-in junction loader
+// with ordinary directory handles. No Windows filesystem behavior is assumed.
+func TestValidateTargetsKeepsConfiguredNames(t *testing.T) {
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	fixture := filepath.Join(target, "fixture.txt")
+	if err := os.WriteFile(fixture, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	name := t.TempDir()
+	entry := entryFixture(t, nil)
+	cfg := Config{Entry: entry, Node: entry, StateDir: t.TempDir(), AllowedDirectories: []string{name}, Tools: []string{"read_file"}}
+	if err := validateTargets(cfg, []*os.Root{root}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateTargets(cfg, []*os.Root{root}, fixture); err == nil {
+		t.Fatal("protected target accepted")
+	}
+	if len(cfg.AllowedDirectories) != 1 || cfg.AllowedDirectories[0] != name {
+		t.Fatal("configured name overwritten")
+	}
+}

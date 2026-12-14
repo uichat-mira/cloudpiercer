@@ -30,7 +30,7 @@ grep '^{' "$run/raw.log" > "$run/linux.jsonl"
 
 [入口](../../../internal/localfs/dcgrant/search.go) 校验 `start_search`。[遍历](../../../internal/localfs/search.go) 只从已有授权句柄的根开始，只读目录项及元数据，跳过点目录、链接和特殊文件。复用目录枚举的整树条目、深度上限和文本字节预算，超限不交付部分命中。返回相对路径，结果不承诺顺序。只适用于本次稳定、无 ignore 配置的合成目录。
 
-[差分测试](../../../internal/localfs/dcgrant/search_linux_test.go) 直接从 [linux.jsonl](linux.jsonl) 首条记录还原五个合成文件，取 `file-glob` 的参数与 `matchedFiles`，排序比较。原件 SHA-256 为 `f1abc994cae56101a41d3fa0aeb11ede7dacd7a78190190f5d7fe9c9d0263f54`。未重跑 DC。普通词、扩展名、大小写及其他单星号模式只测 Go 侧预期。点文件结论限该样本的 `*.txt`。
+[差分测试](../../../internal/localfs/dcgrant/search_test.go) 直接从 [linux.jsonl](linux.jsonl) 首条记录还原五个合成文件，取 `file-glob` 的参数与 `matchedFiles`，排序比较。原件 SHA-256 为 `f1abc994cae56101a41d3fa0aeb11ede7dacd7a78190190f5d7fe9c9d0263f54`。未重跑 DC。普通词、扩展名、大小写及其他单星号模式只测 Go 侧预期。点文件结论限该样本的 `*.txt`。
 
 验证环境为 Debian 13、Linux amd64、Go 1.27.5。在仓库根执行以下命令。
 
@@ -57,7 +57,7 @@ go test -race -count=1 -v -run '^TestSearchFileNames' ./internal/localfs ./inter
 
 ### 差分与回归
 
-[入口测试](../../../internal/localfs/dcgrant/search_text_linux_test.go) 复用上文同一份 [linux.jsonl](linux.jsonl)，未重跑 DC。按文件和行号排序后逐条比较相对路径、行号、文本、上下文标记，并核对 `totalMatches`、`totalResults` 和 `returnedCount`。五组均一致。
+[入口测试](../../../internal/localfs/dcgrant/search_text_test.go) 复用上文同一份 [linux.jsonl](linux.jsonl)，未重跑 DC。按文件和行号排序后逐条比较相对路径、行号、文本、上下文标记，并核对 `totalMatches`、`totalResults` 和 `returnedCount`。五组均一致。
 
 | 原始记录 | 命中 / 展示 | Go 与 DC 的文件和行号 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ go test -race -count=1 -v -run '^TestSearch(Text|FileNames)' ./internal/localfs 
 
 ### 分页实测
 
-[入口测试](../../../internal/localfs/dcgrant/search_sessions_linux_test.go) 从同一份 [linux.jsonl](linux.jsonl) 还原合成目录。六组各核对 `page(0,20)`、`first(0,1)`、`next(1,1)`、`empty(20,2)` 四次读页，24 次均与原件的四个计数字段一致。完整页按文件和行号排序比对各行，分页位置与 Go 同一快照的顺序逐项核对。未要求复现 DC 并行遍历顺序，未重跑 DC。
+[入口测试](../../../internal/localfs/dcgrant/search_sessions_test.go) 从同一份 [linux.jsonl](linux.jsonl) 还原合成目录。六组各核对 `page(0,20)`、`first(0,1)`、`next(1,1)`、`empty(20,2)` 四次读页，24 次均与原件的四个计数字段一致。完整页按文件和行号排序比对各行，分页位置与 Go 同一快照的顺序逐项核对。未要求复现 DC 并行遍历顺序，未重跑 DC。
 
 `totalMatches` 只计命中，`totalResults` 包含上下文，`returnedCount` 是本页条数，`hasMoreResults` 表示页尾之后仍有展示条目。下表中各页列按“返回条数 / 是否还有下一页”记录。
 
@@ -141,7 +141,7 @@ go vet ./...
 go test -race -count=1 -timeout=60s -v -run '^Test(Search(Active|FileNames|Session|Text)[A-Za-z]+|Prepare|DirectoryGrant)$' ./internal/localfs ./internal/localfs/dcgrant
 ```
 
-格式检查无输出，模块校验和全仓 vet 通过。定向 race 两包共 25 个顶层测试通过（localfs 1.033s，dcgrant 2.174s）。其中 [7 个运行中会话测试](../../../internal/localfs/dcgrant/search_active_linux_test.go) 覆盖如下行为。
+格式检查无输出，模块校验和全仓 vet 通过。定向 race 两包共 25 个顶层测试通过（localfs 1.033s，dcgrant 2.174s）。其中 [7 个运行中会话测试](../../../internal/localfs/dcgrant/search_active_test.go) 覆盖如下行为。
 
 | 测试 | 观察与断言 |
 | --- | --- |
@@ -151,6 +151,6 @@ go test -race -count=1 -timeout=60s -v -run '^Test(Search(Active|FileNames|Sessi
 | CloseAndCapacity | 1 份快照加 7 个扫描时拒绝第 9 个请求。停止调用超时不会提前释放名额。关闭时先取消全部剩余扫描，再等最后一个退出。 |
 | StopRace、PublicationOrder | 24 次自然竞争在本次运行中均为取消先到。另用已读完真实合成文件、尚未发布的结果分别强制两种顺序，停止后再读均返回 `fs.ErrNotExist`。初版在关闭时覆盖了先前的停止和超时原因。回归测试捕获此问题，改为保留首次取消原因后通过。 |
 
-[仅测试编译的暂停点](../../../internal/localfs/dcgrant/search_checkpoint_linux_test.go) 在真实目录遍历的取消检查或结果发布前暂停。使用 Go `testing/synctest` 控制时间和调度。另行回归原始文件名、五组正文以及[六组共 24 次分页](../../../internal/localfs/dcgrant/search_sessions_linux_test.go)，按第三批的四个字段及完整行集合比较，并检查已完成标记。并发竞争的 24 次与分页对照分别计数。
+[仅测试编译的暂停点](../../../internal/localfs/dcgrant/search_checkpoint_test.go) 在真实目录遍历的取消检查或结果发布前暂停。使用 Go `testing/synctest` 控制时间和调度。另行回归原始文件名、五组正文以及[六组共 24 次分页](../../../internal/localfs/dcgrant/search_sessions_test.go)，按第三批的四个字段及完整行集合比较，并检查已完成标记。并发竞争的 24 次与分页对照分别计数。
 
 时限依赖 Go 取消检查，未证明能强制打断阻塞中的系统调用。未测实际阻塞 I/O 的最坏退出时间、峰值 RSS、其他平台或全仓 race。未增加外部进程、远程调用、MCP 接线或授权协议，未做整卡验收。

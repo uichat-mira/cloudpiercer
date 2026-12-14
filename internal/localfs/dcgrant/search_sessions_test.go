@@ -1,3 +1,5 @@
+//go:build linux || darwin || windows
+
 package dcgrant_test
 
 import (

@@ -12,6 +12,10 @@ import (
 	"path/filepath"
 )
 
+// A replacementCheck compares a newly created, still empty staging file
+// against metadata sampled through the original writable handle.
+type replacementCheck func(*os.File) error
+
 // UpdateRegular builds and publishes one complete file in an existing parent.
 // A positive limit requests the previous bytes for a text update. A zero
 // limit requests metadata only, e.g. for an explicit byte replacement.
@@ -50,6 +54,7 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 	defer parent.Close()
 	old, err := parent.Lstat(base)
 	var data []byte
+	var verify replacementCheck
 	if err == nil {
 		if !old.Mode().IsRegular() {
 			return errors.ErrUnsupported
@@ -60,8 +65,8 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 			return err
 		}
 		current, statErr := f.Stat()
-		if edit && statErr == nil {
-			statErr = checkEditSource(f, old, current)
+		if statErr == nil {
+			verify, statErr = checkSource(f, old, current, edit)
 		}
 		if err := errors.Join(statErr, f.Close()); err != nil {
 			return err
@@ -82,7 +87,7 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 	if err != nil {
 		return err
 	}
-	return stage(ctx, parent, base, old, edit, func(w io.Writer) error {
+	return stage(ctx, parent, base, old, edit, verify, func(w io.Writer) error {
 		_, err := w.Write(next)
 		return err
 	})
@@ -90,7 +95,7 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 
 // Keep the staging entry and destination relative to the same open parent.
 // The link/rename is the commit point. Never replay on a later error.
-func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, edit bool, write func(io.Writer) error) (err error) {
+func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, edit bool, verify replacementCheck, write func(io.Writer) error) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -105,7 +110,12 @@ func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, e
 			err = errors.Join(err, parent.Remove(temp))
 		}
 	}()
-	err = write(f)
+	if verify != nil {
+		err = verify(f)
+	}
+	if err == nil {
+		err = write(f)
+	}
 	if err == nil && edit {
 		err = prepareEditMode(f, old)
 	}

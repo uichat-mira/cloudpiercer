@@ -92,14 +92,11 @@ func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextRe
 	}
 	scan := textScan{term: term, window: window, remaining: maxSearchOutput}
 	files, budget := maxSearchFiles, maxSearchScan
-	err = walkSearchFiles(ctx, root, q.IncludeHidden, func(child, name string) error {
-		// DC uses -g for content filters. A positive filter can admit a
-		// dotfile, but only IncludeHidden opens up dot directories.
-		if q.FilePattern != "" {
-			if !strings.HasSuffix(name, ".txt") {
-				return nil
-			}
-		} else if !q.IncludeHidden && strings.HasPrefix(name, ".") {
+	// A positive -g filter can admit hidden files but does not enter
+	// hidden directories. Windows also has a filesystem hidden attribute.
+	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || q.FilePattern != ""}
+	err = walkSearchFiles(ctx, root, visible, func(child, name string) error {
+		if q.FilePattern != "" && !strings.HasSuffix(name, ".txt") {
 			return nil
 		}
 		if files == 0 {

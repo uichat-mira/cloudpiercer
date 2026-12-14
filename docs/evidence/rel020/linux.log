@@ -1,0 +1,469 @@
+$ git rev-parse HEAD
+c9355f49ac3375f108e11878b710062d2e8e5f9e
+$ git rev-parse "$(git write-tree):internal"
+a9fe422915cdd4f3030ddb6002bab80bc45f1f4f
+$ git diff --exit-code -- internal go.mod go.sum
+$ git diff --cached --check
+$ head -1 /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+$ uname -srmo
+Linux 6.18.64 x86_64 GNU/Linux
+$ id -u
+1000
+$ go version
+go version go1.27.5 linux/amd64
+$ go env GOOS GOARCH CGO_ENABLED GOTOOLCHAIN GOPROXY
+linux
+amd64
+1
+local
+off
+$ gofmt -l internal/dc/roots.go internal/dc/roots_test.go internal/localfs
+$ go mod verify
+all modules verified
+$ go vet ./...
+$ out=$(mktemp -d)
+$ CGO_ENABLED=0 go build -o "$out/cloudpiercer" ./cmd/cloudpiercer
+$ go list -deps ./cmd/cloudpiercer > "$out/deps"
+$ if grep -E "/internal/localfs(/|$)" "$out/deps"; then exit 1; fi
+$ sha256sum docs/evidence/rel014/linux-edit-evidence.zip docs/evidence/rel016/*.jsonl docs/evidence/rel018/linux.jsonl
+086207cadf3dd61977b82d30361d27268408e908404925a7f0a5dd458afd6825  docs/evidence/rel014/linux-edit-evidence.zip
+6c8c099154348815fb366af6034c1fcfd995eae1fd4396db0489b6d814895d40  docs/evidence/rel016/bytes.jsonl
+471b11a1a56452f99adb2a7a64e311628d0a0d309c88678f59cc10f3440d9557  docs/evidence/rel016/linux.jsonl
+7b8f54404e56095ecc76c3b76325e7082d83d8c0251d7b82203924a628ab66d3  docs/evidence/rel016/move.jsonl
+bba2f140a628131bf2444273ff627e78091a37de0927d7503c2f1c2b929134c8  docs/evidence/rel016/read.jsonl
+ac38cb6ce8e9a35ebb0af1841036b5411ad7c524716b1d1f3745cd5828ee7458  docs/evidence/rel016/write.jsonl
+f1abc994cae56101a41d3fa0aeb11ede7dacd7a78190190f5d7fe9c9d0263f54  docs/evidence/rel018/linux.jsonl
+$ go test -race -count=1 -timeout=60s -v -run "^Test(CheckedDirectory|ValidateTargetsKeepsConfiguredNames)$" ./internal/dc
+=== RUN   TestCheckedDirectory
+=== RUN   TestCheckedDirectory/same_object
+=== RUN   TestCheckedDirectory/different_object
+--- PASS: TestCheckedDirectory (0.00s)
+    --- PASS: TestCheckedDirectory/same_object (0.00s)
+    --- PASS: TestCheckedDirectory/different_object (0.00s)
+=== RUN   TestValidateTargetsKeepsConfiguredNames
+--- PASS: TestValidateTargetsKeepsConfiguredNames (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	1.025s
+$ go test -race -count=1 -timeout=150s -v ./internal/localfs/...
+=== RUN   TestAtomicFailure
+--- PASS: TestAtomicFailure (0.01s)
+=== RUN   TestMetadataRefusalPrecedesPayload
+--- PASS: TestMetadataRefusalPrecedesPayload (0.00s)
+=== RUN   TestDirectoryBudget
+--- PASS: TestDirectoryBudget (0.01s)
+=== RUN   TestDirectoryPartial
+--- PASS: TestDirectoryPartial (0.00s)
+=== RUN   TestAtomicModeFailure
+    editmode_linux_test.go:62: short write: 0644 retained, original unchanged, no temporary file
+    editmode_linux_test.go:62: context canceled: 0644 retained, original unchanged, no temporary file
+    editmode_linux_test.go:62: unsupported operation: 0644 retained, original unchanged, no temporary file
+--- PASS: TestAtomicModeFailure (0.01s)
+=== RUN   TestRoots
+=== RUN   TestRoots/relative_link_inside_workspace
+=== RUN   TestRoots/relative
+=== RUN   TestRoots/absolute
+=== RUN   TestRoots/preserve_existing_file
+=== RUN   TestRoots/create
+=== RUN   TestRoots/ungranted_sibling
+=== RUN   TestRoots/owner_closes_borrowed_handle
+--- PASS: TestRoots (0.00s)
+    --- PASS: TestRoots/relative_link_inside_workspace (0.00s)
+    --- PASS: TestRoots/relative (0.00s)
+    --- PASS: TestRoots/absolute (0.00s)
+    --- PASS: TestRoots/preserve_existing_file (0.00s)
+    --- PASS: TestRoots/create (0.00s)
+    --- PASS: TestRoots/ungranted_sibling (0.00s)
+    --- PASS: TestRoots/owner_closes_borrowed_handle (0.00s)
+=== RUN   TestSearchFileNamesDepthLimit
+--- PASS: TestSearchFileNamesDepthLimit (0.03s)
+=== RUN   TestOrdinaryWindowsPath
+--- PASS: TestOrdinaryWindowsPath (0.00s)
+=== RUN   TestDefaultStreamMetadata
+--- PASS: TestDefaultStreamMetadata (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.077s
+=== RUN   TestBytesExplicit
+--- PASS: TestBytesExplicit (0.01s)
+=== RUN   TestBytesLimits
+--- PASS: TestBytesLimits (0.47s)
+=== RUN   TestBytesRejected
+--- PASS: TestBytesRejected (0.06s)
+=== RUN   TestCreateDirectory
+--- PASS: TestCreateDirectory (0.00s)
+=== RUN   TestListDirectory
+--- PASS: TestListDirectory (0.00s)
+=== RUN   TestListDirectoryLimit
+--- PASS: TestListDirectoryLimit (0.01s)
+=== RUN   TestGetFileInfo
+--- PASS: TestGetFileInfo (0.00s)
+=== RUN   TestDirectoryGrant
+--- PASS: TestDirectoryGrant (0.00s)
+=== RUN   TestDirectoryConcurrent
+--- PASS: TestDirectoryConcurrent (0.00s)
+=== RUN   TestEditExactOracle
+=== RUN   TestEditExactOracle/line-endings/01
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/02
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/03
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/04
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/05
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/06
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/07
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/08
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/09
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/10
+    edit_test.go:115: no exact match: unchanged, DC fuzzy response deferred
+=== RUN   TestEditExactOracle/line-endings/11
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/12
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/01
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/occurrences/02
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/occurrences/03
+    edit_test.go:125: exact x4: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/04
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/05
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/06
+    edit_test.go:115: no exact match: unchanged, DC fuzzy response deferred
+=== RUN   TestEditExactOracle/occurrences/07
+    edit_test.go:94: empty search: ZodError -> invalid argument, unchanged
+=== RUN   TestEditExactOracle/overlapping-matches/01
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/overlapping-matches/02
+    edit_test.go:125: exact x1: identical preview and file bytes
+--- PASS: TestEditExactOracle (0.14s)
+    --- PASS: TestEditExactOracle/line-endings/01 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/02 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/03 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/04 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/05 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/06 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/07 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/08 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/09 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/10 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/11 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/12 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/01 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/02 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/03 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/04 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/05 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/06 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/07 (0.00s)
+    --- PASS: TestEditExactOracle/overlapping-matches/01 (0.01s)
+    --- PASS: TestEditExactOracle/overlapping-matches/02 (0.02s)
+=== RUN   TestEditFuzzyOracle
+=== RUN   TestEditFuzzyOracle/line-endings/01
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/02
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/03
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/04
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/05
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/06
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/07
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/08
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/09
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/10
+    edit_test.go:109: unchanged, stable text identical: "Search content not found in empty.txt. The closest match was \"\" with only 0% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyOracle/line-endings/11
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/line-endings/12
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/occurrences/01
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditFuzzyOracle/occurrences/02
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditFuzzyOracle/occurrences/03
+    edit_test.go:125: exact x4: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/occurrences/04
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/occurrences/05
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditFuzzyOracle/occurrences/06
+    edit_test.go:109: unchanged, stable text identical: "Search content not found in context_test.txt. The closest match was \"s is a target line.\nEnd of main content\n\nFooter section\nThis is a MODIFIED target\" with only 25% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyOracle/occurrences/07
+    edit_test.go:94: empty search: ZodError -> invalid argument, unchanged
+=== RUN   TestEditFuzzyOracle/overlapping-matches/01
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditFuzzyOracle/overlapping-matches/02
+    edit_test.go:125: exact x1: identical preview and file bytes
+--- PASS: TestEditFuzzyOracle (0.13s)
+    --- PASS: TestEditFuzzyOracle/line-endings/01 (0.00s)
+    --- PASS: TestEditFuzzyOracle/line-endings/02 (0.01s)
+    --- PASS: TestEditFuzzyOracle/line-endings/03 (0.00s)
+    --- PASS: TestEditFuzzyOracle/line-endings/04 (0.00s)
+    --- PASS: TestEditFuzzyOracle/line-endings/05 (0.01s)
+    --- PASS: TestEditFuzzyOracle/line-endings/06 (0.00s)
+    --- PASS: TestEditFuzzyOracle/line-endings/07 (0.01s)
+    --- PASS: TestEditFuzzyOracle/line-endings/08 (0.01s)
+    --- PASS: TestEditFuzzyOracle/line-endings/09 (0.01s)
+    --- PASS: TestEditFuzzyOracle/line-endings/10 (0.00s)
+    --- PASS: TestEditFuzzyOracle/line-endings/11 (0.01s)
+    --- PASS: TestEditFuzzyOracle/line-endings/12 (0.00s)
+    --- PASS: TestEditFuzzyOracle/occurrences/01 (0.00s)
+    --- PASS: TestEditFuzzyOracle/occurrences/02 (0.01s)
+    --- PASS: TestEditFuzzyOracle/occurrences/03 (0.01s)
+    --- PASS: TestEditFuzzyOracle/occurrences/04 (0.00s)
+    --- PASS: TestEditFuzzyOracle/occurrences/05 (0.01s)
+    --- PASS: TestEditFuzzyOracle/occurrences/06 (0.01s)
+    --- PASS: TestEditFuzzyOracle/occurrences/07 (0.00s)
+    --- PASS: TestEditFuzzyOracle/overlapping-matches/01 (0.00s)
+    --- PASS: TestEditFuzzyOracle/overlapping-matches/02 (0.01s)
+=== RUN   TestEditExactText
+=== RUN   TestEditExactText/delete
+=== RUN   TestEditExactText/literal
+=== RUN   TestEditExactText/combining
+=== RUN   TestEditExactText/CR_first
+=== RUN   TestEditExactText/CRLF_first
+=== RUN   TestEditExactText/no_separator
+=== RUN   TestEditExactText/overlap
+--- PASS: TestEditExactText (0.03s)
+    --- PASS: TestEditExactText/delete (0.00s)
+    --- PASS: TestEditExactText/literal (0.00s)
+    --- PASS: TestEditExactText/combining (0.00s)
+    --- PASS: TestEditExactText/CR_first (0.01s)
+    --- PASS: TestEditExactText/CRLF_first (0.00s)
+    --- PASS: TestEditExactText/no_separator (0.01s)
+    --- PASS: TestEditExactText/overlap (0.01s)
+=== RUN   TestEditExactRefusal
+--- PASS: TestEditExactRefusal (0.00s)
+=== RUN   TestEditExactFailure
+=== RUN   TestEditExactFailure/invalid.txt
+=== RUN   TestEditExactFailure/nul.txt
+=== RUN   TestEditExactFailure/new.txt
+=== RUN   TestEditExactFailure/invalid-old.txt
+=== RUN   TestEditExactFailure/empty.txt
+=== RUN   TestEditExactFailure/report.DOCX
+=== RUN   TestEditExactFailure/sheet.xlsx
+=== RUN   TestEditExactFailure/group-write.txt
+=== RUN   TestEditExactFailure/executable
+=== RUN   TestEditExactFailure/argument.txt
+=== RUN   TestEditExactFailure/preview.txt
+=== RUN   TestEditExactFailure/expansion.txt
+--- PASS: TestEditExactFailure (0.12s)
+    --- PASS: TestEditExactFailure/invalid.txt (0.00s)
+    --- PASS: TestEditExactFailure/nul.txt (0.00s)
+    --- PASS: TestEditExactFailure/new.txt (0.00s)
+    --- PASS: TestEditExactFailure/invalid-old.txt (0.00s)
+    --- PASS: TestEditExactFailure/empty.txt (0.00s)
+    --- PASS: TestEditExactFailure/report.DOCX (0.00s)
+    --- PASS: TestEditExactFailure/sheet.xlsx (0.00s)
+    --- PASS: TestEditExactFailure/group-write.txt (0.00s)
+    --- PASS: TestEditExactFailure/executable (0.00s)
+    --- PASS: TestEditExactFailure/argument.txt (0.00s)
+    --- PASS: TestEditExactFailure/preview.txt (0.10s)
+    --- PASS: TestEditExactFailure/expansion.txt (0.00s)
+=== RUN   TestEditExactConcurrent
+--- PASS: TestEditExactConcurrent (0.04s)
+=== RUN   TestEditExactPreview
+--- PASS: TestEditExactPreview (0.01s)
+=== RUN   TestEditModeLinux
+=== RUN   TestEditModeLinux/0600
+    editmode_linux_test.go:45: before 0600, after 0600, new inode; count mismatch and fuzzy advice retained original
+=== RUN   TestEditModeLinux/0640
+    editmode_linux_test.go:45: before 0640, after 0640, new inode; count mismatch and fuzzy advice retained original
+=== RUN   TestEditModeLinux/0644
+    editmode_linux_test.go:45: before 0644, after 0644, new inode; count mismatch and fuzzy advice retained original
+--- PASS: TestEditModeLinux (0.03s)
+    --- PASS: TestEditModeLinux/0600 (0.02s)
+    --- PASS: TestEditModeLinux/0640 (0.01s)
+    --- PASS: TestEditModeLinux/0644 (0.00s)
+=== RUN   TestEditModeUnsupportedMetadata
+=== RUN   TestEditModeUnsupportedMetadata/hardlink
+    editmode_linux_test.go:82: rejected hardlink, unchanged: invalid argument
+=== RUN   TestEditModeUnsupportedMetadata/xattr
+    editmode_linux_test.go:82: rejected xattr, unchanged: unsupported operation
+=== RUN   TestEditModeUnsupportedMetadata/sticky
+    editmode_linux_test.go:82: rejected sticky, unchanged: unsupported operation
+--- PASS: TestEditModeUnsupportedMetadata (0.01s)
+    --- PASS: TestEditModeUnsupportedMetadata/hardlink (0.00s)
+    --- PASS: TestEditModeUnsupportedMetadata/xattr (0.00s)
+    --- PASS: TestEditModeUnsupportedMetadata/sticky (0.00s)
+=== RUN   TestReadOracle
+--- PASS: TestReadOracle (2.12s)
+=== RUN   TestReadScope
+--- PASS: TestReadScope (0.03s)
+=== RUN   TestWriteOracle
+--- PASS: TestWriteOracle (0.04s)
+=== RUN   TestWriteScope
+--- PASS: TestWriteScope (0.01s)
+=== RUN   TestWriteConcurrentAppend
+--- PASS: TestWriteConcurrentAppend (0.05s)
+=== RUN   TestMoveOracle
+--- PASS: TestMoveOracle (0.01s)
+=== RUN   TestMoveScope
+--- PASS: TestMoveScope (0.01s)
+=== RUN   TestEditFuzzyExamples
+=== RUN   TestEditFuzzyExamples/threshold
+    fuzzy_test.go:51: DC score 0.7, Go unchanged: "Exact match not found, but found a similar text with 70% similarity:\n\nDifferences:\nabcdefg{-hij-}{+XYZ+}\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/below
+    fuzzy_test.go:51: DC score 0.6, Go unchanged: "Search content not found in file.txt. The closest match was \"abcdefWXYZ\" with only 60% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyExamples/rounded
+    fuzzy_test.go:51: DC score 0.6956521739130435, Go unchanged: "Search content not found in file.txt. The closest match was \"aaaaaaaaaaaaaaaaxxxxxxx\" with only 70% similarity, which is below the 70% threshold."
+=== RUN   TestEditFuzzyExamples/non-BMP
+    fuzzy_test.go:51: DC score 0.8333333333333334, Go unchanged: "Exact match not found, but found a similar text with 83% similarity:\n\nDifferences:\n🙂AB{-X-}{+C+}D\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/combining
+    fuzzy_test.go:51: DC score 0.8333333333333334, Go unchanged: "Exact match not found, but found a similar text with 83% similarity:\n\nDifferences:\n{-é-}{+́+}clair\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/two-candidates
+    fuzzy_test.go:51: DC score 0.75, Go unchanged: "Exact match not found, but found a similar text with 75% similarity:\n\nDifferences:\nfoo{-3-}{+1+}\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/trim
+    fuzzy_test.go:51: DC score 0.9090909090909091, Go unchanged: "Exact match not found, but found a similar text with 91% similarity:\n\nDifferences:\nhello w{-u-}{+o+}rld\n\nTo replace this text, use the exact text found in the file."
+=== RUN   TestEditFuzzyExamples/CRLF
+    fuzzy_test.go:51: DC score 0.8181818181818181, Go unchanged: "Exact match not found, but found a similar text with 82% similarity:\n\nDifferences:\nhello{-\nworl-}{+\r\nwor+}d\n\nTo replace this text, use the exact text found in the file."
+--- PASS: TestEditFuzzyExamples (0.04s)
+    --- PASS: TestEditFuzzyExamples/threshold (0.00s)
+    --- PASS: TestEditFuzzyExamples/below (0.01s)
+    --- PASS: TestEditFuzzyExamples/rounded (0.01s)
+    --- PASS: TestEditFuzzyExamples/non-BMP (0.00s)
+    --- PASS: TestEditFuzzyExamples/combining (0.00s)
+    --- PASS: TestEditFuzzyExamples/two-candidates (0.00s)
+    --- PASS: TestEditFuzzyExamples/trim (0.00s)
+    --- PASS: TestEditFuzzyExamples/CRLF (0.00s)
+=== RUN   TestEditFuzzyLimits
+--- PASS: TestEditFuzzyLimits (0.30s)
+=== RUN   TestDirectoryOracle
+--- PASS: TestDirectoryOracle (0.00s)
+=== RUN   TestUnprivilegedScanPermission
+    permission_unix_test.go:49: read denied, no partial rows, failed search removed
+--- PASS: TestUnprivilegedScanPermission (0.00s)
+=== RUN   TestPortableGrantRoundTrip
+    portable_test.go:99: linux/amd64: authorized Unicode path, CRLF edit, bytes, move, search 1 match / 3 rows / pages 2+1, unchanged file
+--- PASS: TestPortableGrantRoundTrip (0.02s)
+=== RUN   TestPortableGrantBoundaries
+--- PASS: TestPortableGrantBoundaries (0.00s)
+=== RUN   TestPrepare
+=== RUN   TestPrepare/configuration
+=== RUN   TestPrepare/device_credential
+=== RUN   TestPrepare/provider_state
+=== RUN   TestPrepare/inside_provider_state
+=== RUN   TestPrepare/provider_install
+=== RUN   TestPrepare/node_executable
+=== RUN   TestPrepare/valid_grant_and_close
+--- PASS: TestPrepare (0.01s)
+    --- PASS: TestPrepare/configuration (0.00s)
+    --- PASS: TestPrepare/device_credential (0.00s)
+    --- PASS: TestPrepare/provider_state (0.00s)
+    --- PASS: TestPrepare/inside_provider_state (0.00s)
+    --- PASS: TestPrepare/provider_install (0.00s)
+    --- PASS: TestPrepare/node_executable (0.00s)
+    --- PASS: TestPrepare/valid_grant_and_close (0.00s)
+=== RUN   TestSearchActiveBegin
+--- PASS: TestSearchActiveBegin (0.00s)
+=== RUN   TestSearchActiveStopAndIsolation
+--- PASS: TestSearchActiveStopAndIsolation (0.00s)
+=== RUN   TestSearchActiveDeadlines
+=== RUN   TestSearchActiveDeadlines/local
+=== RUN   TestSearchActiveDeadlines/earlier_caller
+=== RUN   TestSearchActiveDeadlines/caller_cancel
+--- PASS: TestSearchActiveDeadlines (0.02s)
+    --- PASS: TestSearchActiveDeadlines/local (0.01s)
+    --- PASS: TestSearchActiveDeadlines/earlier_caller (0.00s)
+    --- PASS: TestSearchActiveDeadlines/caller_cancel (0.01s)
+=== RUN   TestSearchActiveCloseAndCapacity
+--- PASS: TestSearchActiveCloseAndCapacity (0.00s)
+=== RUN   TestSearchActiveToolGrants
+--- PASS: TestSearchActiveToolGrants (0.00s)
+=== RUN   TestSearchActiveStopRace
+    search_active_test.go:345: completed before stop=1, canceled before publication=23
+--- PASS: TestSearchActiveStopRace (0.01s)
+=== RUN   TestSearchActivePublicationOrder
+--- PASS: TestSearchActivePublicationOrder (0.00s)
+=== RUN   TestSearchSessionOracle
+=== RUN   TestSearchSessionOracle/content-default
+=== RUN   TestSearchSessionOracle/content-hidden
+=== RUN   TestSearchSessionOracle/content-glob
+=== RUN   TestSearchSessionOracle/file-glob
+=== RUN   TestSearchSessionOracle/content-no-match
+=== RUN   TestSearchSessionOracle/content-context
+--- PASS: TestSearchSessionOracle (0.01s)
+    --- PASS: TestSearchSessionOracle/content-default (0.00s)
+    --- PASS: TestSearchSessionOracle/content-hidden (0.00s)
+    --- PASS: TestSearchSessionOracle/content-glob (0.00s)
+    --- PASS: TestSearchSessionOracle/file-glob (0.00s)
+    --- PASS: TestSearchSessionOracle/content-no-match (0.00s)
+    --- PASS: TestSearchSessionOracle/content-context (0.00s)
+=== RUN   TestSearchSessionOwnership
+--- PASS: TestSearchSessionOwnership (0.00s)
+=== RUN   TestSearchSessionPermissions
+--- PASS: TestSearchSessionPermissions (0.00s)
+=== RUN   TestSearchSessionStablePage
+--- PASS: TestSearchSessionStablePage (0.00s)
+=== RUN   TestSearchSessionExpiry
+--- PASS: TestSearchSessionExpiry (0.00s)
+=== RUN   TestSearchSessionCapacity
+--- PASS: TestSearchSessionCapacity (0.00s)
+=== RUN   TestSearchSessionRetentionLimits
+--- PASS: TestSearchSessionRetentionLimits (0.43s)
+=== RUN   TestSearchFileNamesOracle
+    search_test.go:70: file-glob Go = DC: [".hidden.txt" "notes.txt" "visible/empty.txt" "visible/plain.txt"]
+--- PASS: TestSearchFileNamesOracle (0.01s)
+=== RUN   TestSearchFileNamesPatterns
+--- PASS: TestSearchFileNamesPatterns (0.02s)
+=== RUN   TestSearchFileNamesBoundaries
+--- PASS: TestSearchFileNamesBoundaries (0.02s)
+=== RUN   TestSearchTextOracle
+=== RUN   TestSearchTextOracle/content-default
+    search_text_test.go:68: matches=2 rows=2 [{File:notes.txt Line:2 Match:needle Context:false} {File:visible/plain.txt Line:1 Match:needle Context:false}]
+=== RUN   TestSearchTextOracle/content-hidden
+    search_text_test.go:68: matches=4 rows=4 [{File:.hidden-dir/inner.txt Line:1 Match:needle Context:false} {File:.hidden.txt Line:1 Match:needle Context:false} {File:notes.txt Line:2 Match:needle Context:false} {File:visible/plain.txt Line:1 Match:needle Context:false}]
+=== RUN   TestSearchTextOracle/content-glob
+    search_text_test.go:68: matches=3 rows=3 [{File:.hidden.txt Line:1 Match:needle Context:false} {File:notes.txt Line:2 Match:needle Context:false} {File:visible/plain.txt Line:1 Match:needle Context:false}]
+=== RUN   TestSearchTextOracle/content-no-match
+    search_text_test.go:68: matches=0 rows=0 []
+=== RUN   TestSearchTextOracle/content-context
+    search_text_test.go:68: matches=1 rows=3 [{File:notes.txt Line:1 Match:first Context:true} {File:notes.txt Line:2 Match:needle alpha Context:false} {File:notes.txt Line:3 Match:end Context:true}]
+--- PASS: TestSearchTextOracle (0.02s)
+    --- PASS: TestSearchTextOracle/content-default (0.00s)
+    --- PASS: TestSearchTextOracle/content-hidden (0.00s)
+    --- PASS: TestSearchTextOracle/content-glob (0.00s)
+    --- PASS: TestSearchTextOracle/content-no-match (0.00s)
+    --- PASS: TestSearchTextOracle/content-context (0.00s)
+=== RUN   TestSearchTextOverlap
+--- PASS: TestSearchTextOverlap (0.01s)
+=== RUN   TestSearchTextDefaultWindow
+--- PASS: TestSearchTextDefaultWindow (0.01s)
+=== RUN   TestSearchTextBoundaries
+--- PASS: TestSearchTextBoundaries (0.01s)
+=== RUN   TestSearchTextLimits
+=== RUN   TestSearchTextLimits/nul
+=== RUN   TestSearchTextLimits/non-UTF8
+=== RUN   TestSearchTextLimits/line
+=== RUN   TestSearchTextLimits/file
+=== RUN   TestSearchTextLimits/bytes_across_files
+=== RUN   TestSearchTextLimits/file_count
+=== RUN   TestSearchTextLimits/rows
+=== RUN   TestSearchTextLimits/output_bytes
+--- PASS: TestSearchTextLimits (1.54s)
+    --- PASS: TestSearchTextLimits/nul (0.00s)
+    --- PASS: TestSearchTextLimits/non-UTF8 (0.00s)
+    --- PASS: TestSearchTextLimits/line (0.01s)
+    --- PASS: TestSearchTextLimits/file (0.02s)
+    --- PASS: TestSearchTextLimits/bytes_across_files (1.32s)
+    --- PASS: TestSearchTextLimits/file_count (0.07s)
+    --- PASS: TestSearchTextLimits/rows (0.02s)
+    --- PASS: TestSearchTextLimits/output_bytes (0.06s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	6.909s
+All checks above exited 0.

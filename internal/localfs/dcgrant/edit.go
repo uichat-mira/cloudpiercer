@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 // Port of Desktop Commander v0.3.5 src/tools/edit.ts and lineEndingHandler.ts.
 // MIT © 2024-2025 Eduard Ruzga and Desktop Commander Contributors.

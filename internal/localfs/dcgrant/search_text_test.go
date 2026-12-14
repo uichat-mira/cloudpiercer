@@ -1,3 +1,5 @@
+//go:build linux || darwin || windows
+
 package dcgrant_test
 
 import (
@@ -82,9 +84,7 @@ func TestSearchTextOverlap(t *testing.T) {
 	write("a.txt", "outside\n first \r\nHi hi\r\nmiddle\nhi\nHI\nlast\noutside")
 	write("b.txt", "different file")
 	write("skip.md", "hi")
-	if err := os.Symlink("a.txt", filepath.Join(root, "alias.txt")); err != nil {
-		t.Fatal(err)
-	}
+	searchLink(t, "a.txt", filepath.Join(root, "alias.txt"))
 	one := 1
 	got, err := g.SearchText(t.Context(), ".", localfs.TextQuery{Pattern: "hi", ContextLines: &one, FilePattern: "*.txt"})
 	want := []localfs.TextRow{

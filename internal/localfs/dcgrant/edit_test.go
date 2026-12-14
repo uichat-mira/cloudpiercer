@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 package dcgrant_test
 
@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -222,6 +223,9 @@ func TestEditExactFailure(t *testing.T) {
 			seed(t, root, tc.name, tc.input)
 			path := filepath.Join(root, tc.name)
 			if mode := map[string]fs.FileMode{"group-write.txt": 0664, "executable": 0700}[tc.name]; mode != 0 {
+				if runtime.GOOS == "windows" {
+					t.Skip("POSIX group and execute bits are not Windows attributes")
+				}
 				if err := os.Chmod(path, mode); err != nil {
 					t.Fatal(err)
 				}

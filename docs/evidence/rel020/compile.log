@@ -1,0 +1,71 @@
+Linux host. Static checks and test cross-compilation only. Target programs were not run.
+$ git rev-parse HEAD
+c9355f49ac3375f108e11878b710062d2e8e5f9e
+$ git rev-parse "$(git write-tree):internal"
+a9fe422915cdd4f3030ddb6002bab80bc45f1f4f
+$ git diff --exit-code -- internal go.mod go.sum
+$ go version
+go version go1.27.5 linux/amd64
+$ export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off
+$ out=$(mktemp -d)
+$ export GOOS=windows GOARCH=amd64
+$ go list -f "{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}" ./internal/localfs/...
+github.com/uichat-mira/cloudpiercer/internal/localfs [atomic.go directory.go editmode_other.go editmode_windows.go metadata_windows.go move.go move_windows.go read.go roots.go search.go search_text.go winpath.go] [atomic_test.go directory_test.go roots_test.go winpath_test.go] []
+github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant [bytes.go directory.go edit.go fuzzy.go move.go prepare.go read.go search.go search_sessions.go search_store.go write.go] [search_checkpoint_test.go] [bytes_test.go directory_test.go edit_test.go files_test.go files_windows_test.go fuzzy_test.go junction_windows_test.go portable_test.go prepare_test.go search_active_test.go search_sessions_test.go search_test.go search_text_test.go]
+$ go vet ./internal/dc ./internal/localfs/...
+$ go build ./internal/localfs/...
+$ mkdir -p "$out/$GOOS-$GOARCH"
+$ go test -c -o "$out/$GOOS-$GOARCH/" ./internal/localfs/...
+$ file -b "$out/windows-amd64/localfs.test.exe"
+PE32+ executable for MS Windows 10.00 (console), x86-64, 16 sections
+$ file -b "$out/windows-amd64/dcgrant.test.exe"
+PE32+ executable for MS Windows 10.00 (console), x86-64, 16 sections
+$ export GOOS=android GOARCH=arm64
+$ go list -f "{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}" ./internal/localfs/...
+github.com/uichat-mira/cloudpiercer/internal/localfs [atomic.go directory.go editmode_linux.go metadata_linux.go move.go move_unix.go read.go roots.go search.go search_text.go search_unix.go winpath.go] [atomic_test.go directory_test.go editmode_linux_test.go roots_test.go search_linux_test.go winpath_test.go] []
+github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant [bytes.go directory.go edit.go fuzzy.go move.go prepare.go read.go search.go search_sessions.go search_store.go write.go] [search_checkpoint_test.go] [bytes_test.go directory_test.go edit_test.go editmode_linux_test.go files_test.go fuzzy_test.go oracle_linux_test.go permission_unix_test.go portable_test.go prepare_test.go search_active_test.go search_sessions_test.go search_test.go search_text_test.go]
+$ go vet ./internal/dc ./internal/localfs/...
+$ go build ./internal/localfs/...
+$ mkdir -p "$out/$GOOS-$GOARCH"
+$ go test -c -o "$out/$GOOS-$GOARCH/" ./internal/localfs/...
+$ file -b "$out/android-arm64/localfs.test"
+ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, Go BuildID=FP2QP7NqMhJWX75No7id/ePGv4plP0W4-bjIUXv7a/AceILN40Ze5R3-MGFOVV/T_IErB317MHDink6v9xm, BuildID[sha1]=4e3f64376eaf481605ae14f33fa227515f9d90f9, with debug_info, not stripped
+$ file -b "$out/android-arm64/dcgrant.test"
+ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, Go BuildID=naSP7HlPfZfqTg65I86n/Zgl3rrTDt5XRt9DVQ-Rd/SA6QC-NPAbmrHHkts3gK/Q1MWoOFj84vKZ7UqiL1c, BuildID[sha1]=29b42d6ab0bf6745017deb7350f48a8c07341a60, with debug_info, not stripped
+$ export GOOS=darwin GOARCH=arm64
+$ go list -f "{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}" ./internal/localfs/...
+github.com/uichat-mira/cloudpiercer/internal/localfs [atomic.go directory.go editmode_darwin.go editmode_other.go metadata_darwin.go move.go move_unix.go read.go roots.go search.go search_text.go search_unix.go winpath.go] [atomic_test.go directory_test.go roots_test.go winpath_test.go] []
+github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant [bytes.go directory.go edit.go fuzzy.go move.go prepare.go read.go search.go search_sessions.go search_store.go write.go] [search_checkpoint_test.go] [bytes_test.go directory_test.go edit_test.go files_test.go fuzzy_test.go permission_unix_test.go portable_test.go prepare_test.go search_active_test.go search_sessions_test.go search_test.go search_text_test.go]
+$ go vet ./internal/dc ./internal/localfs/...
+$ go build ./internal/localfs/...
+$ mkdir -p "$out/$GOOS-$GOARCH"
+$ go test -c -o "$out/$GOOS-$GOARCH/" ./internal/localfs/...
+$ file -b "$out/darwin-arm64/localfs.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ file -b "$out/darwin-arm64/dcgrant.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ export GOOS=darwin GOARCH=amd64
+$ go list -f "{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}" ./internal/localfs/...
+github.com/uichat-mira/cloudpiercer/internal/localfs [atomic.go directory.go editmode_darwin.go editmode_other.go metadata_darwin.go move.go move_unix.go read.go roots.go search.go search_text.go search_unix.go winpath.go] [atomic_test.go directory_test.go roots_test.go winpath_test.go] []
+github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant [bytes.go directory.go edit.go fuzzy.go move.go prepare.go read.go search.go search_sessions.go search_store.go write.go] [search_checkpoint_test.go] [bytes_test.go directory_test.go edit_test.go files_test.go fuzzy_test.go permission_unix_test.go portable_test.go prepare_test.go search_active_test.go search_sessions_test.go search_test.go search_text_test.go]
+$ go vet ./internal/dc ./internal/localfs/...
+$ go build ./internal/localfs/...
+$ mkdir -p "$out/$GOOS-$GOARCH"
+$ go test -c -o "$out/$GOOS-$GOARCH/" ./internal/localfs/...
+$ file -b "$out/darwin-amd64/localfs.test"
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ file -b "$out/darwin-amd64/dcgrant.test"
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ export GOOS=windows GOARCH=arm64
+$ go list -f "{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}" ./internal/localfs/...
+github.com/uichat-mira/cloudpiercer/internal/localfs [atomic.go directory.go editmode_other.go editmode_windows.go metadata_windows.go move.go move_windows.go read.go roots.go search.go search_text.go winpath.go] [atomic_test.go directory_test.go roots_test.go winpath_test.go] []
+github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant [bytes.go directory.go edit.go fuzzy.go move.go prepare.go read.go search.go search_sessions.go search_store.go write.go] [search_checkpoint_test.go] [bytes_test.go directory_test.go edit_test.go files_test.go files_windows_test.go fuzzy_test.go junction_windows_test.go portable_test.go prepare_test.go search_active_test.go search_sessions_test.go search_test.go search_text_test.go]
+$ go vet ./internal/dc ./internal/localfs/...
+$ go build ./internal/localfs/...
+$ mkdir -p "$out/$GOOS-$GOARCH"
+$ go test -c -o "$out/$GOOS-$GOARCH/" ./internal/localfs/...
+$ file -b "$out/windows-arm64/localfs.test.exe"
+PE32+ executable for MS Windows 10.00 (console), ARM64, 14 sections
+$ file -b "$out/windows-arm64/dcgrant.test.exe"
+PE32+ executable for MS Windows 10.00 (console), ARM64, 14 sections
+All checks above exited 0. No Windows, Android or Darwin runtime tests.

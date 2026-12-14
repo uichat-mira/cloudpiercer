@@ -19,7 +19,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -27,27 +27,59 @@ import (
 // Roots borrows one generation's directory handles in grant order.
 type Roots struct {
 	mutations sync.Mutex // Serialize replacements and moves within this grant.
-	dirs      []*os.Root
+	dirs      []rootBinding
 	home      string
+}
+
+type rootBinding struct {
+	name string
+	root *os.Root
 }
 
 // New takes handles opened with the validated, canonical AllowedDirectories
 // and the provider's private home (never the ambient user's home). The caller
 // owns the handles and must close them after use. Home grants no access.
-func New(dirs []*os.Root, home string) (*Roots, error) {
-	if len(dirs) == 0 || !filepath.IsAbs(home) {
+// Optional configured names must come from the same checked grant in order.
+func New(dirs []*os.Root, home string, configured ...string) (*Roots, error) {
+	if len(dirs) == 0 || !filepath.IsAbs(home) || len(configured) != 0 && len(configured) != len(dirs) {
 		return nil, fs.ErrInvalid
 	}
-	for _, dir := range dirs {
+	r := &Roots{dirs: make([]rootBinding, 0, len(dirs)), home: home}
+	for i, dir := range dirs {
 		if dir == nil {
 			return nil, fs.ErrInvalid
 		}
 		name := dir.Name()
+		if runtime.GOOS == "windows" && (!ordinaryWindowsPath(name) || !ordinaryWindowsPath(home)) {
+			return nil, fs.ErrPermission
+		}
 		if !filepath.IsAbs(name) || filepath.Clean(name) != name || filepath.Dir(name) == name {
 			return nil, fs.ErrInvalid
 		}
+		if len(configured) != 0 && configured[i] != name {
+			// Only grant setup can supply a junction spelling. Verify its
+			// identity here and route both spellings through the same handle.
+			alias := configured[i]
+			if runtime.GOOS != "windows" || !ordinaryWindowsPath(alias) || !filepath.IsAbs(alias) ||
+				filepath.Clean(alias) != alias || filepath.Dir(alias) == alias {
+				return nil, fs.ErrPermission
+			}
+			target, err := os.Stat(alias)
+			if err != nil {
+				return nil, err
+			}
+			bound, err := dir.Stat(".")
+			if err != nil {
+				return nil, err
+			}
+			if !os.SameFile(target, bound) {
+				return nil, fs.ErrPermission
+			}
+			r.dirs = append(r.dirs, rootBinding{alias, dir})
+		}
+		r.dirs = append(r.dirs, rootBinding{name, dir})
 	}
-	return &Roots{dirs: slices.Clone(dirs), home: home}, nil
+	return r, nil
 }
 
 // Open opens a file or directory for reading. The caller closes the file.
@@ -78,6 +110,11 @@ func (r *Roots) locate(name string) (*os.Root, string, error) {
 	if name == "" || len(r.dirs) == 0 {
 		return nil, "", fs.ErrInvalid
 	}
+	// Reject ambiguous Windows spellings before Join or Rel cleans them.
+	// Never resolve an input path outside the already pinned directory.
+	if runtime.GOOS == "windows" && !ordinaryWindowsPath(name) {
+		return nil, "", fs.ErrPermission
+	}
 	switch {
 	case name == "~" || strings.HasPrefix(name, "~/"):
 		name = filepath.Join(r.home, name[1:])
@@ -87,12 +124,12 @@ func (r *Roots) locate(name string) (*os.Root, string, error) {
 			return nil, "", fs.ErrPermission
 		}
 		// The managed provider runs in the first allowed directory.
-		name = filepath.Join(r.dirs[0].Name(), name)
+		name = filepath.Join(r.dirs[0].root.Name(), name)
 	}
 	for _, dir := range r.dirs {
-		rel, err := filepath.Rel(dir.Name(), name)
+		rel, err := filepath.Rel(dir.name, name)
 		if err == nil && filepath.IsLocal(rel) {
-			return dir, rel, nil
+			return dir.root, rel, nil
 		}
 	}
 	return nil, "", fs.ErrPermission

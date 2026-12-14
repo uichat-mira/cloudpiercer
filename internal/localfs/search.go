@@ -71,7 +71,7 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]str
 	var matches []string
 	remaining := maxText
 	// A positive glob can admit a dotfile without entering dot directories.
-	err = walkSearchFiles(ctx, root, false, func(child, name string) error {
+	err = walkSearchFiles(ctx, root, searchVisibility{files: true}, func(child, name string) error {
 		ok, err := path.Match(glob, strings.ToLower(name))
 		if err != nil || !ok {
 			return err
@@ -89,9 +89,11 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]str
 	return matches, nil
 }
 
-// Directory visibility is separate from each search's dotfile selection.
+type searchVisibility struct{ dirs, files bool }
+
+// Directory visibility is separate from each search's file selection.
 // Keep the same grant and whole-tree listing budget across all visits.
-func walkSearchFiles(ctx context.Context, root *os.Root, hiddenDirs bool, visit func(child, name string) error) error {
+func walkSearchFiles(ctx context.Context, root *os.Root, includeHidden searchVisibility, visit func(child, name string) error) error {
 	l := listing{root: root, remaining: maxEntries}
 	var walk func(string, int) error
 	walk = func(parent string, depth int) error {
@@ -114,14 +116,18 @@ func walkSearchFiles(ctx context.Context, root *os.Root, hiddenDirs bool, visit 
 			if err != nil {
 				return err
 			}
+			hidden, skip := searchEntry(name, info)
+			if skip {
+				continue
+			}
 			switch {
 			case info.IsDir():
-				if hiddenDirs || !strings.HasPrefix(name, ".") {
+				if includeHidden.dirs || !hidden {
 					if err := walk(child, depth+1); err != nil {
 						return err
 					}
 				}
-			case info.Mode().IsRegular():
+			case info.Mode().IsRegular() && (includeHidden.files || !hidden):
 				if err := visit(child, name); err != nil {
 					return err
 				}

@@ -1,3 +1,5 @@
+//go:build linux || darwin || windows
+
 package dcgrant_test
 
 import (
@@ -7,8 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -68,6 +72,18 @@ func TestSearchFileNamesOracle(t *testing.T) {
 	}
 }
 
+func searchLink(t *testing.T, target, link string) {
+	t.Helper()
+	err := os.Symlink(target, link)
+	if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+		t.Log("symbolic link unavailable to this user, running ordinary matches only; junctions have dedicated tests")
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSearchFileNamesPatterns(t *testing.T) {
 	g, root := directoryGrant(t, "start_search")
 	if err := os.Mkdir(filepath.Join(root, "folder.txt"), 0700); err != nil {
@@ -78,9 +94,7 @@ func TestSearchFileNamesPatterns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink("Note.TXT", filepath.Join(root, "link.txt")); err != nil {
-		t.Fatal(err)
-	}
+	searchLink(t, "Note.TXT", filepath.Join(root, "link.txt"))
 	for pattern, want := range map[string][]string{
 		"note.txt":    {"Note.TXT"},
 		"OtE":         {"Note.TXT", "prefNote.txt"},

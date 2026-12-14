@@ -12,6 +12,8 @@ import (
 // owns the returned roots in AllowedDirectories order. Never reopen those
 // names to service requests. As in Load, the local configuration, protected
 // files and mount topology must be trusted while the grant is prepared.
+// For an authorized Windows junction the config retains its validated
+// spelling and Root.Name identifies its independently validated target.
 func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error) {
 	// On these targets os.Root tracks a name instead of a directory handle.
 	if runtime.GOOS == "js" || runtime.GOOS == "plan9" {
@@ -52,7 +54,7 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 	}
 	cfg, err := load(path, pin, protected...)
 	if err == nil && hasJunction {
-		err = validateTargets(&cfg, roots, append(protected, path)...)
+		err = validateTargets(cfg, roots, append(protected, path)...)
 	}
 	if err == nil {
 		err = recheckRoots(roots)
@@ -93,7 +95,7 @@ func junctionTarget(name string) (string, error) {
 // The configured names have passed the grant checks. Apply those same
 // rules to target names using the retained handles. A protected state
 // directory that is itself an unresolved junction is ambiguous here.
-func validateTargets(cfg *Config, roots []*os.Root, protected ...string) error {
+func validateTargets(cfg Config, roots []*os.Root, protected ...string) error {
 	state, err := os.Lstat(cfg.StateDir)
 	if err != nil {
 		return err
@@ -101,6 +103,9 @@ func validateTargets(cfg *Config, roots []*os.Root, protected ...string) error {
 	if !state.IsDir() {
 		return fs.ErrPermission
 	}
+	// Validate the target names on a private copy. Retain the configured
+	// junction spelling only if all the same exclusions succeed twice.
+	cfg.AllowedDirectories = make([]string, len(roots))
 	pinned := make(map[string]*os.Root, len(roots))
 	for i, root := range roots {
 		cfg.AllowedDirectories[i] = root.Name()

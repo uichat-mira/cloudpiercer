@@ -34,7 +34,7 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 		running:   make(map[string]*runningSearch),
 		snapshots: make(map[string]*searchSnapshot),
 	}
-	g.Files, err = localfs.New(g.dirs, home)
+	g.Files, err = localfs.New(g.dirs, home, cfg.AllowedDirectories...)
 	if err != nil {
 		return nil, errors.Join(err, g.Close())
 	}

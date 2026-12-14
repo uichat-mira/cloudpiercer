@@ -28,7 +28,7 @@ func TestAtomicModeFailure(t *testing.T) {
 	}
 	for _, cause := range []error{io.ErrShortWrite, context.Canceled, errors.ErrUnsupported} {
 		ctx, cancel := context.WithCancel(t.Context())
-		err := stage(ctx, root, "target", old, true, func(w io.Writer) error {
+		err := stage(ctx, root, "target", old, true, nil, func(w io.Writer) error {
 			if _, err := w.Write([]byte("new")); err != nil {
 				return err
 			}
