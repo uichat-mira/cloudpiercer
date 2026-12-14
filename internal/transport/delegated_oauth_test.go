@@ -291,8 +291,8 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				return nil, err
 			}
 			done.Body.Close()
-			final, err := done.Location()
-			if err != nil || done.StatusCode != 303 {
+			final, err := url.Parse(strings.TrimPrefix(done.Header.Get("Refresh"), "0; url="))
+			if err != nil || done.StatusCode != 200 || done.Header.Get("Location") != "" {
 				t.Fatalf("authorization failed: %d %v", done.StatusCode, err)
 			}
 			return &auth.AuthorizationResult{Code: final.Query().Get("code"), State: final.Query().Get("state"), Iss: final.Query().Get("iss")}, nil
@@ -601,8 +601,17 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		denied := func(res *http.Response) {
 			t.Helper()
 			defer res.Body.Close()
-			loc, err := res.Location()
-			if err != nil || res.StatusCode != 303 || loc.Host != "127.0.0.1:12345" || loc.Query().Get("error") != "access_denied" || loc.Query().Get("state") != "denial-state" || loc.Query().Has("code") {
+			var loc *url.URL
+			var err error
+			switch res.StatusCode {
+			case 200:
+				loc, err = url.Parse(strings.TrimPrefix(res.Header.Get("Refresh"), "0; url="))
+			case 303: // no-device rejection before the consent page
+				loc, err = res.Location()
+			default:
+				t.Fatalf("unexpected denial status: %d", res.StatusCode)
+			}
+			if err != nil || loc.Host != "127.0.0.1:12345" || loc.Query().Get("error") != "access_denied" || loc.Query().Get("state") != "denial-state" || loc.Query().Has("code") {
 				t.Fatalf("expected OAuth access_denied redirect: %d %v", res.StatusCode, err)
 			}
 		}
@@ -638,6 +647,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		res, err = browser.Do(req)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if res.StatusCode != 200 {
+			t.Fatal("explicit denial did not use return document", res.StatusCode)
 		}
 		denied(res)
 		subject.Store("account-without-devices")

@@ -3,6 +3,7 @@ const { createHash } = require("node:crypto");
 const { chromium } = require(process.env.CLOUDPIERCER_PLAYWRIGHT_MODULE);
 const origin = process.argv[2];
 const callback = process.argv[3];
+const finalCallback = process.argv[4];
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CLOUDPIERCER_CHROME,headless:true});
   try {
@@ -37,7 +38,7 @@ const callback = process.argv[3];
     await second.getByRole("button",{name:"批准",exact:true}).waitFor();
     assert.notEqual(new URL(second.url()).searchParams.get("flow"),fields.flow);
     await second.getByRole("button",{name:"批准",exact:true}).click();
-    await second.waitForURL(callback+"?*");
+    await second.waitForURL(finalCallback+"?*");
     assert.equal(await second.locator("body").innerText(),"FIXTURE_CALLBACK_OK");
     await second.close();
     await page.reload();
@@ -56,7 +57,7 @@ const callback = process.argv[3];
     assert.equal((await context.cookies(origin)).some(c=>c.name==="__Host-cloudpiercer-consent-"+fields.flow),false);
     page.on("request",r=>{if(r.url()===origin+"/oauth/consent"){const d=new URLSearchParams(r.postData());console.log("form fields:",[...d.keys()].join(","),"decision:",d.get("decision"));}});
     await page.getByRole("button",{name:"批准",exact:true}).click();
-    await page.waitForURL(callback+"?*");
+    await page.waitForURL(finalCallback+"?*");
     assert.equal(await page.locator("body").innerText(),"FIXTURE_CALLBACK_OK","native browser submit");
     const returned = new URL(page.url());
     assert.equal(returned.searchParams.get("state"),"fixture-state");
@@ -72,7 +73,18 @@ const callback = process.argv[3];
     assert.equal(replay.status(),400);
     assert.equal((await replay.json()).error,"invalid_grant");
     assert.equal((await submit(fields)).status(),403);
-    console.log("CROSS_ORIGIN_OAUTH_CODE_EXCHANGE_OK; parallel consent isolation, cookie loss on POST recovered, anonymous GET, stale proof, wrong origin and replay denied");
+    const denial=await context.newPage();
+    await denial.goto(origin+"/authorize?"+query);
+    await denial.getByRole("button",{name:"拒绝",exact:true}).click();
+    await denial.waitForURL(finalCallback+"?*");
+    assert.equal(await denial.locator("body").innerText(),"FIXTURE_DENIAL_OK");
+    const denied=new URL(denial.url());
+    assert.equal(denied.searchParams.get("state"),"fixture-state");
+    assert.equal(denied.searchParams.get("iss"),origin);
+    assert.equal(denied.searchParams.get("error"),"access_denied");
+    assert.equal(denied.searchParams.has("code"),false);
+    await denial.close();
+    console.log("MULTI_HOP_OAUTH_CODE_EXCHANGE_OK; denial callback,  parallel consent isolation, cookie loss on POST recovered, anonymous GET, stale proof, wrong origin and replay denied");
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

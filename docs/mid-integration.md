@@ -443,13 +443,30 @@ form-action on redirects from form submissions. With an independent
 HTTPS callback origin, the unmodified policy reproduced the blocked
 navigation and consumed consent.
 
-Only the consent page now permits the exact registered callback origin
-as an additional CSP form-action source. The HTML form still posts to
-Cloudpiercer; the broker validates the registered redirect URI, Origin,
-form proof, MID session and device snapshot as before. No wildcard,
-script permission, replay acceptance or longer session is introduced.
-The browser regression uses different hosts/ports, performs the
-authorization-code exchange, and rejects wrong PKCE and replay.
-Callback issuance and token exchange outcomes are logged without
-credentials, codes, request bodies or callback URLs. Live ChatGPT
-retest remains required.
+The first correction (6fd3a12) allowed the registered callback origin
+in the consent document's form-action. That fixed a single-hop fixture
+but did not fix ChatGPT production authorization: on 2026-12-14 at
+09:52:56 UTC+8 the broker issued a code, then rejected a consumed
+consent 925 ms later, without observing token exchange. A community
+report described the stable ChatGPT callback forwarding to a second
+OpenAI origin. A separate three-origin Chrome experiment reproduced
+the block on that second hop. The exact live browser redirect trace
+was unavailable.
+
+The correction now restores same-origin-only consent forms. After
+approval or denial, the broker returns a fresh no-store, no-referrer
+HTML document with form-action 'none', a browser Refresh response
+header and an ordinary return link, both targeting the exact registered
+callback with the OAuth response parameters. This separates external
+navigation from form submission without hardcoding client domains,
+enabling scripts, or adding new credentials or replay exceptions.
+MID, Origin, form proof, device snapshot, PKCE and one-time code
+exchange are unchanged. Early denial before rendering a consent form
+continues to use HTTP 303.
+
+The opt-in browser regression exercises two successive external callback
+origins, actual browser navigation, allow and deny, code exchange and
+negative proof/Origin/PKCE/replay checks. The existing SDK integration
+exercises MCP discovery and device invocation. Live ChatGPT retest is
+still required. Logs contain only callback issuance and exchange
+outcomes, not credentials, codes, request bodies or callback URLs.

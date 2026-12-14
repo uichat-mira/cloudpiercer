@@ -537,8 +537,8 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 				t.Fatal("consent page unavailable", show.Code)
 			}
 			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "proof": {proof[1]}, "decision": {"allow"}}, consent, false)
-			loc, e = url.Parse(approval.Header().Get("Location"))
-			if e != nil || approval.Code != 303 || loc.Query().Get("code") == "" {
+			loc, e = url.Parse(strings.TrimPrefix(approval.Header().Get("Refresh"), "0; url="))
+			if e != nil || approval.Code != 200 || approval.Header().Get("Location") != "" || loc.Query().Get("code") == "" {
 				t.Fatal("consent", approval.Code, e)
 			}
 			result := request("POST", "/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {registration["client_id"].(string)}, "redirect_uri": {"https://client.example/callback"}, "code_verifier": {verifier}, "code": {loc.Query().Get("code")}, "resource": {origin + "/mcp"}}, nil, false)

@@ -50,6 +50,8 @@
 <label class="field">新密码<input type="password" name="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
 <label class="field">确认新密码<input type="password" name="confirm" required minlength="12" maxlength="200" autocomplete="new-password"></label>
 <button>修改密码</button></form><p class="muted">改密将注销全部旧管理员会话。</p></div></section></div></main>
+{{else if eq .View "oauth-return"}}
+<main class="owner-shell"><section class="section panel stack"><h1>正在返回客户端</h1><p class="muted">授权操作已处理。若未自动跳转，请继续返回原客户端完成连接。</p><div class="actions"><a class="button primary" id="oauth-return" href="{{.OAuthReturnURL}}" rel="noreferrer">返回客户端</a></div></section></main>
 {{else if eq .View "oauth-consent"}}
 <main class="owner-shell"><h1>允许客户端访问穿云？</h1><p class="muted">通过 Mira ID 确认身份后，为此客户端单独授权。</p>
 <section class="section panel stack">

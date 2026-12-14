@@ -85,18 +85,36 @@ func TestBrokerBrowser(t *testing.T) {
 	}
 	app.Register(mux)
 	b.Register(mux)
-	callback := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("code") == "" {
-			http.Error(w, "no code", 400)
+	final := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Referer() != "" {
+			http.Error(w, "unexpected final method or referrer", 400)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("error") == "access_denied" && !q.Has("code") {
+			w.Write([]byte("FIXTURE_DENIAL_OK"))
+			return
+		}
+		if q.Get("code") == "" || q.Has("error") {
+			http.Error(w, "invalid callback", 400)
 			return
 		}
 		w.Write([]byte("FIXTURE_CALLBACK_OK"))
+	}))
+	defer final.Close()
+	finalURL := final.URL + "/apps-manage/oauth"
+	callback := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Referer() != "" {
+			http.Error(w, "unexpected method or referrer", 400)
+			return
+		}
+		http.Redirect(w, r, finalURL+"?"+r.URL.RawQuery, http.StatusFound)
 	}))
 	defer callback.Close()
 	public.StartTLS()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../scripts/oauth-browser.cjs", origin, strings.Replace(callback.URL, "127.0.0.1", "localhost", 1)+"/client-callback")
+	cmd := exec.CommandContext(ctx, "node", "../../scripts/oauth-browser.cjs", origin, strings.Replace(callback.URL, "127.0.0.1", "localhost", 1)+"/client-callback", finalURL)
 	log, err := cmd.CombinedOutput()
 	t.Logf("%s", log)
 	if err != nil {

@@ -403,6 +403,12 @@ func (b *Broker) redirect(w http.ResponseWriter, r *http.Request, a authorizatio
 	q.Set("state", a.state)
 	q.Set("iss", b.app.origin)
 	u.RawQuery = q.Encode()
+	if r.Method == http.MethodPost && r.URL.Path == consentPath {
+		// A fresh navigation document breaks the form-action redirect chain.
+		// The URL is derived only from the validated registered redirect.
+		webui.Render(w, http.StatusOK, webui.Page{View: "oauth-return", Title: "返回客户端", Hosted: true, OAuthReturnURL: u.String()})
+		return
+	}
 	http.Redirect(w, r, u.String(), 303)
 }
 func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
