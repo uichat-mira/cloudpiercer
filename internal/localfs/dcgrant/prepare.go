@@ -13,9 +13,10 @@ import (
 // Grant owns one generation's roots. The caller must still authorize the
 // requested tool against Tools before using Files. A path grants no tool.
 type Grant struct {
-	Files *localfs.Roots
-	Tools []string
-	dirs  []*os.Root
+	Files    *localfs.Roots
+	Tools    []string
+	dirs     []*os.Root
+	searches *searchStore
 }
 
 // Prepare takes the trusted config path, private provider home and the same
@@ -28,6 +29,7 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 		return nil, err
 	}
 	g := &Grant{Tools: cfg.Tools, dirs: dirs}
+	g.searches = &searchStore{owner: g, snapshots: make(map[string]*searchSnapshot)}
 	g.Files, err = localfs.New(g.dirs, home)
 	if err != nil {
 		return nil, errors.Join(err, g.Close())
@@ -38,6 +40,12 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 // Close releases every root after callers finish. Files already returned
 // by Open or CreateNew have independent lifetimes and must be closed by users.
 func (g *Grant) Close() error {
+	if g.searches != nil {
+		if g.searches.owner != g {
+			return os.ErrPermission
+		}
+		g.searches.close()
+	}
 	var err error
 	for _, dir := range g.dirs {
 		err = errors.Join(err, dir.Close())
