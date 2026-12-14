@@ -87,10 +87,10 @@ func (c *Collection) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for r := range c.active {
-		r.data = nil
+		r.release()
 	}
 	for _, r := range c.completed {
-		r.data = nil
+		r.release()
 	}
 	c.active, c.completed, c.now = nil, nil, nil
 }
@@ -101,7 +101,7 @@ func (c *collection) complete(r *recordState) {
 	c.expire(now)
 	delete(c.active, r)
 	if len(c.completed) == MaxCompletedRecords {
-		c.completed[0].data = nil
+		c.completed[0].release()
 		c.completed = slices.Delete(c.completed, 0, 1)
 	}
 	r.data.expires = now.Add(ExitRetention)
@@ -114,7 +114,7 @@ func (c *collection) expire(now time.Time) int {
 		if now.Before(r.data.expires) {
 			return false
 		}
-		r.data = nil
+		r.release()
 		return true
 	})
 	return before - len(c.completed)

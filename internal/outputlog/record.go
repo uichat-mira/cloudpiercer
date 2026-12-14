@@ -48,6 +48,7 @@ type buffer struct {
 	expires     time.Time
 	started     time.Time
 	exit        *Exit
+	changed     chan struct{}            // shared by current waiters, allocated on demand
 	lines       [MaxRetainedLines]string // terminated lines, oldest at head
 	head, count int
 	open        []byte // unfinished last line, omitted from totals when empty
@@ -106,6 +107,9 @@ func (r *Record) Append(text string) error {
 	if len(text) > MaxChunkBytes {
 		return ErrTooLarge
 	}
+	if text == "" {
+		return nil
+	}
 	if !utf8.ValidString(text) {
 		return ErrInvalidText
 	}
@@ -136,6 +140,7 @@ func (r *Record) Append(text string) error {
 	for b.size > MaxRetainedBytes || b.total() > MaxRetainedLines {
 		b.evict()
 	}
+	b.notify()
 	return nil
 }
 
@@ -178,6 +183,7 @@ func (r *Record) RecordExit(at time.Time, code int) error {
 	if b.owner != nil {
 		b.owner.complete(r.recordState)
 	}
+	b.notify()
 	return nil
 }
 
@@ -191,5 +197,5 @@ func (r *Record) Close() {
 	if b.owner != nil {
 		b.owner.remove(r.recordState)
 	}
-	r.data = nil
+	r.release()
 }

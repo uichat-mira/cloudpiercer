@@ -37,6 +37,10 @@ func (c *Cursor) Read(offset int, length *int) (Page, error) {
 		return Page{}, ErrClosed
 	}
 	defer r.mu.Unlock()
+	return c.readLocked(b, offset, length)
+}
+
+func (c *Cursor) readLocked(b *buffer, offset int, length *int) (Page, error) {
 	limit := defaultLength
 	if length != nil {
 		limit = *length
