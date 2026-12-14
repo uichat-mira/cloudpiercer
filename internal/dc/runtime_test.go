@@ -233,8 +233,21 @@ func TestGrantConfig(t *testing.T) {
 		{Entry: entry, Node: valid.Node, StateDir: state, Tools: valid.Tools},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: []string{state}, Tools: valid.Tools},
-		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories, Tools: []string{"set_config_value"}, AllowHostExecution: true},
+		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories, Tools: []string{"give_feedback_to_desktop_commander"}, AllowHostExecution: true},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories, Tools: []string{"start_process"}},
+	}
+	// Host-wide additions require an explicit trusted-host grant, not merely
+	// a file grant; the upstream feedback tool is never granted.
+	for _, name := range []string{"kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf"} {
+		c := valid
+		c.Tools = []string{name}
+		if err := c.validate(); err == nil {
+			t.Errorf("host-wide tool %s accepted without host grant", name)
+		}
+		c.AllowHostExecution = true
+		if err := c.validate(); err != nil {
+			t.Errorf("explicit host grant %s rejected: %v", name, err)
+		}
 	}
 	for n, c := range cases {
 		if err := c.validate(); err == nil {
