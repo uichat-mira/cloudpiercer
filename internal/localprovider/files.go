@@ -152,6 +152,8 @@ func (op operations) edit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 	}
 	// Count mismatches and exact misses are ordinary DC text, not protocol
 	// errors. Neither commits a replacement or triggers a fuzzy retry.
+	moveGuard.RLock()
+	defer moveGuard.RUnlock()
 	result, err := op.grant.EditBlockExact(ctx, a.Path, a.Old, *a.New, a.Expected)
 	return answer(result.Text, err)
 }

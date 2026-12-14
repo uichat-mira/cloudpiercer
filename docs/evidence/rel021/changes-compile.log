@@ -1,0 +1,27 @@
+$ echo "Cross compilation on Linux only. No target binary was run."
+Cross compilation on Linux only. No target binary was run.
+$ git rev-parse HEAD
+02a921e66a005635cd41781688b690fd7989906d
+$ git rev-parse "$(git write-tree):internal/localprovider"
+ada8193aba443cec4003608026bd75cccdb7c92d
+$ git diff --exit-code -- internal/localprovider
+$ go version
+go version go1.27.5 linux/amd64
+$ export CGO_ENABLED=0 GOPROXY=off GOTOOLCHAIN=local
+$ export GOOS=windows GOARCH=amd64
+$ go vet ./internal/localprovider
+$ go test -c -o "$out/windows-amd64.test" ./internal/localprovider
+$ file -b "$out/windows-amd64.test"
+PE32+ executable for MS Windows 10.00 (console), x86-64, 16 sections
+$ export GOOS=darwin GOARCH=arm64
+$ go vet ./internal/localprovider
+$ go test -c -o "$out/darwin-arm64.test" ./internal/localprovider
+$ file -b "$out/darwin-arm64.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ export GOOS=android GOARCH=arm64
+$ go vet ./internal/localprovider
+$ go test -c -o "$out/android-arm64.test" ./internal/localprovider
+$ file -b "$out/android-arm64.test"
+ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, Go BuildID=z8YY8qXFUxx_d9OZ_zBt/iasi9G34OG2gR49NQ4eK/FY9ak0_oUQkCHimeHCru/9MQPlwNJMchqTmF7tKe2, BuildID[sha1]=9b7d0fa539108670eb29492153b22ab380e6091a, with debug_info, not stripped
+$ echo "Compile-only checks passed."
+Compile-only checks passed.

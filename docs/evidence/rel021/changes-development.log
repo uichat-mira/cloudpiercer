@@ -1,0 +1,12 @@
+# Intermediate working tree, before registering the three granted tools.
+$ go test -count=1 -timeout=30s -run '^TestFrozenDiscovery$/^(write_file|create_directory|move_file)$' ./internal/localprovider
+--- FAIL: TestFrozenDiscovery (0.00s)
+    --- FAIL: TestFrozenDiscovery/write_file (0.00s)
+        provider_test.go:164: unsupported operation
+    --- FAIL: TestFrozenDiscovery/create_directory (0.00s)
+        provider_test.go:164: unsupported operation
+    --- FAIL: TestFrozenDiscovery/move_file (0.00s)
+        provider_test.go:164: unsupported operation
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	0.009s
+FAIL

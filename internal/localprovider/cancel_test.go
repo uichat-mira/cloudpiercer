@@ -5,6 +5,7 @@ package localprovider
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -48,10 +49,13 @@ func TestCancellationThroughSDK(t *testing.T) {
 		{"read_multiple_files", args{"paths": []string{"file.txt"}}},
 		{"list_directory", args{"path": "."}},
 		{"get_file_info", args{"path": "file.txt"}},
+		{"write_file", args{"path": "file.txt", "content": "changed", "mode": "rewrite"}},
+		{"create_directory", args{"path": "created/leaf"}},
+		{"move_file", args{"source": "file.txt", "destination": "moved.txt"}},
 	} {
 		name := tc.name
 		t.Run(name, func(t *testing.T) {
-			g, root := prepare(t, slices.Concat(names, extraReads)...)
+			g, root := prepare(t, slices.Concat(names, extraReads, changes)...)
 			path := seed(t, root, "file.txt", "unchanged")
 			s, err := newServer(g)
 			if err != nil {
@@ -111,6 +115,9 @@ func TestCancellationThroughSDK(t *testing.T) {
 			if contents(t, path) != "unchanged" || call(t, cs, "list_searches", nil, false) != "No active searches." ||
 				!strings.HasSuffix(call(t, cs, "read_file", args{"path": "file.txt"}, false), "\n\nunchanged") {
 				t.Fatal("cancellation affected the file, snapshot or next request")
+			}
+			if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != "file.txt" {
+				t.Fatal("cancellation changed directory entries", err)
 			}
 		})
 	}

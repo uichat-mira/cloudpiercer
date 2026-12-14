@@ -24,6 +24,7 @@ import (
 var searchNames = []string{"start_search", "get_more_search_results", "list_searches", "stop_search"}
 var names = append([]string{"read_file", "edit_block"}, searchNames...)
 var extraReads = []string{"read_multiple_files", "list_directory", "get_file_info"}
+var changes = []string{"write_file", "create_directory", "move_file"}
 var wantMeta = mcp.Meta{mcp.MetaKeyServerInfo: args{"name": "cloudpiercer-local", "version": "0.0.1"}}
 
 type args = map[string]any
@@ -157,6 +158,7 @@ func TestFrozenDiscovery(t *testing.T) {
 	for _, grant := range [][]string{
 		names, {"read_file"}, {"edit_block"}, {"start_search", "get_more_search_results"},
 		slices.Concat(names, extraReads), extraReads, {"read_multiple_files"}, {"list_directory"}, {"get_file_info"},
+		slices.Concat(names, extraReads, changes), changes, {"write_file"}, {"create_directory"}, {"move_file"},
 	} {
 		t.Run(strings.Join(grant, "+"), func(t *testing.T) {
 			checkCatalog(t, frozen.Tools, grant)
@@ -202,16 +204,17 @@ func checkCatalog(t *testing.T, frozen []args, grant []string) {
 }
 
 func TestGrantRequired(t *testing.T) {
-	g, _ := prepare(t, "read_file", "write_file")
-	for _, tc := range []*dcgrant.Grant{nil, {}, g} {
+	g, _ := prepare(t, "read_file")
+	// A host reporting an unknown capability must still fail as a whole.
+	invalid := &dcgrant.Grant{Files: g.Files, Tools: []string{"read_file", "unsupported_fixture_tool"}}
+	for _, tc := range []*dcgrant.Grant{nil, {}, invalid} {
 		if cs, closePair, err := Connect(t.Context(), tc); err == nil || cs != nil || closePair != nil {
 			t.Fatal("accepted missing or unsupported grant")
 		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	valid, _ := prepare(t, "read_file")
-	if _, _, err := Connect(ctx, valid); !errors.Is(err, context.Canceled) {
+	if _, _, err := Connect(ctx, g); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	cs, root := open(t, "read_file")
@@ -220,7 +223,7 @@ func TestGrantRequired(t *testing.T) {
 	if err != nil || len(r.Tools) != 1 || r.Tools[0].Name != "read_file" {
 		t.Fatal("grant discovery", err)
 	}
-	for _, name := range []string{"edit_block", "start_search", "list_searches", "get_config"} {
+	for _, name := range []string{"write_file", "create_directory", "move_file", "edit_block", "start_search", "list_searches", "get_config"} {
 		_, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args{
 			"file_path": "local.txt", "old_string": "original", "new_string": "private-input",
 		}})

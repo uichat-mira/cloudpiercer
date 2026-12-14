@@ -27,6 +27,8 @@ var catalog []byte
 // Connect borrows a dedicated, immutable grant from dcgrant.Prepare. Never
 // share it across consumers. The host must drain both SDK endpoints using
 // the returned close function before closing the grant and its snapshots.
+// For moves, the host must own an isolated workspace with no writers outside
+// this package. Grant.MoveFile cannot atomically exclude external creators.
 func Connect(ctx context.Context, g *dcgrant.Grant) (*mcp.ClientSession, func() error, error) {
 	s, err := newServer(g)
 	if err != nil {
@@ -77,6 +79,15 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 		case "read_multiple_files":
 			t.Description = "Read up to 64 local text files. Returns a summary followed by successful pages in request order."
 			s.AddTool(t, op.readMultiple)
+		case "write_file":
+			t.Description = "Write local UTF-8 text. Existing nonempty files require explicit append or rewrite. No UI or byte mode."
+			s.AddTool(t, op.write)
+		case "create_directory":
+			t.Description = "Create a local directory and missing parents within the granted directories."
+			s.AddTool(t, op.createDirectory)
+		case "move_file":
+			t.Description = "Move a local regular file using relative paths in the first granted directory. No replacement."
+			s.AddTool(t, op.move)
 		case "list_directory":
 			t.Description = "List local entries in a granted directory as text. Default depth 2, maximum 64. No UI."
 			s.AddTool(t, op.listDirectory)
@@ -113,6 +124,10 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 // Keep tool errors distinct from SDK call failures. Never forward filesystem
 // errors, decoder diagnostics or request data in an error response.
 func answer(text string, err error) (*mcp.CallToolResult, error) {
+	return answerWithFallback(text, err, "Local operation failed.")
+}
+
+func answerWithFallback(text string, err error, fallback string) (*mcp.CallToolResult, error) {
 	switch {
 	case err == nil:
 	case errors.Is(err, context.Canceled):
@@ -123,6 +138,8 @@ func answer(text string, err error) (*mcp.CallToolResult, error) {
 		text = "Access denied."
 	case errors.Is(err, fs.ErrNotExist):
 		text = "File or search not found."
+	case errors.Is(err, fs.ErrExist):
+		text = "Destination already exists."
 	case errors.Is(err, fs.ErrInvalid):
 		text = "Invalid arguments."
 	case errors.Is(err, errors.ErrUnsupported):
@@ -130,7 +147,7 @@ func answer(text string, err error) (*mcp.CallToolResult, error) {
 	case errors.Is(err, localfs.ErrFileLimit), errors.Is(err, localfs.ErrSearchLimit):
 		text = "Local limit exceeded."
 	default:
-		text = "Local operation failed."
+		text = fallback
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: err != nil}, nil
 }

@@ -33,6 +33,35 @@
     "annotations": {"title": "Read Multiple Files", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
   },
   {
+    "name": "write_file",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "content": {"type": "string"},
+        "mode": {"type": "string", "enum": ["rewrite", "append"], "default": "rewrite"},
+        "origin": {"type": "string", "enum": ["ui", "llm"]}
+      },
+      "required": ["path", "content"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Write File", "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "create_directory",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"}
+      },
+      "required": ["path"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Create Directory", "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
     "name": "list_directory",
     "inputSchema": {
       "type": "object",
@@ -46,6 +75,20 @@
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "annotations": {"title": "List Directory Contents", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "move_file",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {"type": "string"},
+        "destination": {"type": "string"}
+      },
+      "required": ["source", "destination"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Move/Rename File", "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
   },
   {
     "name": "get_file_info",
