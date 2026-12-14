@@ -29,7 +29,11 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 		return nil, err
 	}
 	g := &Grant{Tools: cfg.Tools, dirs: dirs}
-	g.searches = &searchStore{owner: g, snapshots: make(map[string]*searchSnapshot)}
+	g.searches = &searchStore{
+		owner:     g,
+		running:   make(map[string]*runningSearch),
+		snapshots: make(map[string]*searchSnapshot),
+	}
 	g.Files, err = localfs.New(g.dirs, home)
 	if err != nil {
 		return nil, errors.Join(err, g.Close())
@@ -37,8 +41,9 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 	return g, nil
 }
 
-// Close releases every root after callers finish. Files already returned
-// by Open or CreateNew have independent lifetimes and must be closed by users.
+// Close cancels and joins session scans before releasing the roots. Other
+// callers must finish first. Files returned by Open or CreateNew have
+// independent lifetimes and must be closed by users.
 func (g *Grant) Close() error {
 	if g.searches != nil {
 		if g.searches.owner != g {

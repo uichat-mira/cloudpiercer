@@ -1,6 +1,8 @@
 package dcgrant
 
 import (
+	"context"
+	"io/fs"
 	"sync"
 	"time"
 )
@@ -12,11 +14,36 @@ type SearchRow struct {
 	Context           bool
 }
 
-// SearchPage describes an already completed snapshot. Offsets count all rows.
+// SearchPage counts all rows, including context. A running scan has no
+// visible rows until it commits its complete snapshot.
 type SearchPage struct {
 	Rows                                      []SearchRow
 	TotalMatches, TotalResults, ReturnedCount int
-	HasMoreResults                            bool
+	IsComplete, HasMoreResults                bool
+}
+
+// SearchRun reports completion without granting access to rows or cancellation.
+// Copies share the completion signal, not the snapshot or grant.
+type SearchRun struct {
+	ID   string
+	scan *runningSearch
+}
+
+// Wait returns nil after publication, context.Canceled on stop or caller
+// cancellation, context.DeadlineExceeded on timeout, fs.ErrClosed on grant
+// shutdown, or the local scan error. The first cancellation reason wins.
+func (r SearchRun) Wait() error {
+	if r.scan == nil {
+		return fs.ErrInvalid
+	}
+	<-r.scan.done
+	return r.scan.err
+}
+
+type runningSearch struct {
+	cancel context.CancelCauseFunc // guarded by searchStore.mu, cleared on completion
+	done   chan struct{}
+	err    error // written once before closing done
 }
 
 type searchSnapshot struct {
@@ -32,7 +59,7 @@ type searchStore struct {
 	owner     *Grant
 	mu        sync.Mutex
 	snapshots map[string]*searchSnapshot
-	starting  int
+	running   map[string]*runningSearch
 	closed    bool
 }
 
@@ -54,9 +81,18 @@ func (s *searchStore) expire() {
 
 func (s *searchStore) close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.closed = true
 	for id := range s.snapshots {
 		s.drop(id)
+	}
+	// Signal every scan first. Each needs mu to finish and free its slot.
+	wait := make([]<-chan struct{}, 0, len(s.running))
+	for _, scan := range s.running {
+		scan.cancel(fs.ErrClosed)
+		wait = append(wait, scan.done)
+	}
+	s.mu.Unlock()
+	for _, done := range wait {
+		<-done
 	}
 }

@@ -34,10 +34,14 @@ func (r *Roots) searchRoot(dir string) (*os.Root, error) {
 	return root, nil
 }
 
-// SearchFileNames returns slash-separated paths relative to one granted
-// directory. The caller must authorize start_search. Only a grant root can
-// start this first slice, so no request component is used to open a directory.
-func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]string, error) {
+// CheckFileSearch validates the grant and pattern before issuing a session ID.
+// The scan uses the same checks when it selects the directory handle.
+func (r *Roots) CheckFileSearch(dir, pattern string) error {
+	_, err := r.fileSearchRoot(dir, pattern)
+	return err
+}
+
+func (r *Roots) fileSearchRoot(dir, pattern string) (*os.Root, error) {
 	root, err := r.searchRoot(dir)
 	if err != nil {
 		return nil, err
@@ -47,6 +51,17 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]str
 	}
 	if !simpleFilename.MatchString(pattern) {
 		return nil, errors.ErrUnsupported
+	}
+	return root, nil
+}
+
+// SearchFileNames returns slash-separated paths relative to one granted
+// directory. The caller must authorize start_search. Only a grant root can
+// start this first slice, so no request component is used to open a directory.
+func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]string, error) {
+	root, err := r.fileSearchRoot(dir, pattern)
+	if err != nil {
+		return nil, err
 	}
 	glob := strings.ToLower(pattern)
 	if !strings.Contains(glob, "*") && !filenameExtension.MatchString(glob) {

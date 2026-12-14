@@ -79,7 +79,7 @@ func TestSearchSessionOracle(t *testing.T) {
 				t.Helper()
 				page, err := g.GetMoreSearchResults(ctx, id, offset, &length)
 				w := want.StructuredContent
-				if err != nil || !w.IsComplete || w.Outcome != "completed" ||
+				if err != nil || !page.IsComplete || !w.IsComplete || w.Outcome != "completed" ||
 					page.TotalMatches != w.TotalMatches || page.TotalResults != w.TotalResults ||
 					page.ReturnedCount != w.ReturnedCount || len(page.Rows) != w.ReturnedCount ||
 					page.HasMoreResults != w.HasMoreResults {

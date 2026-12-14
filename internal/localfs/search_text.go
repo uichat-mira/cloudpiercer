@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -50,15 +51,19 @@ type TextResults struct {
 	TotalMatches int // excludes context
 }
 
-// SearchText scans regular UTF-8 files on one grant. The caller must authorize
-// start_search. Any read, cancellation or budget error discards all results.
-func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextResults, error) {
+// CheckTextSearch validates the grant and options without reading files.
+func (r *Roots) CheckTextSearch(dir string, q TextQuery) error {
+	_, _, err := r.textSearchRoot(dir, q)
+	return err
+}
+
+func (r *Roots) textSearchRoot(dir string, q TextQuery) (*os.Root, int, error) {
 	if len(dir) > 4096 {
-		return TextResults{}, fs.ErrInvalid
+		return nil, 0, fs.ErrInvalid
 	}
 	root, err := r.searchRoot(dir)
 	if err != nil {
-		return TextResults{}, err
+		return nil, 0, err
 	}
 	window := 5
 	if q.ContextLines != nil {
@@ -66,13 +71,22 @@ func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextRe
 	}
 	if window < 0 || window > maxSearchContext || len(q.Pattern) == 0 || len(q.Pattern) > 256 ||
 		!utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
-		return TextResults{}, fs.ErrInvalid
+		return nil, 0, fs.ErrInvalid
 	}
-	quoted := regexp.QuoteMeta(q.Pattern)
-	if quoted != q.Pattern || (q.FilePattern != "" && q.FilePattern != "*.txt") {
-		return TextResults{}, errors.ErrUnsupported
+	if regexp.QuoteMeta(q.Pattern) != q.Pattern || (q.FilePattern != "" && q.FilePattern != "*.txt") {
+		return nil, 0, errors.ErrUnsupported
 	}
-	term, err := regexp.Compile("(?i)" + quoted)
+	return root, window, nil
+}
+
+// SearchText scans regular UTF-8 files on one grant. The caller must authorize
+// start_search. Any read, cancellation or budget error discards all results.
+func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextResults, error) {
+	root, window, err := r.textSearchRoot(dir, q)
+	if err != nil {
+		return TextResults{}, err
+	}
+	term, err := regexp.Compile("(?i)" + regexp.QuoteMeta(q.Pattern))
 	if err != nil {
 		return TextResults{}, err
 	}
