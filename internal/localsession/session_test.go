@@ -89,6 +89,14 @@ func TestOwnerIsolationAndTransfer(t *testing.T) {
 	unowned := &lifetime{called: make(chan struct{})}
 	copyOwner := *o
 	for _, foreign := range []*localsession.Owner{other, &copyOwner, {}, nil} {
+		if _, err := foreign.Status(p.h); err != localsession.ErrHandle {
+			t.Fatal(err)
+		}
+		if foreign != other {
+			if _, err := foreign.Active(); err != localsession.ErrHandle {
+				t.Fatal(err)
+			}
+		}
 		if _, err := foreign.Cursor(p.h); err != localsession.ErrHandle {
 			t.Fatal(err)
 		}
@@ -263,7 +271,7 @@ func TestOutputFailureAndMissingStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := o.Wait(t.Context(), p.h)
-	if !result.Reaped || !errors.Is(err, failure) || !errors.Is(err, outputlog.ErrInvalidText) {
+	if !result.Reaped || result.CodeKnown || !errors.Is(err, failure) || !errors.Is(err, outputlog.ErrInvalidText) {
 		t.Fatalf("result %+v, %v", result, err)
 	}
 	if _, err := p.c.Read(0, nil); err != outputlog.ErrClosed {

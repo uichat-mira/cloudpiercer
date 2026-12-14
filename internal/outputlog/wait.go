@@ -5,15 +5,15 @@ import (
 	"time"
 )
 
-// DC v0.3.5 terminal-manager.ts getProcessWaitLimit bounds a single wait,
-// independently of the lifetime of the writer.
-const maxReadWait = 50 * time.Second
+// MaxWait bounds one observation independently of the writer's lifetime.
+// See DC v0.3.5 terminal-manager.ts getProcessWaitLimit.
+const MaxWait = 50 * time.Second
 
 // ReadNext waits for unread text or an exit, then consumes one continuation
 // page. Explicit offsets remain immediate via Read. A canceled or timed-out
 // wait returns the context error without consuming output or ending the record.
 func (c *Cursor) ReadNext(ctx context.Context, length *int) (Page, error) {
-	ctx, cancel := context.WithTimeout(ctx, maxReadWait)
+	ctx, cancel := context.WithTimeout(ctx, MaxWait)
 	defer cancel()
 	for {
 		page, changed, err := c.nextOrWait(ctx, length)

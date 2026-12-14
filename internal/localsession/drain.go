@@ -11,14 +11,23 @@ import (
 
 // A stream read may end in the middle of a UTF-8 code point. Retain only the
 // unfinished suffix, and publish open lines without waiting for LF.
-func drain(record *outputlog.Record, src io.Reader) error {
+func (o *scope) drain(e *entry, b *binding) error {
 	buf := make([]byte, outputlog.MaxChunkBytes)
-	pending := 0
+	pending, empty := 0, 0
 	for {
-		n, err := src.Read(buf[pending:])
-		if n == 0 && err == nil {
-			return io.ErrNoProgress
+		n, err := b.output.Read(buf[pending:])
+		if n < 0 || n > len(buf)-pending {
+			return errors.New("invalid local output read count")
 		}
+		if n == 0 && err == nil {
+			// A transient empty read is legal. Bound a broken reader's spin.
+			empty++
+			if empty >= 100 {
+				return io.ErrNoProgress
+			}
+			continue
+		}
+		empty = 0
 		end := pending + n
 		cut := end
 		for i := end - 1; i >= 0 && end-i < utf8.UTFMax; i-- {
@@ -29,12 +38,8 @@ func drain(record *outputlog.Record, src io.Reader) error {
 				break
 			}
 		}
-		if cut > 0 && record != nil {
-			if appendErr := record.Append(string(buf[:cut])); appendErr == outputlog.ErrClosed {
-				// Owner shutdown revokes readers immediately, but still drain
-				// the terminal until EOF or the bounded close interrupts it.
-				record = nil
-			} else if appendErr != nil {
+		if cut > 0 {
+			if appendErr := o.publish(e, b, string(buf[:cut])); appendErr != nil {
 				return appendErr
 			}
 		}
@@ -51,8 +56,25 @@ func drain(record *outputlog.Record, src io.Reader) error {
 	}
 }
 
+// Publish the output and its text hint in one owner transition. Once revoked,
+// continue draining until EOF or the bounded interrupt without retaining text.
+func (o *scope) publish(e *entry, b *binding, text string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.closing {
+		return nil
+	}
+	if err := e.record.Append(text); err != nil {
+		return err
+	}
+	if b.exit == nil && b.request == nil {
+		b.tail.append(text)
+	}
+	return nil
+}
+
 func (o *scope) capture(e *entry, b *binding) {
-	err := drain(e.record, b.output)
+	err := o.drain(e, b)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	b.readDone = true
@@ -73,6 +95,7 @@ func (o *scope) shutdown(e *entry, b *binding) {
 	if b.timer != nil {
 		return
 	}
+	b.tail = streamTail{}
 	b.timer = time.AfterFunc(DrainGrace, func() {
 		o.mu.Lock()
 		defer o.mu.Unlock()
@@ -111,7 +134,10 @@ func (o *scope) reconcile(e *entry, b *binding) {
 		return
 	}
 	b.timer.Stop()
-	e.result = Result{Reaped: true, Code: b.exit.Code}
+	e.result = Result{Reaped: true, CodeKnown: b.exit.Err == nil}
+	if e.result.CodeKnown {
+		e.result.Code = b.exit.Code
+	}
 	if b.exit.Stopped {
 		e.result.Cause = b.request
 	}

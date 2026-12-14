@@ -31,7 +31,12 @@ var (
 
 // A non-zero-size identity prevents a stale handle retaining the whole owner.
 type identity struct{ marker byte }
+
+// Handle is an opaque reference scoped to the Owner that reserved it.
 type Handle struct{ entry *entry }
+
+// Owner is one local ownership generation. Use New and keep the original
+// pointer. The host must validate ownership before handing off endpoints.
 type Owner struct{ *scope }
 
 type scope struct {
@@ -46,11 +51,12 @@ type scope struct {
 }
 
 type entry struct {
-	key    *identity
-	record *outputlog.Record
-	done   chan struct{}
-	result Result
-	err    error
+	key     *identity
+	record  *outputlog.Record
+	done    chan struct{}
+	result  Result
+	elapsed time.Duration
+	err     error
 }
 
 // Exit must come from the existing worker's sole waiter after reaping.
@@ -63,16 +69,20 @@ type Exit struct {
 }
 
 // Result is final only after all endpoint cleanup and worker reconciliation.
+// CodeKnown distinguishes a confirmed zero code from a failed observation.
 // Cause is set only for an acknowledged stop or an unused reservation.
 type Result struct {
-	Reaped bool
-	Code   int
-	Cause  error
+	Reaped    bool
+	CodeKnown bool
+	Code      int
+	Cause     error
 }
 
 type binding struct {
 	output         io.ReadCloser
 	lifetime       io.Closer
+	attached       time.Time
+	tail           streamTail
 	exit           *Exit
 	at             time.Time
 	request        error
@@ -149,12 +159,14 @@ func (o *Owner) Attach(h Handle, output io.ReadCloser, lifetime io.Closer) error
 	if output == lifetime {
 		return ErrState
 	}
-	b := &binding{output: output, lifetime: lifetime}
+	b := &binding{output: output, lifetime: lifetime, attached: time.Now()}
 	o.active[e] = b
 	go o.capture(e, b)
 	return nil
 }
 
+// Cursor returns an independent reader. Read and ReadNext enforce retention,
+// even for a cursor obtained before an output record expired.
 func (o *Owner) Cursor(h Handle) (*outputlog.Cursor, error) {
 	if !o.owns(h) {
 		return nil, ErrHandle
@@ -164,7 +176,18 @@ func (o *Owner) Cursor(h Handle) (*outputlog.Cursor, error) {
 	if o.closing {
 		return nil, outputlog.ErrClosed
 	}
+	if b, ok := o.active[h.entry]; ok && b == nil {
+		return nil, ErrState
+	}
 	return h.entry.record.Cursor(), nil
+}
+
+// Prune releases expired output even when no readers are active.
+func (o *Owner) Prune() int {
+	if !o.valid() {
+		return 0
+	}
+	return o.logs.Prune()
 }
 
 // Reaped accepts one terminal observation, including after Stop or Close timed
@@ -181,6 +204,7 @@ func (o *Owner) Reaped(h Handle, exit Exit) error {
 		return ErrState
 	}
 	b.exit, b.at = &exit, time.Now()
+	e.elapsed = b.at.Sub(b.attached)
 	if exit.Stopped && b.request == nil {
 		b.err = errors.Join(b.err, ErrState)
 	}
@@ -189,11 +213,14 @@ func (o *Owner) Reaped(h Handle, exit Exit) error {
 	return nil
 }
 
-// Wait observes only. A caller deadline does not cancel the worker.
+// Wait observes for at most outputlog.MaxWait. A deadline never cancels
+// the worker or prevents a later observation.
 func (o *Owner) Wait(ctx context.Context, h Handle) (Result, error) {
 	if !o.owns(h) {
 		return Result{}, ErrHandle
 	}
+	ctx, cancel := context.WithTimeout(ctx, outputlog.MaxWait)
+	defer cancel()
 	e := h.entry
 	if err := await(ctx, e.done); err != nil {
 		return Result{}, err

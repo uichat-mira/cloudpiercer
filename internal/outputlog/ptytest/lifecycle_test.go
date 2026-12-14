@@ -40,6 +40,9 @@ func ready(t *testing.T, records *localsession.Owner) (*peer, *outputlog.Cursor)
 	if err != nil || page.Exit != nil || !slices.Equal(page.Lines, []string{readyLine}) || page.TotalLines != 1 {
 		t.Fatalf("awaiting peer: %+v, %v", page, err)
 	}
+	if s, err := records.Status(p.handle); err != nil || s.Phase != localsession.Attached || s.Elapsed < 0 || s.Prompt != "" {
+		t.Fatalf("attached PTY: %+v, %v", s, err)
+	}
 	t.Logf("PTY %dx%d confirmed on stdin/stdout/stderr, kernel echo disabled, child ready", rows, cols)
 	return p, cursor
 }
@@ -57,8 +60,14 @@ func completedPage(t *testing.T, c *outputlog.Cursor, offset int, length *int, c
 func checkFinished(t *testing.T, p *peer, code int) {
 	t.Helper()
 	result, err := p.owner.Wait(t.Context(), p.handle)
-	if err != nil || !result.Reaped || result.Code != code {
+	if err != nil || !result.Reaped || !result.CodeKnown || result.Code != code {
 		t.Fatalf("peer exit %d, want %d: %v", result.Code, code, err)
+	}
+	if s, err := p.owner.Status(p.handle); err != nil || s.Phase != localsession.Finished || s.Prompt != "" {
+		t.Fatalf("finished PTY: %+v, %v", s, err)
+	}
+	if active, err := p.owner.Active(); err != nil || active[p.handle].Phase != 0 {
+		t.Fatalf("reaped PTY still present: %v, %v", active, err)
 	}
 	if _, err := p.master.Stat(); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("PTY master still accessible: %v", err)
@@ -163,6 +172,10 @@ func TestPTYConcurrentCapacityAndReap(t *testing.T) {
 		}
 	}
 	full()
+	active, err := records.Active()
+	if err != nil || len(active) != 2 || active[stopped.handle].Phase != localsession.Attached || active[natural.handle].Phase != localsession.Attached {
+		t.Fatalf("expected two attached handles and no reservations: %v, %v", active, err)
+	}
 	stop, cancel := context.WithCancel(t.Context())
 	cancel()
 	var wg sync.WaitGroup
