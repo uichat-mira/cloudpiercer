@@ -20,6 +20,47 @@
     "annotations": {"title": "Read File or URL", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": true}
   },
   {
+    "name": "read_multiple_files",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "paths": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["paths"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Read Multiple Files", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "list_directory",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "depth": {"type": "number", "default": 2},
+        "origin": {"type": "string", "enum": ["ui", "llm"]}
+      },
+      "required": ["path"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "List Directory Contents", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "get_file_info",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"}
+      },
+      "required": ["path"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Get File Information", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
     "name": "start_search",
     "inputSchema": {
       "type": "object",

@@ -39,9 +39,19 @@ func TestCanceledPreview(t *testing.T) {
 // client's cancellation reaches the server, then run the real handler. No
 // delay, replacement tool or production test hook is needed.
 func TestCancellationThroughSDK(t *testing.T) {
-	for _, name := range []string{"edit_block", "start_search"} {
+	for _, tc := range []struct {
+		name  string
+		input args
+	}{
+		{"edit_block", args{"file_path": "file.txt", "old_string": "unchanged", "new_string": "changed"}},
+		{"start_search", args{"path": ".", "pattern": "*.txt"}},
+		{"read_multiple_files", args{"paths": []string{"file.txt"}}},
+		{"list_directory", args{"path": "."}},
+		{"get_file_info", args{"path": "file.txt"}},
+	} {
+		name := tc.name
 		t.Run(name, func(t *testing.T) {
-			g, root := prepare(t, names...)
+			g, root := prepare(t, slices.Concat(names, extraReads)...)
 			path := seed(t, root, "file.txt", "unchanged")
 			s, err := newServer(g)
 			if err != nil {
@@ -76,11 +86,7 @@ func TestCancellationThroughSDK(t *testing.T) {
 			defer cancel()
 			called := make(chan error, 1)
 			go func() {
-				input := args{"path": ".", "pattern": "*.txt"}
-				if name == "edit_block" {
-					input = args{"file_path": "file.txt", "old_string": "unchanged", "new_string": "changed"}
-				}
-				_, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
+				_, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: tc.input})
 				called <- err
 			}()
 			select {

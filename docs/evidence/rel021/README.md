@@ -2,6 +2,8 @@
 
 [任务 #15](https://github.com/uichat-mira/cloudpiercer/issues/15) · [二期合同](../../phase2-provider.md) · [Linux 实测](linux.log) · [交叉编译](compile.log)
 
+本文保留 [第一批六项工具](https://github.com/uichat-mira/cloudpiercer/commit/dfd8837b8e212016c8dfc981ba498b71f7b21fc6)的记录。后续三个只读工具的授权、多个文本块和空文本响应见[只读扩展与回归](readonly.md)。
+
 **仅覆盖 #15 的隔离入口。** [Connect](../../../internal/localprovider/provider.go) 借用假宿主独占的 `dcgrant.Prepare` 授权，用仓库已有的官方 Go MCP SDK v1.9.1 和 `NewInMemoryTransports` 连接一对会话。测试经 `ClientSession.ListTools` 和 `CallTool` 操作临时文件。没有新增命令入口、监听器、Device 或网关接线。默认命令的无 CGO 依赖树不含此包。
 
 基线为 `63d863f4e7d61cac734b48214bdef4ae2b9e22fb`。恢复中断前的暂存实现后，测试改为单独验证多种授权子集，移除了测试对网关目录检查的直接调用。下列证据均来自最终版本。日志开头的 HEAD 是提交前的基线，受测包的 Git 树为 `9c210f023f215b7efa784cafed73f445b50b3f7f`，可在本次提交上用 `git rev-parse HEAD:internal/localprovider` 核对。

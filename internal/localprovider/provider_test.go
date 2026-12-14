@@ -23,6 +23,7 @@ import (
 
 var searchNames = []string{"start_search", "get_more_search_results", "list_searches", "stop_search"}
 var names = append([]string{"read_file", "edit_block"}, searchNames...)
+var extraReads = []string{"read_multiple_files", "list_directory", "get_file_info"}
 var wantMeta = mcp.Meta{mcp.MetaKeyServerInfo: args{"name": "cloudpiercer-local", "version": "0.0.1"}}
 
 type args = map[string]any
@@ -117,16 +118,29 @@ func attach(t *testing.T, g *dcgrant.Grant) *mcp.ClientSession {
 
 func call(t *testing.T, cs *mcp.ClientSession, name string, input any, wantError bool) string {
 	t.Helper()
+	texts := callTexts(t, cs, name, input, wantError)
+	if len(texts) != 1 || texts[0] == "" {
+		t.Fatalf("%s: expected one nonempty text item", name)
+	}
+	return texts[0]
+}
+
+func callTexts(t *testing.T, cs *mcp.ClientSession, name string, input any, wantError bool) []string {
+	t.Helper()
 	r, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: input})
-	if err != nil || r == nil || r.IsError != wantError || len(r.Content) != 1 ||
+	if err != nil || r == nil || r.IsError != wantError || len(r.Content) == 0 ||
 		r.StructuredContent != nil || !reflect.DeepEqual(r.Meta, wantMeta) || len(r.InputRequests) != 0 {
 		t.Fatalf("%s: unexpected SDK result %+v, %v", name, r, err)
 	}
-	body, ok := r.Content[0].(*mcp.TextContent)
-	if !ok || body.Text == "" || len(body.Meta) > 0 || body.Annotations != nil {
-		t.Fatalf("%s: expected one plain text item", name)
+	texts := make([]string, len(r.Content))
+	for i, item := range r.Content {
+		body, ok := item.(*mcp.TextContent)
+		if !ok || len(body.Meta) > 0 || body.Annotations != nil {
+			t.Fatalf("%s: expected plain text at index %d", name, i)
+		}
+		texts[i] = body.Text
 	}
-	return body.Text
+	return texts
 }
 
 func TestFrozenDiscovery(t *testing.T) {
@@ -140,7 +154,10 @@ func TestFrozenDiscovery(t *testing.T) {
 	}
 	// The actual grant determines the catalog, never the number of tools
 	// supported by this build or by an unrelated device.
-	for _, grant := range [][]string{names, {"read_file"}, {"edit_block"}, {"start_search", "get_more_search_results"}} {
+	for _, grant := range [][]string{
+		names, {"read_file"}, {"edit_block"}, {"start_search", "get_more_search_results"},
+		slices.Concat(names, extraReads), extraReads, {"read_multiple_files"}, {"list_directory"}, {"get_file_info"},
+	} {
 		t.Run(strings.Join(grant, "+"), func(t *testing.T) {
 			checkCatalog(t, frozen.Tools, grant)
 		})

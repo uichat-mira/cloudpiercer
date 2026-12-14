@@ -17,7 +17,7 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant"
 )
 
-// Six entries from docs/evidence/rel014/catalog.json, Desktop Commander v0.3.5,
+// Selected entries from docs/evidence/rel014/catalog.json, Desktop Commander v0.3.5,
 // d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b. MIT © 2024-2025 Eduard Ruzga
 // and Desktop Commander Contributors. See docs/evidence/rel016/LICENSE.
 //
@@ -74,6 +74,15 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 		case "read_file":
 			t.Description = "Read a page of local text within the granted directories. No URL or document options."
 			s.AddTool(t, op.read)
+		case "read_multiple_files":
+			t.Description = "Read up to 64 local text files. Returns a summary followed by successful pages in request order."
+			s.AddTool(t, op.readMultiple)
+		case "list_directory":
+			t.Description = "List local entries in a granted directory as text. Default depth 2, maximum 64. No UI."
+			s.AddTool(t, op.listDirectory)
+		case "get_file_info":
+			t.Description = "Get basic local file or directory metadata without reading contents."
+			s.AddTool(t, op.fileInfo)
 		case "edit_block":
 			t.Description = "Exact replacement in an existing local text file. Supply old_string and new_string."
 			s.AddTool(t, op.edit)

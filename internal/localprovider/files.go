@@ -41,8 +41,12 @@ type textOptions struct {
 	Options map[string]jsontext.Value `json:"options"`
 }
 
+func validPathLength(path string) bool {
+	return path != "" && len(path) <= 4096
+}
+
 func (a textOptions) check(path string) error {
-	if path == "" || len(path) > 4096 {
+	if !validPathLength(path) {
 		return fs.ErrInvalid
 	}
 	if a.Range != "" || len(a.Options) != 0 || a.Origin != nil && *a.Origin != "llm" {
@@ -70,6 +74,59 @@ func (op operations) read(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		return answer("", errors.ErrUnsupported)
 	}
 	return answer(op.grant.ReadFile(ctx, a.Path, a.Offset, a.Length))
+}
+
+func (op operations) readMultiple(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var a struct {
+		Paths []string `json:"paths"`
+	}
+	if err := decode(ctx, req, &a); err != nil {
+		return answer("", err)
+	}
+	// An explicit empty array still has a single, empty summary.
+	if a.Paths == nil {
+		return answer("", fs.ErrInvalid)
+	}
+	blocks, err := op.grant.ReadMultipleFiles(ctx, a.Paths)
+	if err != nil {
+		return answer("", err)
+	}
+	result := &mcp.CallToolResult{Content: make([]mcp.Content, len(blocks))}
+	for i, text := range blocks {
+		result.Content[i] = &mcp.TextContent{Text: text}
+	}
+	return result, nil
+}
+
+func (op operations) listDirectory(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var a struct {
+		Path   string   `json:"path"`
+		Depth  *float64 `json:"depth"`
+		Origin *string  `json:"origin"`
+	}
+	if err := decode(ctx, req, &a); err != nil {
+		return answer("", err)
+	}
+	if !validPathLength(a.Path) {
+		return answer("", fs.ErrInvalid)
+	}
+	if a.Origin != nil && *a.Origin != "llm" {
+		return answer("", errors.ErrUnsupported)
+	}
+	return answer(op.grant.ListDirectory(ctx, a.Path, a.Depth))
+}
+
+func (op operations) fileInfo(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var a struct {
+		Path string `json:"path"`
+	}
+	if err := decode(ctx, req, &a); err != nil {
+		return answer("", err)
+	}
+	if !validPathLength(a.Path) {
+		return answer("", fs.ErrInvalid)
+	}
+	return answer(op.grant.GetFileInfo(ctx, a.Path))
 }
 
 func (op operations) edit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
