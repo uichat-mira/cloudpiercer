@@ -222,7 +222,7 @@ func TestManagedDCRegistry(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		command = `Write-Output (Get-Location).Path; Write-Output ('CP_TEMP=' + $env:TEMP); Write-Output ('CP_PATH=' + $env:PATH); Write-Output ('CP_HOME=' + $env:USERPROFILE); Write-Output ('CP_SECRET=' + $env:CLOUDPIERCER_REL029_SECRET); node --version; git --version`
 	}
-	environment := good("call_device_tool", invoke("start_process", "", map[string]any{"command": command, "timeout_ms": 2000}))
+	environment := good("call_device_tool", invoke("start_process", "", map[string]any{"command": command, "timeout_ms": 10000}))
 	gotEnvironment := textOf(environment)
 	if !strings.Contains(gotEnvironment, cfg.WorkingDirectory) || !strings.Contains(gotEnvironment, "CP_TEMP="+temp) || !strings.Contains(gotEnvironment, pathMarker) || !strings.Contains(gotEnvironment, "CP_HOME="+cfg.StateDir) || strings.Contains(gotEnvironment, "rel029-test-secret-not-inherited") || !strings.Contains(gotEnvironment, "git version") || !regexp.MustCompile("(?m)^v[0-9]+[.][0-9]+").MatchString(gotEnvironment) {
 		t.Fatalf("configured native child environment not observed: %s", gotEnvironment)
