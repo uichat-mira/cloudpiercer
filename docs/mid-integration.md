@@ -470,3 +470,71 @@ negative proof/Origin/PKCE/replay checks. The existing SDK integration
 exercises MCP discovery and device invocation. Live ChatGPT retest is
 still required. Logs contain only callback issuance and exchange
 outcomes, not credentials, codes, request bodies or callback URLs.
+
+## REL-024 — Sustained delegated OAuth (MID OPS-062)
+
+A new delegated client registered for refresh_token requests MID offline_access
+during the existing PKCE flow. Browser management and code-only clients retain
+short application sessions. The upstream MID response is bound to the exact
+issuer, subject, client and instance; both downstream and upstream credentials
+remain separate. The account's current MID service binding is read and its
+revision pinned at consent; later refresh cannot recover a revoked/regranted
+service or expand the original device snapshot. Every protected request checks
+the live MID identity and service binding. This does not alter native terminal
+tickets, standalone authentication or the Provider.
+
+- Downstream access remains at most 300 seconds. A renewable grant is bounded
+  by MID's 90-day idle and 365-day absolute deadlines; downstream refresh
+  renews its own idle deadline, never beyond the current upstream deadline.
+  The authorization context is bound to the absolute deadline, not an
+  individual upstream access token.
+- The existing authenticated-encrypted grant snapshot stores the MID access
+  and refresh credentials, expiry, binding revision and a rotation intent.
+  Only one upstream rotation per grant can execute concurrently. A durable
+  intent precedes the bounded token request; its replacement is committed
+  before publication. Normal online readbacks are not serialized.
+- Explicit MID invalid-grant/reauth responses and changed service revisions
+  invalidate local authorization. Unavailable reads, proxy errors and proven
+  unsent refresh requests return 503 without destroying the grant. An explicit
+  MID transaction rollback allows retry. Ambiguous rotation (response lost or
+  crash after sending) leaves the persisted intent; user reauthorization is
+  required rather than reusing the old upstream refresh token. Remote tool
+  operations are never automatically replayed.
+- Retain downstream consumed-token digests for the active authorization
+  lifetime, with no fixed 64-rotation termination. Expired/revoked grants
+  release their history; the existing 32 MiB encrypted snapshot limit fails
+  a write without acknowledging rotation. Local revoke removes the local
+  capability and its saved upstream credential; MID account-level revoke
+  independently invalidates the upstream family. No new authority or storage.
+- Existing short grants cannot be upgraded silently. Their previous deadline
+  remains; a live MID service revision of 1 is required for an old record
+  lacking a revision pin, otherwise fresh consent is required. An explicit new
+  connection is necessary to obtain sustained authorization. Keep the existing
+  grant/key backup before upgrading; downgrading to a broker without OPS-062
+  support cannot safely preserve newly issued long grants. Do not restore an
+  earlier snapshot without considering subsequent revocations.
+
+### Evidence and remaining acceptance
+
+Base dev: 1ecc1bbd7999d270fd8cdde3b474f7f86d87436f.
+Mac arm64, Go 1.27.5. Full go vet, go test -race ./... and static Linux amd64
+build passed on the REL-024 implementation. The isolated TLS MID contract
+fixture tests expiry, restart, eight concurrent reads with one upstream
+rotation, 70 downstream rotations with intermediate restarts, replay,
+explicit rollback, proxy/read and pre-send outages, ambiguous response with
+restart, and a service revoke/regrant revision change. Existing SDK and
+management regression tests cover separate users, explicit device snapshots
+and short management login.
+
+The live production connector answered list_devices and executed the
+read-only Mac Go/version probe during investigation; that is evidence of the
+old deployed path being available, not a reproduction of the reported
+immediate ChatGPT expiry. Its exact client-side failure remains unconfirmed.
+The test issuer is a protocol fixture, not actual MID. Real MID + client
+cross-expiry acceptance and the full client matrix remain required before
+claiming REL-024/REL-027 accepted. No production release is included here.
+
+The opt-in TestDelegatedOAuthRealDC and TestOwnedDelegatedOAuthRealDC also
+passed against the actual DC 0.3.5 executable on the Mac, with SDK OAuth
+and real MCP file reads, constrained device snapshots, refresh and revoke.
+The MID side of these tests remains an isolated contract fixture.

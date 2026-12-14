@@ -59,10 +59,18 @@ func TestBrokerBrowser(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(out)
 		case "/v1/oauth/application-session":
 			if r.Header.Get("Authorization") != "Bearer "+token {
-				http.Error(w, "fixture session", 401)
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
 			_ = json.NewEncoder(w).Encode(identity)
+		case "/v1/oauth/application-session/services":
+			if r.Header.Get("Authorization") != "Bearer "+token {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			jsonReply(w, map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": ServiceID, "resource": origin + "/mcp", "scopes": []string{Scope}, "revision": 1, "manifestRevision": 1}}}, 200)
 		default:
 			http.NotFound(w, r)
 		}

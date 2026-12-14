@@ -229,6 +229,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	var subject atomic.Value
 	subject.Store("account-foreign")
 	var challenge string
+	var offline atomic.Bool
 	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := map[string]any{"issuer": mid.Issuer, "subject": subject.Load().(string), "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
 		switch r.URL.Path {
@@ -245,11 +246,25 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			identity["access_token"] = token
 			identity["token_type"] = "Bearer"
 			identity["expires_in"] = 900
+			if offline.Load() {
+				identity["scope"] = "offline_access"
+				identity["refresh_token"] = "mar_v1." + strings.Repeat("c", 22) + "." + strings.Repeat("d", 43)
+				identity["refreshExpiresAt"] = time.Now().Add(90 * 24 * time.Hour).UTC().Truncate(time.Second)
+				identity["refreshAbsoluteExpiresAt"] = time.Now().Add(365 * 24 * time.Hour).UTC().Truncate(time.Second)
+			}
 		case "/v1/oauth/application-session":
 			if !active.Load() || r.Header.Get("Authorization") != "Bearer "+token {
-				http.Error(w, "unauthorized", 401)
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
+		case "/v1/oauth/application-session/services":
+			if !active.Load() || r.Header.Get("Authorization") != "Bearer "+token {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			identity = map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": mid.ServiceID, "resource": origin + "/mcp", "scopes": []string{mid.Scope}, "revision": 1, "manifestRevision": 1}}}
 		default:
 			http.NotFound(w, r)
 			return
@@ -362,6 +377,10 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			t.Fatal("invalid MID origin")
 		}
 		challenge = loc.Query().Get("code_challenge")
+		if loc.Query().Has("scope") {
+			t.Fatal("management login became long-lived")
+		}
+		offline.Store(false)
 		cookies := start.Result().Cookies()
 		if len(cookies) != 1 {
 			t.Fatal("missing flow cookie")
@@ -518,6 +537,10 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 				t.Fatal("authorize", start.Code, e)
 			}
 			challenge = loc.Query().Get("code_challenge")
+			if loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("broker did not request sustained authorization")
+			}
+			offline.Store(true)
 			cb := request("GET", mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil, start.Result().Cookies()[0], false)
 			if cb.Code != 303 {
 				t.Fatal("callback", cb.Code)

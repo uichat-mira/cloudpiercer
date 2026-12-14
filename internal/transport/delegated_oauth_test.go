@@ -70,6 +70,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	const appID = "app-delegation-test"
 	const code = "isolated-MID-auth-code"
 	midToken := "mas_v1." + strings.Repeat("a", 22) + "." + strings.Repeat("b", 43)
+	midRefresh := "mar_v1." + strings.Repeat("c", 22) + "." + strings.Repeat("d", 43)
+	midAbsolute := time.Now().Add(365 * 24 * time.Hour).UTC().Truncate(time.Second)
+	midIdle := time.Now().Add(90 * 24 * time.Hour).UTC().Truncate(time.Second)
 	expiry := time.Now().Add(20 * time.Minute).UTC().Truncate(time.Second)
 	var midChallenge atomic.Value
 	var revoked atomic.Bool
@@ -89,17 +92,25 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				http.Error(w, "wrong upstream PKCE", 400)
 				return
 			}
-			out := map[string]any{"access_token": midToken, "token_type": "Bearer", "expires_in": 1200}
+			out := map[string]any{"access_token": midToken, "token_type": "Bearer", "expires_in": 1200, "scope": "offline_access", "refresh_token": midRefresh, "refreshExpiresAt": midIdle, "refreshAbsoluteExpiresAt": midAbsolute}
 			for k, v := range identity {
 				out[k] = v
 			}
 			_ = json.NewEncoder(w).Encode(out)
 		case "/v1/oauth/application-session":
 			if revoked.Load() || r.Header.Get("Authorization") != "Bearer "+midToken {
-				http.Error(w, "revoked", 401)
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
 			_ = json.NewEncoder(w).Encode(identity)
+		case "/v1/oauth/application-session/services":
+			if revoked.Load() || r.Header.Get("Authorization") != "Bearer "+midToken {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": mid.ServiceID, "resource": resource, "scopes": []string{mid.Scope}, "revision": 1, "manifestRevision": 1}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -224,6 +235,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			loc, err := start.Location()
 			if err != nil || start.StatusCode != 303 || loc.Host != strings.TrimPrefix(issuer.URL, "https://") {
 				t.Fatalf("wrong MID login redirect: %v %v", start.StatusCode, err)
+			}
+			if loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("delegated refresh requires MID offline_access")
 			}
 			midChallenge.Store(loc.Query().Get("code_challenge"))
 			cookies := start.Cookies()
@@ -560,6 +574,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			loc, err := start.Location()
 			if err != nil || start.StatusCode != 303 || len(start.Cookies()) != 1 {
 				t.Fatalf("denial flow start %d %v", start.StatusCode, err)
+			}
+			if loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("delegated refresh requires MID offline_access")
 			}
 			midChallenge.Store(loc.Query().Get("code_challenge"))
 			req, err := http.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)

@@ -16,13 +16,17 @@ import (
 
 // The MID application bearer is required for online revalidation. Encrypt
 // the grant snapshot at rest with an instance-local key; never persist a
-// raw delegated access/refresh token or extend the upstream expiry.
+// raw delegated access/refresh token. Upstream credentials and rotation markers are encrypted.
 type grantRecord struct {
-	ID, ClientID, Subject, Session string
-	ExpiresAt, AccessExpiry        time.Time
-	Pins                           map[string][32]byte
-	Access, Refresh                [32]byte
-	Spent                          [][32]byte
+	ID, ClientID, Subject, Session               string
+	ExpiresAt, AccessExpiry                      time.Time
+	MIDRefresh                                   string
+	MIDRefreshExpiry, MIDAbsolute, RefreshExpiry time.Time
+	ServiceRevision                              int64
+	RefreshPending                               bool
+	Pins                                         map[string][32]byte
+	Access, Refresh                              [32]byte
+	Spent                                        [][32]byte
 }
 type grantStore struct {
 	path string
@@ -99,7 +103,12 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 	ids := map[string]bool{}
 	hashes := map[[32]byte]bool{}
 	for _, r := range records {
-		if !r.ExpiresAt.After(now) {
+		login := Login{Subject: r.Subject, ExpiresAt: r.ExpiresAt, token: r.Session, refresh: r.MIDRefresh, refreshExpiresAt: r.MIDRefreshExpiry, refreshAbsoluteExpiresAt: r.MIDAbsolute, serviceRevision: r.ServiceRevision}
+		deadline := login.deadline()
+		if !r.RefreshExpiry.IsZero() {
+			deadline = minTime(deadline, r.RefreshExpiry)
+		}
+		if !deadline.After(now) {
 			continue
 		}
 		c := b.clients[r.ClientID]
@@ -108,8 +117,8 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		}
 		if !challengePattern.MatchString(r.ID) || ids[r.ID] || c == nil || !identity(r.Subject) ||
 			!appTokenPattern.MatchString(r.Session) || r.ExpiresAt.After(now.Add(3601*time.Second)) ||
-			r.AccessExpiry.IsZero() || r.AccessExpiry.After(r.ExpiresAt) || len(r.Pins) == 0 ||
-			r.Access == ([32]byte{}) || c.refresh != (r.Refresh != ([32]byte{})) || len(r.Spent) > maxRefreshRotations {
+			r.AccessExpiry.IsZero() || r.AccessExpiry.After(deadline) || len(r.Pins) == 0 ||
+			r.Access == ([32]byte{}) || c.refresh != (r.Refresh != ([32]byte{})) || (login.refresh != "" && (!c.refresh || !validLongLogin(login) || login.serviceRevision < 1)) || (r.RefreshPending && login.refresh == "") {
 			return nil, errors.New("invalid stored OAuth grant")
 		}
 		keys := append([][32]byte{r.Access}, r.Spent...)
@@ -127,8 +136,8 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		if h == nil {
 			return nil, errors.New("invalid stored OAuth device snapshot")
 		}
-		ctx, cancel := context.WithDeadline(context.Background(), r.ExpiresAt)
-		g := &grant{id: r.ID, pins: r.Pins, client: c, login: Login{Subject: r.Subject, ExpiresAt: r.ExpiresAt, token: r.Session}, handler: h, ctx: ctx, cancel: cancel, access: r.Access, refresh: r.Refresh, accessExpiry: r.AccessExpiry, spent: r.Spent}
+		ctx, cancel := context.WithDeadline(context.Background(), login.absoluteDeadline())
+		g := &grant{id: r.ID, pins: r.Pins, client: c, login: login, handler: h, ctx: ctx, cancel: cancel, access: r.Access, refresh: r.Refresh, accessExpiry: r.AccessExpiry, spent: r.Spent, refreshExpiry: r.RefreshExpiry, refreshPending: r.RefreshPending}
 		b.grants[g] = true
 		b.access[g.access] = g
 		if c.refresh {
@@ -153,10 +162,10 @@ func (b *Broker) saveGrantChange(old, next *grant) error {
 	}
 	records := make([]grantRecord, 0, len(b.grants))
 	add := func(g *grant) {
-		if g == nil || g.access == ([32]byte{}) || !g.login.ExpiresAt.After(time.Now()) || g.ctx.Err() != nil {
+		if g == nil || g.access == ([32]byte{}) || !g.deadline().After(time.Now()) || g.ctx.Err() != nil {
 			return
 		}
-		records = append(records, grantRecord{ID: g.id, ClientID: g.client.id, Subject: g.login.Subject, Session: g.login.token, ExpiresAt: g.login.ExpiresAt, AccessExpiry: g.accessExpiry, Pins: g.pins, Access: g.access, Refresh: g.refresh, Spent: g.spent})
+		records = append(records, grantRecord{ID: g.id, ClientID: g.client.id, Subject: g.login.Subject, Session: g.login.token, ExpiresAt: g.login.ExpiresAt, AccessExpiry: g.accessExpiry, MIDRefresh: g.login.refresh, MIDRefreshExpiry: g.login.refreshExpiresAt, MIDAbsolute: g.login.refreshAbsoluteExpiresAt, ServiceRevision: g.login.serviceRevision, RefreshExpiry: g.refreshExpiry, RefreshPending: g.refreshPending, Pins: g.pins, Access: g.access, Refresh: g.refresh, Spent: g.spent})
 	}
 	for g := range b.grants {
 		if g != old {

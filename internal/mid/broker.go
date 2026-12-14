@@ -39,7 +39,6 @@ const (
 	maxClients           = 200
 	maxPending           = 256
 	maxGrants            = 256
-	maxRefreshRotations  = 64
 	registrationIdle     = 15 * time.Minute
 )
 
@@ -76,6 +75,9 @@ type grant struct {
 	cancel          context.CancelFunc
 	access, refresh [32]byte
 	accessExpiry    time.Time
+	refreshExpiry   time.Time
+	refreshPending  bool
+	upstreamMu      *sync.Mutex
 	spent           [][32]byte
 }
 type codeRecord struct {
@@ -253,6 +255,7 @@ func (b *Broker) register(w http.ResponseWriter, r *http.Request) {
 		out["client_secret"] = secret
 		out["client_secret_expires_at"] = 0
 	}
+	slog.Info("OAuth client registered", "refresh_enabled", c.refresh, "auth_method", c.method)
 	jsonReply(w, out, 201)
 }
 func single(v url.Values) bool {
@@ -290,7 +293,7 @@ func (b *Broker) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req := authorization{client: c, redirect: redirect, state: q.Get("state"), challenge: ch}
-	b.app.begin(w, r, func(w http.ResponseWriter, r *http.Request, l Login) {
+	b.app.beginOAuth(w, r, c.refresh, true, func(w http.ResponseWriter, r *http.Request, l Login) {
 		devices := b.policy.Devices(l.Subject)
 		if len(devices) == 0 {
 			b.redirect(w, r, req, "error", "access_denied")
@@ -458,8 +461,16 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	devices := b.policy.Devices(p.login.Subject)
-	if len(devices) == 0 || !slices.Equal(devices, p.devices) || !b.app.checkLogin(r.Context(), p.login) {
+	if len(devices) == 0 || !slices.Equal(devices, p.devices) {
 		b.redirect(w, r, p.request, "error", "access_denied")
+		return
+	}
+	if err := b.app.validateDelegatedLogin(r.Context(), p.login); err != nil {
+		if errors.Is(err, errGrantInvalid) {
+			b.redirect(w, r, p.request, "error", "access_denied")
+		} else {
+			b.redirect(w, r, p.request, "error", "temporarily_unavailable")
+		}
 		return
 	}
 	var pins map[string][32]byte
@@ -491,7 +502,7 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, "temporarily_unavailable", 503)
 		return
 	}
-	ctx, cancel := context.WithDeadline(context.Background(), p.login.ExpiresAt)
+	ctx, cancel := context.WithDeadline(context.Background(), p.login.absoluteDeadline())
 	g := &grant{id: randomValue(), pins: pins, client: p.request.client, login: p.login, handler: h, ctx: ctx, cancel: cancel}
 	b.grants[g] = true
 	code := randomValue()
@@ -581,7 +592,7 @@ func (b *Broker) cleanup() {
 		}
 	}
 	for g := range b.grants {
-		if g.ctx.Err() != nil || (!g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
+		if g.ctx.Err() != nil || !g.deadline().After(now) || (!g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
 			b.drop(g)
 		}
 	}
@@ -612,12 +623,18 @@ func (b *Broker) mint(g *grant) (map[string]any, error) {
 	if g.refresh != ([32]byte{}) {
 		next.spent = append(next.spent, g.refresh)
 	}
-	ttl := min(300, int(time.Until(g.login.ExpiresAt).Seconds()))
+	if g.client.refresh && g.login.refresh != "" {
+		next.refreshExpiry = minTime(time.Now().Add(90*24*time.Hour), g.login.refreshExpiresAt)
+	}
+	ttl := min(300, int(time.Until(next.deadline()).Seconds()))
+	if ttl < 1 {
+		return nil, errGrantInvalid
+	}
 	access := accessPrefix + randomValue()
 	next.access = sha256.Sum256([]byte(access))
 	next.accessExpiry = time.Now().Add(time.Duration(ttl) * time.Second)
-	if next.accessExpiry.After(g.login.ExpiresAt) {
-		next.accessExpiry = g.login.ExpiresAt
+	if next.accessExpiry.After(next.deadline()) {
+		next.accessExpiry = next.deadline()
 	}
 	result := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": ttl, "scope": Scope}
 	if g.client.refresh {
@@ -633,7 +650,7 @@ func (b *Broker) mint(g *grant) (map[string]any, error) {
 		delete(b.refresh, g.refresh)
 		b.spentRefresh[g.refresh] = g
 	}
-	g.access, g.refresh, g.accessExpiry, g.spent = next.access, next.refresh, next.accessExpiry, next.spent
+	g.access, g.refresh, g.accessExpiry, g.spent, g.refreshExpiry = next.access, next.refresh, next.accessExpiry, next.spent, next.refreshExpiry
 	g.client.lastUsed = time.Now()
 	b.access[g.access] = g
 	if g.refresh != ([32]byte{}) {
@@ -652,8 +669,8 @@ func (b *Broker) removeGrant(g *grant) error {
 
 func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 	// Record outcome without request parameters, tokens, codes or callback URLs.
-	outcome := "invalid_request"
-	defer func() { slog.Info("OAuth token exchange", "outcome", outcome) }()
+	outcome, grantType := "invalid_request", "unknown"
+	defer func() { slog.Info("OAuth token exchange", "grant_type", grantType, "outcome", outcome) }()
 	f, ok := form(w, r)
 	if !ok || !b.resourceMatches(f) || (f.Get("scope") != "" && f.Get("scope") != Scope) {
 		oauthError(w, "invalid_request", 400)
@@ -669,6 +686,9 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 	var g *grant
 	var key [32]byte
 	mode := f.Get("grant_type")
+	if mode == "authorization_code" || mode == "refresh_token" {
+		grantType = mode
+	}
 	b.mu.Lock()
 	b.cleanup()
 	switch mode {
@@ -707,14 +727,19 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.mu.Unlock()
-	if g == nil || !b.app.checkLogin(r.Context(), g.login) {
-		outcome = "invalid_grant"
-		oauthError(w, "invalid_grant", 400)
+	if err := b.ensureGrant(r.Context(), g); err != nil {
+		if errors.Is(err, errGrantInvalid) {
+			outcome = "invalid_grant"
+			oauthError(w, outcome, 400)
+		} else {
+			outcome = "temporarily_unavailable"
+			oauthError(w, outcome, 503)
+		}
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.grants[g] || g.ctx.Err() != nil || time.Until(g.login.ExpiresAt) < time.Second {
+	if !b.grants[g] || g.ctx.Err() != nil || time.Until(g.deadline()) < time.Second {
 		outcome = "invalid_grant"
 		oauthError(w, "invalid_grant", 400)
 		return
@@ -739,16 +764,7 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
-		if len(g.spent) >= maxRefreshRotations {
-			if err := b.removeGrant(g); err != nil {
-				outcome = "temporarily_unavailable"
-				oauthError(w, "temporarily_unavailable", 503)
-				return
-			}
-			outcome = "invalid_grant"
-			oauthError(w, "invalid_grant", 400)
-			return
-		}
+
 	}
 	result, err := b.mint(g)
 	if err != nil {
@@ -760,6 +776,7 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 		delete(b.codes, key)
 	}
 	outcome = "success"
+	slog.Info("OAuth credential issued", "access_expires_in", result["expires_in"], "refresh_enabled", g.client.refresh, "authorization_expires_at", g.deadline())
 	jsonReply(w, result, 200)
 }
 func (b *Broker) revoke(w http.ResponseWriter, r *http.Request) {
@@ -825,12 +842,21 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 			w.Header().Set("WWW-Authenticate", b.Challenge()+`, error="invalid_token"`)
 			http.Error(w, "unauthorized", 401)
 		}
-		if g == nil || !expiry.After(time.Now()) || g.ctx.Err() != nil || !b.app.checkLogin(r.Context(), g.login) {
+		if g == nil || !expiry.After(time.Now()) || g.ctx.Err() != nil {
 			fail()
 			return
 		}
+		if err := b.ensureGrant(r.Context(), g); err != nil {
+			if errors.Is(err, errGrantInvalid) {
+				fail()
+			} else {
+				w.Header().Set("Retry-After", "5")
+				http.Error(w, "authorization service temporarily unavailable", http.StatusServiceUnavailable)
+			}
+			return
+		}
 		b.mu.Lock()
-		valid := b.access[h] == g && g.ctx.Err() == nil
+		valid := b.access[h] == g && g.ctx.Err() == nil && g.deadline().After(time.Now())
 		b.mu.Unlock()
 		if !valid || !expiry.After(time.Now()) {
 			fail()

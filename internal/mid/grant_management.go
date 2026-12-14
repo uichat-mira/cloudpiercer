@@ -36,7 +36,7 @@ func (b *Broker) Authorizations(subject string) []Authorization {
 			name = "未命名客户端"
 		}
 		// Show registered origins, not client secrets, tokens, or session data.
-		expiry := g.login.ExpiresAt
+		expiry := g.deadline()
 		if !g.client.refresh {
 			expiry = g.accessExpiry
 		}

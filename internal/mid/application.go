@@ -10,10 +10,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/webui"
@@ -30,9 +32,11 @@ const flowTTL = 5 * time.Minute
 var appTokenPattern = regexp.MustCompile(`^mas_v1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$`)
 
 type flow struct {
-	verifier string
-	expires  time.Time
-	complete func(http.ResponseWriter, *http.Request, Login)
+	offline   bool
+	delegated bool
+	verifier  string
+	expires   time.Time
+	complete  func(http.ResponseWriter, *http.Request, Login)
 }
 type Application struct {
 	appID, origin, authOrigin string
@@ -176,6 +180,9 @@ func (a *Application) start(w http.ResponseWriter, r *http.Request) {
 	a.begin(w, r, nil)
 }
 func (a *Application) begin(w http.ResponseWriter, r *http.Request, complete func(http.ResponseWriter, *http.Request, Login)) {
+	a.beginOAuth(w, r, false, false, complete)
+}
+func (a *Application) beginOAuth(w http.ResponseWriter, r *http.Request, offline, delegated bool, complete func(http.ResponseWriter, *http.Request, Login)) {
 	if !a.loginLimit.Allow() {
 		http.Error(w, "rate limited", 429)
 		return
@@ -193,11 +200,14 @@ func (a *Application) begin(w http.ResponseWriter, r *http.Request, complete fun
 		http.Error(w, "authorization capacity reached", 503)
 		return
 	}
-	a.flows[state] = flow{verifier: verifier, expires: now.Add(flowTTL), complete: complete}
+	a.flows[state] = flow{offline: offline, delegated: delegated, verifier: verifier, expires: now.Add(flowTTL), complete: complete}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: state, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 	challenge := sha256.Sum256([]byte(verifier))
 	query := url.Values{"response_type": {"code"}, "client_id": {a.clientID()}, "redirect_uri": {a.callback()}, "state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}}
+	if offline {
+		query.Set("scope", "offline_access")
+	}
 	http.Redirect(w, r, a.authOrigin+"/v1/oauth/authorize?"+query.Encode(), 303)
 }
 
@@ -231,23 +241,25 @@ func (a *Application) finish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {a.clientID()}, "redirect_uri": {a.callback()}, "code": {q.Get("code")}, "code_verifier": {f.verifier}}
-	var token struct {
-		appIdentity
-		AccessToken string `json:"access_token"`
-		TokenType   string `json:"token_type"`
-		ExpiresIn   int    `json:"expires_in"`
-	}
-	if a.exchange(r.Context(), "POST", "/v1/oauth/token", form.Encode(), "", &token) != nil || !a.validIdentity(token.appIdentity) || token.TokenType != "Bearer" || token.ExpiresIn < 1 || token.ExpiresIn > 3600 || !appTokenPattern.MatchString(token.AccessToken) {
+	var token applicationToken
+	if a.exchange(r.Context(), "POST", "/v1/oauth/token", form.Encode(), "", &token) != nil {
 		fail()
 		return
 	}
-	var verified appIdentity
-	if a.exchange(r.Context(), "GET", "/v1/oauth/application-session", "", token.AccessToken, &verified) != nil || !a.validIdentity(verified) || verified.Subject != token.Subject || !verified.ExpiresAt.Equal(token.ExpiresAt) || !a.allowed(verified.Subject) {
+	login, err := a.tokenLogin(token, f.offline)
+	if err != nil || a.validateLogin(r.Context(), login) != nil {
 		fail()
 		return
+	}
+	if f.delegated {
+		login.serviceRevision, err = a.serviceRevision(r.Context(), login)
+		if err != nil {
+			fail()
+			return
+		}
 	}
 	if f.complete != nil {
-		f.complete(w, r, Login{Subject: verified.Subject, ExpiresAt: verified.ExpiresAt, token: token.AccessToken})
+		f.complete(w, r, login)
 		return
 	}
 	// No local management session in this slice. MID owns the service grant;
@@ -266,15 +278,33 @@ func (a *Application) exchange(ctx context.Context, method, path, body, bearer s
 	if bearer != "" {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 	}
+	// A standard transport that never obtained a connection cannot
+	// have delivered the rotation request. Other network failures
+	// remain ambiguous, even if the response was never received.
+	var connected atomic.Bool
+	_, standardTransport := a.http.Transport.(*http.Transport)
+	canTrace := a.http.Transport == nil || standardTransport
+	if canTrace {
+		r = r.WithContext(httptrace.WithClientTrace(r.Context(), &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+		}))
+	}
 	resp, err := a.http.Do(r)
 	if err != nil {
+		if canTrace && !connected.Load() {
+			return errMIDNotSent
+		}
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return errors.New("MID request failed")
-	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 16385))
+	if resp.StatusCode != 200 {
+		var envelope struct{ Error struct{ Code string } }
+		if err == nil && len(b) <= 16384 {
+			_ = json.Unmarshal(b, &envelope)
+		}
+		return &midHTTPError{status: resp.StatusCode, code: envelope.Error.Code}
+	}
 	if err != nil || len(b) > 16384 {
 		return errors.New("invalid MID response")
 	}
@@ -290,19 +320,18 @@ func (a *Application) exchange(ctx context.Context, method, path, body, bearer s
 }
 
 // Login is an application-scoped MID session, not a resource access token.
-// Only the delegated broker retains it in memory for session revalidation.
+// Long-lived credentials exist only for explicitly authorized delegated clients.
 type Login struct {
-	Subject   string
-	ExpiresAt time.Time
-	token     string
+	Subject                                    string
+	ExpiresAt                                  time.Time
+	token                                      string
+	refresh                                    string
+	refreshExpiresAt, refreshAbsoluteExpiresAt time.Time
+	serviceRevision                            int64
 }
 
 func (a *Application) checkLogin(ctx context.Context, l Login) bool {
-	if !l.ExpiresAt.After(time.Now()) || !appTokenPattern.MatchString(l.token) {
-		return false
-	}
-	var verified appIdentity
-	return a.exchange(ctx, "GET", "/v1/oauth/application-session", "", l.token, &verified) == nil && a.validIdentity(verified) && verified.Subject == l.Subject && verified.ExpiresAt.Equal(l.ExpiresAt) && a.allowed(l.Subject)
+	return a.validateLogin(ctx, l) == nil
 }
 
 // BeginManagementLogin shares the existing MID authorization-code/PKCE flow.
