@@ -1,0 +1,36 @@
+$ git rev-parse HEAD
+87adeb6ec0e3499cbf959a1e779782b5f21618c4
+$ git status --porcelain -- internal go.mod go.sum
+$ git diff --name-status a5527a8db59e5dd391d0084c06db5167d57a83bd HEAD
+A	internal/localsession/transfer_test.go
+$ go version
+go version go1.27.5 linux/amd64
+$ go env GOOS GOARCH CGO_ENABLED GOTOOLCHAIN GOPROXY
+linux
+amd64
+1
+local
+off
+$ gofmt -l internal/localsession/transfer_test.go
+$ go vet ./internal/localsession
+$ go test -race -count=1 -timeout=20s -v -run "^Test(CompetingTransfers|ReapedWhileOutputClosePending)$" ./internal/localsession
+=== RUN   TestCompetingTransfers
+--- PASS: TestCompetingTransfers (0.00s)
+=== RUN   TestReapedWhileOutputClosePending
+--- PASS: TestReapedWhileOutputClosePending (0.01s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	1.030s
+$ go test -race -count=25 -cpu=1,4 -timeout=30s -run "^TestCompetingTransfers$" ./internal/localsession
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	1.062s
+Cross-compile the updated test package on Linux. No target binary was run.
+$ out=$(mktemp -d)
+$ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go test -c -o "$out/darwin-arm64.test" ./internal/localsession
+$ file -b "$out/darwin-arm64.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$out/darwin-amd64.test" ./internal/localsession
+$ file -b "$out/darwin-amd64.test"
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o "$out/windows-amd64.test" ./internal/localsession
+$ file -b "$out/windows-amd64.test"
+PE32+ executable for MS Windows 10.00 (console), x86-64, 16 sections
+All checks above exited 0.

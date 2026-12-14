@@ -1,0 +1,34 @@
+Cross-compilation and static vet on Linux only. No target binary was run.
+$ git rev-parse HEAD
+a5527a8db59e5dd391d0084c06db5167d57a83bd
+$ git status --porcelain
+$ go version
+go version go1.27.5 linux/amd64
+$ export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off
+$ out=$(mktemp -d)
+$ export GOOS=darwin GOARCH=arm64
+$ go vet -tags=rel019fixture ./internal/localsession ./internal/outputlog/...
+$ go test -c -tags=rel019fixture -o "$out/" ./internal/localsession ./internal/outputlog ./internal/outputlog/ptytest
+$ file -b "$out/localsession.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ file -b "$out/outputlog.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ file -b "$out/ptytest.test"
+Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+$ export GOOS=darwin GOARCH=amd64
+$ go vet -tags=rel019fixture ./internal/localsession ./internal/outputlog/...
+$ go test -c -tags=rel019fixture -o "$out/" ./internal/localsession ./internal/outputlog ./internal/outputlog/ptytest
+$ file -b "$out/localsession.test"
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ file -b "$out/outputlog.test"
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ file -b "$out/ptytest.test"
+Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+$ export GOOS=windows GOARCH=amd64
+$ go vet ./internal/localsession ./internal/outputlog
+$ go test -c -o "$out/" ./internal/localsession ./internal/outputlog
+$ file -b "$out/localsession.test.exe"
+PE32+ executable for MS Windows 10.00 (console), x86-64, 16 sections
+$ file -b "$out/outputlog.test.exe"
+PE32+ executable for MS Windows 10.00 (console), x86-64, 16 sections
+All checks above exited 0. Compile-only.

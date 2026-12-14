@@ -1,0 +1,99 @@
+$ git rev-parse HEAD
+a5527a8db59e5dd391d0084c06db5167d57a83bd
+$ git status --porcelain
+$ head -1 /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+$ uname -srmo
+Linux 6.18.64 x86_64 GNU/Linux
+$ go version
+go version go1.27.5 linux/amd64
+$ go env GOOS GOARCH CGO_ENABLED GOTOOLCHAIN GOPROXY
+linux
+amd64
+1
+local
+off
+$ git diff --check ca29805f8495b0400e214c7e877d5eb239b599ae HEAD
+$ gofmt -l internal/localsession internal/outputlog
+$ go mod verify
+all modules verified
+$ go list -f "{{.Imports}}" ./internal/localsession
+[context errors github.com/uichat-mira/cloudpiercer/internal/outputlog io reflect regexp strings sync time unicode unicode/utf16 unicode/utf8]
+$ go vet ./...
+$ go vet -tags=rel019fixture ./internal/localsession ./internal/outputlog/...
+$ out=$(mktemp -d)
+$ CGO_ENABLED=0 go build -o "$out/cloudpiercer" ./cmd/cloudpiercer
+$ go list -deps ./cmd/cloudpiercer > "$out/deps"
+$ if grep -E "/(internal/(localsession|outputlog)|creack/pty)$" "$out/deps"; then exit 1; fi
+$ go test -race -cover -count=1 -timeout=30s -v ./internal/localsession
+=== RUN   TestConcurrentOwnersAndCursors
+--- PASS: TestConcurrentOwnersAndCursors (0.00s)
+=== RUN   TestCloseStopReapRace
+--- PASS: TestCloseStopReapRace (0.00s)
+=== RUN   TestSessionBoundsAndExpiry
+--- PASS: TestSessionBoundsAndExpiry (0.11s)
+=== RUN   TestStreamProgressAndStopAcknowledgement
+--- PASS: TestStreamProgressAndStopAcknowledgement (0.00s)
+=== RUN   TestOwnerIsolationAndTransfer
+--- PASS: TestOwnerIsolationAndTransfer (0.00s)
+=== RUN   TestNaturalExitWinsStopRace
+--- PASS: TestNaturalExitWinsStopRace (0.00s)
+=== RUN   TestStopDeadlineKeepsSlotUntilReaped
+--- PASS: TestStopDeadlineKeepsSlotUntilReaped (0.00s)
+=== RUN   TestOwnerCloseDeadlineAndLateFailure
+--- PASS: TestOwnerCloseDeadlineAndLateFailure (0.00s)
+=== RUN   TestOutputFailureAndMissingStatus
+--- PASS: TestOutputFailureAndMissingStatus (0.00s)
+=== RUN   TestStatusAndLateReap
+--- PASS: TestStatusAndLateReap (0.00s)
+=== RUN   TestSingleStreamHints
+--- PASS: TestSingleStreamHints (0.05s)
+=== RUN   TestBoundedWaitAndReadRevocation
+--- PASS: TestBoundedWaitAndReadRevocation (0.00s)
+PASS
+coverage: 96.3% of statements
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	1.182s	coverage: 96.3% of statements
+$ go test -race -count=25 -cpu=1,4 -timeout=60s -run "^Test(ConcurrentOwnersAndCursors|CloseStopReapRace|NaturalExitWinsStopRace|StopDeadlineKeepsSlotUntilReaped|OwnerCloseDeadlineAndLateFailure)$" ./internal/localsession
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	1.371s
+$ go test -race -count=1 -timeout=30s -v -run "^TestReadNext" ./internal/outputlog
+=== RUN   TestReadNextTimeoutAndCancellation
+--- PASS: TestReadNextTimeoutAndCancellation (0.00s)
+=== RUN   TestReadNextEvents
+--- PASS: TestReadNextEvents (0.00s)
+=== RUN   TestReadNextSharedCursorAndClose
+--- PASS: TestReadNextSharedCursorAndClose (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	1.015s
+$ go test -race -tags=rel019fixture -count=1 -timeout=90s -v ./internal/outputlog/ptytest
+=== RUN   TestPTYNaturalExitAndPagination
+    lifecycle_test.go:85: PTY 29x91 confirmed on stdin/stdout/stderr, kernel echo disabled, child ready
+    lifecycle_test.go:99: child Wait succeeded, peer exit 0, lifecycle cause <nil>, PTY closed
+    lifecycle_test.go:107: read deadline preserved the peer, UTF-8 round trip and five-line continuation/absolute/tail counts passed
+--- PASS: TestPTYNaturalExitAndPagination (2.12s)
+=== RUN   TestPTYLifetimeStop
+=== RUN   TestPTYLifetimeStop/context_canceled
+    lifecycle_test.go:113: PTY 29x91 confirmed on stdin/stdout/stderr, kernel echo disabled, child ready
+    lifecycle_test.go:127: child Wait succeeded, peer exit 23, lifecycle cause context canceled, PTY closed
+=== RUN   TestPTYLifetimeStop/context_deadline_exceeded
+    lifecycle_test.go:113: PTY 29x91 confirmed on stdin/stdout/stderr, kernel echo disabled, child ready
+    lifecycle_test.go:127: child Wait succeeded, peer exit 23, lifecycle cause context deadline exceeded, PTY closed
+--- PASS: TestPTYLifetimeStop (1.09s)
+    --- PASS: TestPTYLifetimeStop/context_canceled (1.04s)
+    --- PASS: TestPTYLifetimeStop/context_deadline_exceeded (0.06s)
+=== RUN   TestPTYOwnerReturnsEarly
+=== RUN   TestPTYOwnerReturnsEarly/owner
+    lifecycle_test.go:139: PTY 29x91 confirmed on stdin/stdout/stderr, kernel echo disabled, child ready
+=== NAME  TestPTYOwnerReturnsEarly
+    lifecycle_test.go:154: child Wait succeeded, peer exit 23, lifecycle cause context canceled, PTY closed
+--- PASS: TestPTYOwnerReturnsEarly (1.05s)
+    --- PASS: TestPTYOwnerReturnsEarly/owner (1.05s)
+=== RUN   TestPTYConcurrentCapacityAndReap
+    lifecycle_test.go:160: PTY 29x91 confirmed on stdin/stdout/stderr, kernel echo disabled, child ready
+    lifecycle_test.go:161: PTY 29x91 confirmed on stdin/stdout/stderr, kernel echo disabled, child ready
+    lifecycle_test.go:196: child Wait succeeded, peer exit 23, lifecycle cause context canceled, PTY closed
+    lifecycle_test.go:197: child Wait succeeded, peer exit 0, lifecycle cause <nil>, PTY closed
+    lifecycle_test.go:214: two concurrent PTYs, four stop requests, exactly two slots returned, old cursors closed
+--- PASS: TestPTYConcurrentCapacityAndReap (2.10s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog/ptytest	7.370s
+All checks above exited 0.
