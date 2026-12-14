@@ -42,7 +42,7 @@ func TestManagedDCRegistry(t *testing.T) {
 	t.Setenv("CLOUDPIERCER_REL029_SECRET", "rel029-test-secret-not-inherited")
 	executionPath := pathMarker + string(os.PathListSeparator) + os.Getenv("PATH")
 	cfgFile := filepath.Join(t.TempDir(), "dc.json")
-	cfgBytes, err := json.Marshal(dc.Config{Entry: entry, StateDir: state, AllowedDirectories: []string{workspace}, Tools: []string{"write_file", "read_file", "start_process", "read_process_output", "force_terminate", "start_search", "get_more_search_results", "list_sessions", "list_searches"}, AllowHostExecution: true, WorkingDirectory: cwd, ExecutionPath: executionPath})
+	cfgBytes, err := json.Marshal(dc.Config{Entry: entry, StateDir: state, AllowedDirectories: []string{workspace}, Tools: []string{"write_file", "read_file", "read_multiple_files", "start_process", "read_process_output", "force_terminate", "start_search", "get_more_search_results", "list_sessions", "list_searches"}, AllowHostExecution: true, WorkingDirectory: cwd, ExecutionPath: executionPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,6 +343,82 @@ func TestManagedDCRegistry(t *testing.T) {
 		t.Fatalf("large read incomplete: result length %d", len(largeResult))
 	}
 	t.Logf("REL-030: real DC %d-byte text fixture read in %s", len(payload), time.Since(startLarge))
+	if os.Getenv("CLOUDPIERCER_REL030_LARGE") == "1" {
+		bigPayload := strings.Repeat(strings.Repeat("b", 8191)+"\n", 640)
+		if err := os.WriteFile(large, []byte(bigPayload), 0600); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		big := textOf(good("call_device_tool", invoke("read_file", "", map[string]any{"path": large, "length": 640})))
+		if strings.Count(big, strings.Repeat("b", 8191)) != 640 {
+			t.Fatalf("large read incomplete: %d bytes", len(big))
+		}
+		t.Logf("REL-030: %d-byte real DC result in %s", len(bigPayload), time.Since(start))
+		if catalog() != gen {
+			t.Fatal("large result restarted provider")
+		}
+		read()
+		// Exercise independent consumers in parallel, not a synthetic transport.
+		var largeWG sync.WaitGroup
+		startParallel := time.Now()
+		var memBefore, memAfter runtime.MemStats
+		runtime.ReadMemStats(&memBefore)
+		for _, c := range []*mcp.ClientSession{client, clientB} {
+			largeWG.Add(1)
+			go func(c *mcp.ClientSession) {
+				defer largeWG.Done()
+				result, err := c.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: invoke("read_file", "", map[string]any{"path": large, "length": 640})})
+				if err != nil || result == nil || result.IsError || strings.Count(textOf(result), strings.Repeat("b", 8191)) != 640 {
+					t.Errorf("parallel 5 MiB read failed: %v", err)
+				}
+			}(c)
+		}
+		largeWG.Wait()
+		runtime.ReadMemStats(&memAfter)
+		t.Logf("REL-030: two concurrent 5 MiB results in %s; Go test process heap snapshots %d -> %d bytes", time.Since(startParallel), memBefore.HeapAlloc, memAfter.HeapAlloc)
+		oversized := strings.Repeat(strings.Repeat("c", 16383)+"\n", 576)
+		largeA, largeB := filepath.Join(workspace, "rel030-large-a.txt"), filepath.Join(workspace, "rel030-large-b.txt")
+		for _, path := range []string{largeA, largeB} {
+			if err := os.WriteFile(path, []byte(oversized), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r, err := call("call_device_tool", invoke("read_multiple_files", "", map[string]any{"paths": []string{largeA, largeB}}))
+		if err == nil || !strings.Contains(err.Error(), "16 MiB result limit") {
+			t.Fatalf("expected explicit result-limit rejection: error %v, result present %t", err, r != nil)
+		}
+		if catalog() != gen {
+			t.Fatal("oversized result restarted shared provider")
+		}
+		read()
+		t.Logf("REL-030: %d-byte aggregate native result rejected locally; provider generation and unrelated reads preserved", 2*len(oversized))
+
+	}
+	if os.Getenv("CLOUDPIERCER_REL030_LONG") == "1" {
+		command := "sleep 34; echo rel030-long-complete"
+		if runtime.GOOS == "windows" {
+			command = "Start-Sleep -Seconds 34; Write-Output rel030-long-complete"
+		}
+		proc := good("call_device_tool", invoke("start_process", "", map[string]any{"command": command, "timeout_ms": 100}))
+		match := regexp.MustCompile("Process started with PID (-?[0-9]+)").FindStringSubmatch(textOf(proc))
+		if len(match) != 2 {
+			t.Fatal("missing long process PID")
+		}
+		id, err := strconv.Atoi(match[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		output := textOf(good("call_device_tool", invoke("read_process_output", gen, map[string]any{"pid": id, "timeout_ms": 40000})))
+		elapsed := time.Since(start)
+		if !strings.Contains(output, "rel030-long-complete") || elapsed < 30*time.Second {
+			t.Fatalf("long operation not exercised: %s in %s", output, elapsed)
+		}
+		t.Logf("REL-030: actual long terminal wait %s", elapsed)
+		if catalog() != gen {
+			t.Fatal("long wait restarted provider")
+		}
+	}
 
 	for _, name := range []string{"list_sessions", "list_searches"} {
 		r, err := clientB.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: invoke(name, "", map[string]any{})})

@@ -239,7 +239,7 @@ func server(ctx context.Context, args []string) error {
 	if *proxy {
 		ingress = publicHostHandler(*publicHost, ingress)
 	}
-	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(ingress), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
+	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(ingress), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: gateway.MaxRequestDuration + 10*time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
 	httpDone := make(chan error, 1)
 	if *wan {
 		h.TLSConfig = config.Clone()

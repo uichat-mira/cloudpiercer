@@ -14,7 +14,22 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
-const timeout = 30 * time.Second
+const (
+	timeout = 30 * time.Second
+	// DC v0.3.5 caps native terminal waits at 50 seconds. Budget up to
+	// 10 seconds for opening a work stream and 5 for result delivery.
+	MaxRequestDuration = 65 * time.Second
+)
+
+func requestTimeout(q request) time.Duration {
+	if q.Method == "call" {
+		switch q.Name {
+		case "start_process", "read_process_output", "interact_with_process":
+			return MaxRequestDuration
+		}
+	}
+	return timeout
+}
 
 type request struct {
 	Method       string          `json:"method"`
@@ -222,15 +237,19 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 
 // ServeWork handles one bounded request. The work stream is owned by Device.
 func (p *Provider) ServeWork(ctx context.Context, c net.Conn) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	_ = c.SetDeadline(time.Now().Add(timeout))
-	raw, err := transport.ReadFrame(c, transport.MaxFrameSize)
+	_ = c.SetReadDeadline(time.Now().Add(timeout))
+	raw, err := transport.ReadFrame(c, transport.MaxRequestFrameSize)
 	if err != nil {
 		return
 	}
 	var q request
 	if err := json.Unmarshal(raw, &q); err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout(q))
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	if err := c.SetDeadline(deadline); err != nil || ctx.Err() != nil {
 		return
 	}
 	// Closing the peer work stream is cancellation of this request only.
@@ -249,7 +268,7 @@ func (p *Provider) ServeWork(ctx context.Context, c net.Conn) {
 			return err
 		}
 		if len(b) > transport.MaxFrameSize {
-			b = []byte(`{"error":"resource capacity: provider response exceeds frame limit"}`)
+			b = []byte(`{"error":"resource capacity: provider response exceeds 16 MiB result limit; request smaller pages or batches"}`)
 		}
 		return transport.WriteFrame(c, b, transport.MaxFrameSize)
 	}
@@ -310,7 +329,7 @@ func exchange(ctx context.Context, open OpenFunc, q request) (response, error) {
 	return exchangeProgress(ctx, open, q, nil)
 }
 func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress func(*mcp.ProgressNotificationParams)) (response, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout(q))
 	defer cancel()
 	var r response
 	c, err := open(ctx)
@@ -328,7 +347,7 @@ func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress fu
 	if err != nil {
 		return r, fmt.Errorf("request encoding: %w", err)
 	}
-	if err := transport.WriteFrame(c, b, transport.MaxFrameSize); err != nil {
+	if err := transport.WriteFrame(c, b, transport.MaxRequestFrameSize); err != nil {
 		return r, fmt.Errorf("transport write request: %w", err)
 	}
 	for {

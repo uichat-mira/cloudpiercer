@@ -36,3 +36,9 @@ Mac arm64 Go 1.27.5, DC 0.3.5; two device instances on one Mac are not two physi
 ## References
 
 [Desktop Relay session.ts](https://github.com/HashemKhalifa/desktop-relay/blob/main/src/session.ts) and [upstream.ts](https://github.com/HashemKhalifa/desktop-relay/blob/main/src/upstream.ts): request-local progress, cancellation, generation. [Private Desktop MCP mcp-hub.mjs](https://github.com/KFCheems/private-desktop-mcp/blob/main/core/mcp-hub.mjs): cancel routing. [DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP) native session maps and response headers at reviewed d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b / installed npm 0.3.5. No upstream source copied; reuse existing Go SDK and transport.
+
+## REL-030 workload limits
+
+DC 0.3.5 permits native terminal waits up to 50 seconds and reads files up to 10 MiB. The gateway retains 30 seconds for ordinary calls and allows 65 seconds for the three terminal wait operations, including stream opening and delivery. Request frames remain bounded at 4 MiB; result frames at 16 MiB; the local SDK decoder at 32 MiB. Oversized results within the decoder ceiling fail the individual call, with advice to use smaller pages/batches. Above the decoder ceiling the SDK can still disconnect and trigger provider restart. No automatic replay is introduced. Connection/work-stream limits remain unchanged.
+
+For real-provider load regression, run the managed DC integration test with the prepared pinned DC installation and CLOUDPIERCER_REL030_LARGE=1 and CLOUDPIERCER_REL030_LONG=1. These opt-in cases exercise 5 MiB file reads, concurrent consumers, rejection of an 18 MiB aggregate response without losing the provider, and a 34-second terminal wait. Heap snapshots are from the Go test process, not peak or deployed system RSS.

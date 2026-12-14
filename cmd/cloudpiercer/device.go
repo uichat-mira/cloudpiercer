@@ -119,7 +119,7 @@ func device(ctx context.Context, args []string) error {
 		return err
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, nil)
-	local, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: transport.MaxFrameSize}, nil)
+	local, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: dc.ProviderLineLimit}, nil)
 	if err != nil {
 		return err
 	}

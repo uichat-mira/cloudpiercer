@@ -6,7 +6,7 @@ Current upstream snapshots (read-only local references):
 
 ## Scope
 
-The first slice adapts Tunnel's four-byte big-endian length framing and full-write loop in internal/msg/msg.go. It deliberately avoids importing Tunnel's full Message, VPN configuration, proxy registry, or dependency graph. The frame layer is payload-agnostic, not a promise of wire compatibility with Tunnel. Limits are explicit: 16 KiB suggested before authentication, 4 MiB maximum. Frame writes must be serialized by the eventual session. Connection deadlines and cancellation are caller responsibilities.
+The first slice adapts Tunnel's four-byte big-endian length framing and full-write loop in internal/msg/msg.go. It deliberately avoids importing Tunnel's full Message, VPN configuration, proxy registry, or dependency graph. The frame layer is payload-agnostic, not a promise of wire compatibility with Tunnel. Initial limits were 16 KiB before authentication and 4 MiB per frame. REL-030 retains 16 KiB control and 4 MiB request bounds, with a separate 16 MiB result bound. Frame writes must be serialized by the eventual session. Connection deadlines and cancellation are caller responsibilities.
 
 Upstream authorization for development was provided orally per maintainer; written redistribution permission for Tunnel-derived material remains required before public publication. Keep upstream provenance and applicable notices.
 

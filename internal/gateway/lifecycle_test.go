@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestSearchReclamationDoesNotRetireNativePIDs(t *testing.T) {
@@ -100,5 +101,18 @@ func TestSearchSnapshotWaitCancelable(t *testing.T) {
 		t.Fatal(err)
 	} else {
 		leave()
+	}
+}
+
+func TestREL030RequestTimeout(t *testing.T) {
+	for _, name := range []string{"start_process", "read_process_output", "interact_with_process"} {
+		if got := requestTimeout(request{Method: "call", Name: name}); got != 65*time.Second {
+			t.Fatalf("%s timeout: %s", name, got)
+		}
+	}
+	for _, q := range []request{{Method: "call", Name: "read_file"}, {Method: "list", Name: "start_process"}} {
+		if got := requestTimeout(q); got != 30*time.Second {
+			t.Fatalf("%+v timeout: %s", q, got)
+		}
 	}
 }

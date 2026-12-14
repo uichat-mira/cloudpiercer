@@ -256,7 +256,7 @@ func (r *Registry) Handler(lookup lookupFunc, proxy, legacy bool) http.Handler {
 			return
 		}
 		if req.Method == "POST" {
-			req.Body = http.MaxBytesReader(w, req.Body, transport.MaxFrameSize)
+			req.Body = http.MaxBytesReader(w, req.Body, transport.MaxRequestFrameSize)
 		}
 		consumers[match].handler.ServeHTTP(w, req)
 	})

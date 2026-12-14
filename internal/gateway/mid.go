@@ -132,7 +132,7 @@ func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool, challenge ...string
 		ctx, cancel := context.WithDeadline(r.Context(), principal.ExpiresAt)
 		defer cancel()
 		if r.Method == "POST" {
-			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
+			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxRequestFrameSize)
 		}
 		handler.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -237,7 +237,7 @@ func delegatedHandler(s *mcp.Server, proxy bool) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: proxy, PropagateRequestCancellation: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
-			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxFrameSize)
+			r.Body = http.MaxBytesReader(w, r.Body, transport.MaxRequestFrameSize)
 		}
 		h.ServeHTTP(w, r)
 	})

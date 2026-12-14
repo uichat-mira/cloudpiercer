@@ -14,8 +14,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
-	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
+
+// ProviderLineLimit is a separate bound for the local SDK decoder. It must
+// admit a bounded oversized response so the gateway can report a per-call
+// result-limit error instead of killing the shared DC session. Above this
+// safety ceiling the SDK still closes the provider and Run re-establishes it.
+const ProviderLineLimit = 32 << 20
 
 // Instance holds exactly one DC process and its MCP session.
 type Instance struct {
@@ -50,7 +55,7 @@ func (c Config) Start(ctx context.Context) (*Instance, error) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, &mcp.ClientOptions{ProgressNotificationHandler: provider.OnProgress})
 	startup, stop := context.WithTimeout(lifetime, 15*time.Second)
 	defer stop()
-	local, err := client.Connect(startup, &mcp.CommandTransport{Command: cmd, MaxLineLength: transport.MaxFrameSize, TerminateDuration: time.Second}, nil)
+	local, err := client.Connect(startup, &mcp.CommandTransport{Command: cmd, MaxLineLength: ProviderLineLimit, TerminateDuration: time.Second}, nil)
 	if err != nil {
 		cancel()
 		_ = os.RemoveAll(home)
