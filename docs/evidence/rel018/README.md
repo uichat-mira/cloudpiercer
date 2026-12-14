@@ -115,3 +115,42 @@ go test -race -count=1 -v -run '^Test(Search(Session|Text|FileNames)|Prepare$|Di
 vet 退出 0，定向 race 两包通过（localfs 1.130s，dcgrant 2.303s）。包括文件名及五组正文回归、授权准备与关闭、跨对象隔离、各工具授权、稳定页、16 个并发申请争用 8 个名额、失败与手动释放、行数及字节上限。使用 `testing/synctest` 的模拟时钟验证到期和不同创建时间的隔离。默认页长 100、负偏移按尾部条数读取且忽略正页长、极端整数与零页长拒绝由 Go 用例验证。
 
 只交付已完成快照。未实现按 ID 中断运行中的搜索，未实测扫描中取消、阻塞 I/O 的超时延迟、峰值内存或其他平台。未接入 MCP、网关、设备、身份或传输层，未验证消费者级隔离、公开文本格式或全仓验收。
+
+## Go 第四批 · 运行中的 ID、取消和回收
+
+基线 `4e61e22fbe321d319bfdb1faf3170afeb49b8c93`，代码与测试 [6bf5c5a](https://github.com/uichat-mira/cloudpiercer/commit/6bf5c5a9882d33e8c224a59b6d7e6b5da5e9ff3c)。沿用上文 DC v0.3.5 及 [MIT 许可](../rel016/LICENSE)，核对 [启动和时限](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L267-L336)、[停止与释放](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L498-L526)和[结束判定](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L1230-L1267)。未重跑上游程序。
+
+### 本地调用与生命周期
+
+- [BeginFileSearch / BeginTextSearch](../../../internal/localfs/dcgrant/search_sessions.go) 先校验 `start_search`、同一 Grant 的授权根和查询参数，复制查询选项，登记 ID 后启动进程内扫描。调用方可以立即使用 `SearchRun.ID`。原有 `StartFileSearch` 和 `StartTextSearch` 仍等待成功后返回 ID。读取、列举、停止继续各自检查原工具授权。
+- `ListSearches` 只列本对象的运行中及保留 ID。运行中读页返回 `IsComplete=false` 和空行，普通偏移的 `HasMoreResults=true`，负偏移尾读为 false。成功后一次性发布完整快照，含零命中时的 `IsComplete=true`。行顺序和计数沿用第三批。
+- [SearchRun.Wait](../../../internal/localfs/dcgrant/search_store.go) 返回最终状态。成功为 nil，停止或调用方取消为 `context.Canceled`，超时为 `context.DeadlineExceeded`，授权对象关闭为 `fs.ErrClosed`，扫描失败返回原有脱敏错误。先收到的取消原因生效。失败、取消和超时均不留结果或占用名额。与 DC 保留已停会话的做法有差异，本批不提供部分结果，已移除的 ID 再读返回 `fs.ErrNotExist`。
+- `StopSearch` 与最终发布共用锁。先停止则取消并在锁外等待工作退出，先发布则释放快照。若停止请求本身在等待中超时，原扫描仍会退出，实际退出前仍占名额。[Grant.Close](../../../internal/localfs/dcgrant/prepare.go) 拒绝新任务，清理快照与定时器，向所有在途扫描发出取消并等待退出，最后关闭目录句柄。
+
+每个 Grant 的扫描与保留快照合计最多 8 个，无排队任务。每个在途扫描只启动一个扫描 goroutine，使用调用方期限与本地 5 秒期限中较早者。沿用已有目录、单文件、总扫描量、行长和输出预算，两个会话入口的根路径都限 4096 字节。成功快照仍按每份 1024 行、路径及文本共 256 KiB、完成后保留 5 分钟执行。满额时新请求直接返回 `localfs.ErrSearchLimit`。
+
+### 可复验记录
+
+[Linux 日志](lifecycle-linux.log) 记录提交、环境、模块和样本摘要、命令及完整测试输出。Debian 13、Linux amd64、Go 1.27.5，日志中的五行环境值依次对应 `GOOS GOARCH CGO_ENABLED GOPROXY GOTOOLCHAIN`。使用已缓存依赖，在仓库根执行。
+
+```sh
+export GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=1
+gofmt -l internal/localfs
+go mod verify
+go vet ./...
+go test -race -count=1 -timeout=60s -v -run '^Test(Search(Active|FileNames|Session|Text)[A-Za-z]+|Prepare|DirectoryGrant)$' ./internal/localfs ./internal/localfs/dcgrant
+```
+
+格式检查无输出，模块校验和全仓 vet 通过。定向 race 两包共 25 个顶层测试通过（localfs 1.033s，dcgrant 2.174s）。其中 [7 个运行中会话测试](../../../internal/localfs/dcgrant/search_active_linux_test.go) 覆盖如下行为。
+
+| 测试 | 观察与断言 |
+| --- | --- |
+| Begin、ToolGrants | 调用方后续改动选项不改变结果。未授权起点和无效查询不发 ID，非文本失败不留快照。仅有启动权限无法读、列或停。 |
+| StopAndIsolation | 相同目录的另一 Grant 无法读、列或停止目标。停止一个 ID 不影响同一 Grant 的另一个扫描，目标未退出时停止调用仍等待。 |
+| Deadlines | 模拟时钟验证本地 5 秒、调用方更早的 1 秒期限和主动取消，三种情况退出后都能重新占满 8 个名额。 |
+| CloseAndCapacity | 1 份快照加 7 个扫描时拒绝第 9 个请求。停止调用超时不会提前释放名额。关闭时先取消全部剩余扫描，再等最后一个退出。 |
+| StopRace、PublicationOrder | 24 次自然竞争在本次运行中均为取消先到。另用已读完真实合成文件、尚未发布的结果分别强制两种顺序，停止后再读均返回 `fs.ErrNotExist`。初版在关闭时覆盖了先前的停止和超时原因。回归测试捕获此问题，改为保留首次取消原因后通过。 |
+
+[仅测试编译的暂停点](../../../internal/localfs/dcgrant/search_checkpoint_linux_test.go) 在真实目录遍历的取消检查或结果发布前暂停。使用 Go `testing/synctest` 控制时间和调度。另行回归原始文件名、五组正文以及[六组共 24 次分页](../../../internal/localfs/dcgrant/search_sessions_linux_test.go)，按第三批的四个字段及完整行集合比较，并检查已完成标记。并发竞争的 24 次与分页对照分别计数。
+
+时限依赖 Go 取消检查，未证明能强制打断阻塞中的系统调用。未测实际阻塞 I/O 的最坏退出时间、峰值 RSS、其他平台或全仓 race。未增加外部进程、远程调用、MCP 接线或授权协议，未做整卡验收。

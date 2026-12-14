@@ -1,0 +1,136 @@
+Revision 6bf5c5a9882d33e8c224a59b6d7e6b5da5e9ff3c
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+go version go1.27.5 linux/amd64
+linux
+amd64
+1
+off
+local
+e555ed15a93a4a4fe2d13ff80cf54b40c02d13fdf85d9c8d5ac5b8da6ec87627  go.mod
+aadafdc3ded30424100b42b87159e83d2ebdf7e985f00ec388e30bb7679b7933  go.sum
+f1abc994cae56101a41d3fa0aeb11ede7dacd7a78190190f5d7fe9c9d0263f54  docs/evidence/rel018/linux.jsonl
+$ gofmt -l internal/localfs
+$ go mod verify
+all modules verified
+$ go vet ./...
+vet exit 0
+$ go test -race -count=1 -timeout=60s -v -run '^Test(Search(Active|FileNames|Session|Text)[A-Za-z]+|Prepare|DirectoryGrant)$' ./internal/localfs ./internal/localfs/dcgrant
+=== RUN   TestSearchFileNamesDepthLimit
+--- PASS: TestSearchFileNamesDepthLimit (0.02s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.033s
+=== RUN   TestDirectoryGrant
+--- PASS: TestDirectoryGrant (0.00s)
+=== RUN   TestPrepare
+=== RUN   TestPrepare/configuration
+=== RUN   TestPrepare/device_credential
+=== RUN   TestPrepare/provider_state
+=== RUN   TestPrepare/inside_provider_state
+=== RUN   TestPrepare/provider_install
+=== RUN   TestPrepare/node_executable
+=== RUN   TestPrepare/valid_grant_and_close
+--- PASS: TestPrepare (0.00s)
+    --- PASS: TestPrepare/configuration (0.00s)
+    --- PASS: TestPrepare/device_credential (0.00s)
+    --- PASS: TestPrepare/provider_state (0.00s)
+    --- PASS: TestPrepare/inside_provider_state (0.00s)
+    --- PASS: TestPrepare/provider_install (0.00s)
+    --- PASS: TestPrepare/node_executable (0.00s)
+    --- PASS: TestPrepare/valid_grant_and_close (0.00s)
+=== RUN   TestSearchActiveBegin
+--- PASS: TestSearchActiveBegin (0.00s)
+=== RUN   TestSearchActiveStopAndIsolation
+--- PASS: TestSearchActiveStopAndIsolation (0.00s)
+=== RUN   TestSearchActiveDeadlines
+=== RUN   TestSearchActiveDeadlines/local
+=== RUN   TestSearchActiveDeadlines/earlier_caller
+=== RUN   TestSearchActiveDeadlines/caller_cancel
+--- PASS: TestSearchActiveDeadlines (0.01s)
+    --- PASS: TestSearchActiveDeadlines/local (0.00s)
+    --- PASS: TestSearchActiveDeadlines/earlier_caller (0.00s)
+    --- PASS: TestSearchActiveDeadlines/caller_cancel (0.00s)
+=== RUN   TestSearchActiveCloseAndCapacity
+--- PASS: TestSearchActiveCloseAndCapacity (0.00s)
+=== RUN   TestSearchActiveToolGrants
+--- PASS: TestSearchActiveToolGrants (0.00s)
+=== RUN   TestSearchActiveStopRace
+    search_active_linux_test.go:343: completed before stop=0, canceled before publication=24
+--- PASS: TestSearchActiveStopRace (0.00s)
+=== RUN   TestSearchActivePublicationOrder
+--- PASS: TestSearchActivePublicationOrder (0.00s)
+=== RUN   TestSearchFileNamesOracle
+    search_linux_test.go:66: file-glob Go = DC: [".hidden.txt" "notes.txt" "visible/empty.txt" "visible/plain.txt"]
+--- PASS: TestSearchFileNamesOracle (0.00s)
+=== RUN   TestSearchFileNamesPatterns
+--- PASS: TestSearchFileNamesPatterns (0.00s)
+=== RUN   TestSearchFileNamesBoundaries
+--- PASS: TestSearchFileNamesBoundaries (0.00s)
+=== RUN   TestSearchSessionOracle
+=== RUN   TestSearchSessionOracle/content-default
+=== RUN   TestSearchSessionOracle/content-hidden
+=== RUN   TestSearchSessionOracle/content-glob
+=== RUN   TestSearchSessionOracle/file-glob
+=== RUN   TestSearchSessionOracle/content-no-match
+=== RUN   TestSearchSessionOracle/content-context
+--- PASS: TestSearchSessionOracle (0.01s)
+    --- PASS: TestSearchSessionOracle/content-default (0.00s)
+    --- PASS: TestSearchSessionOracle/content-hidden (0.00s)
+    --- PASS: TestSearchSessionOracle/content-glob (0.00s)
+    --- PASS: TestSearchSessionOracle/file-glob (0.00s)
+    --- PASS: TestSearchSessionOracle/content-no-match (0.00s)
+    --- PASS: TestSearchSessionOracle/content-context (0.00s)
+=== RUN   TestSearchSessionOwnership
+--- PASS: TestSearchSessionOwnership (0.00s)
+=== RUN   TestSearchSessionPermissions
+--- PASS: TestSearchSessionPermissions (0.00s)
+=== RUN   TestSearchSessionStablePage
+--- PASS: TestSearchSessionStablePage (0.00s)
+=== RUN   TestSearchSessionExpiry
+--- PASS: TestSearchSessionExpiry (0.00s)
+=== RUN   TestSearchSessionCapacity
+--- PASS: TestSearchSessionCapacity (0.00s)
+=== RUN   TestSearchSessionRetentionLimits
+--- PASS: TestSearchSessionRetentionLimits (0.16s)
+=== RUN   TestSearchTextOracle
+=== RUN   TestSearchTextOracle/content-default
+    search_text_linux_test.go:66: matches=2 rows=2 [{File:notes.txt Line:2 Match:needle Context:false} {File:visible/plain.txt Line:1 Match:needle Context:false}]
+=== RUN   TestSearchTextOracle/content-hidden
+    search_text_linux_test.go:66: matches=4 rows=4 [{File:.hidden-dir/inner.txt Line:1 Match:needle Context:false} {File:.hidden.txt Line:1 Match:needle Context:false} {File:notes.txt Line:2 Match:needle Context:false} {File:visible/plain.txt Line:1 Match:needle Context:false}]
+=== RUN   TestSearchTextOracle/content-glob
+    search_text_linux_test.go:66: matches=3 rows=3 [{File:.hidden.txt Line:1 Match:needle Context:false} {File:notes.txt Line:2 Match:needle Context:false} {File:visible/plain.txt Line:1 Match:needle Context:false}]
+=== RUN   TestSearchTextOracle/content-no-match
+    search_text_linux_test.go:66: matches=0 rows=0 []
+=== RUN   TestSearchTextOracle/content-context
+    search_text_linux_test.go:66: matches=1 rows=3 [{File:notes.txt Line:1 Match:first Context:true} {File:notes.txt Line:2 Match:needle alpha Context:false} {File:notes.txt Line:3 Match:end Context:true}]
+--- PASS: TestSearchTextOracle (0.01s)
+    --- PASS: TestSearchTextOracle/content-default (0.00s)
+    --- PASS: TestSearchTextOracle/content-hidden (0.00s)
+    --- PASS: TestSearchTextOracle/content-glob (0.00s)
+    --- PASS: TestSearchTextOracle/content-no-match (0.00s)
+    --- PASS: TestSearchTextOracle/content-context (0.00s)
+=== RUN   TestSearchTextOverlap
+--- PASS: TestSearchTextOverlap (0.00s)
+=== RUN   TestSearchTextDefaultWindow
+--- PASS: TestSearchTextDefaultWindow (0.00s)
+=== RUN   TestSearchTextBoundaries
+--- PASS: TestSearchTextBoundaries (0.00s)
+=== RUN   TestSearchTextLimits
+=== RUN   TestSearchTextLimits/nul
+=== RUN   TestSearchTextLimits/non-UTF8
+=== RUN   TestSearchTextLimits/line
+=== RUN   TestSearchTextLimits/file
+=== RUN   TestSearchTextLimits/bytes_across_files
+=== RUN   TestSearchTextLimits/file_count
+=== RUN   TestSearchTextLimits/rows
+=== RUN   TestSearchTextLimits/output_bytes
+--- PASS: TestSearchTextLimits (0.92s)
+    --- PASS: TestSearchTextLimits/nul (0.00s)
+    --- PASS: TestSearchTextLimits/non-UTF8 (0.00s)
+    --- PASS: TestSearchTextLimits/line (0.00s)
+    --- PASS: TestSearchTextLimits/file (0.00s)
+    --- PASS: TestSearchTextLimits/bytes_across_files (0.86s)
+    --- PASS: TestSearchTextLimits/file_count (0.01s)
+    --- PASS: TestSearchTextLimits/rows (0.01s)
+    --- PASS: TestSearchTextLimits/output_bytes (0.02s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	2.174s
