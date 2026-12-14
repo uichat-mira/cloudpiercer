@@ -42,3 +42,38 @@ go test -race -count=1 -v -run '^TestSearchFileNames' ./internal/localfs ./inter
 `go vet` 在新增测试文件前检查了实现，两包均退出 0。定向 race 测试四项全部通过。Oracle 的 Go 与 DC 命中均为 `.hidden.txt`、`notes.txt`、`visible/empty.txt`、`visible/plain.txt`，均未返回 `.hidden-dir/inner.txt`。Patterns 覆盖普通匹配、目录和链接排除、仅内容含词不命中。Boundaries 覆盖未授工具、未授权起点、非根起点、不支持的模式和已取消的请求。[DepthLimit](../../../internal/localfs/search_linux_test.go) 验证深度超限后不交付先前命中。
 
 本批未验证其他平台、目录并发变更、宽目录和输出字节上限、完整 glob、Unicode 大小写、ignore 规则或显式隐藏选项。未实现内容搜索、搜索会话、提前结束、分页、运行中取消和超时，未接入 MCP 或设备。未做全仓验收。
+
+## Go 第二批 · 授权根内的普通文本搜索
+
+基线 `c41f787acca45bc86f9779b89c17f29c1c744dbe`，代码与测试 `fce5a5509a75aa35ca3e15b61e66115c83e27211`。沿用上文 DC v0.3.5 和 [MIT 许可](../rel016/LICENSE)。固定源码依据为 [buildRipgrepArgs](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L1013-L1060)、[parseLine](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L1463-L1493) 和 [keptText](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L162-L173)。
+
+[Grant.SearchText](../../../internal/localfs/dcgrant/search.go) 要求本地 `start_search` 授权。沿用[单根遍历](../../../internal/localfs/search.go)和同一句柄下的 [readRegular](../../../internal/localfs/read.go)，跳过链接和特殊文件，错误沿用路径脱敏。仅用于稳定、无 ignore 配置的合成目录。默认跳过点文件和点目录。`includeHidden` 才允许进入点目录。可选文件过滤只接受 `*.txt`，按区分大小写的后缀选取文件，包括匹配的点文件。
+
+[本地实现](../../../internal/localfs/search_text.go) 每次调用的限制如下。任何错误或超限均丢弃已积累的结果。
+
+- 根路径最多 4096 字节，只能选择已授权根。搜索词为 1–256 字节单行 UTF-8，拒绝 NUL 和正则元字符。忽略大小写，每行只取首个命中，行号从 1 开始。上下文每侧 0–5 行，省略时为 5，重叠行只显示一次。
+- 根计为第 1 层，最多 64 层、16384 个目录项、256 个入选文件。仅接受无 NUL 的 UTF-8 文件，单文件最多 1 MiB，合计最多 4 MiB。按 LF 分行，LF 前最多 16 KiB，包含可能的 CR。
+- 最多 1024 条展示，相对路径和保留文本按行累计最多 256 KiB。每条保留最多 101 个 UTF-16 码元，边界不拆分 Unicode 码点。此预算不表示进程内存或序列化大小。
+
+### 差分与回归
+
+[入口测试](../../../internal/localfs/dcgrant/search_text_linux_test.go) 复用上文同一份 [linux.jsonl](linux.jsonl)，未重跑 DC。按文件和行号排序后逐条比较相对路径、行号、文本、上下文标记，并核对 `totalMatches`、`totalResults` 和 `returnedCount`。五组均一致。
+
+| 原始记录 | 命中 / 展示 | Go 与 DC 的文件和行号 |
+| --- | --- | --- |
+| content-default | 2 / 2 | notes.txt 第 2 行、visible/plain.txt 第 1 行 |
+| content-hidden | 4 / 4 | 默认两行，另有 .hidden.txt 和 .hidden-dir/inner.txt 各第 1 行 |
+| content-glob | 3 / 3 | 默认两行及 .hidden.txt 第 1 行，未进入 .hidden-dir |
+| content-no-match | 0 / 0 | 空 |
+| content-context | 1 / 3 | notes.txt 第 2 行命中 needle alpha，第 1 行 first 和第 3 行 end 为上下文 |
+
+Debian 13、Linux amd64、Go 1.27.5，使用已缓存依赖，`GOPROXY=off`。在仓库根运行下列命令。
+
+```sh
+go vet ./internal/localfs ./internal/localfs/dcgrant
+go test -race -count=1 -v -run '^TestSearch(Text|FileNames)' ./internal/localfs ./internal/localfs/dcgrant
+```
+
+首次 vet 发现字节迭代与 rune 类型不符，改为逐码点解码后 vet 通过。race 定向测试两包通过（localfs 1.041s，dcgrant 1.945s）。除五组差分外，覆盖已有文件名回归、相邻命中和上下文重叠、默认窗口、摘要、链接排除、授权拒绝、预取消、无效输入、非文本和文件数、单文件、总量、行长、行数、输出字节超限后无部分结果。
+
+未实测运行中取消时延、超时、并发目录变更、峰值内存、其他平台或全仓回归。未覆盖完整 rg 正则、glob、ignore、编码和长行行为。无搜索会话、翻页或 MCP 接线，未进行整卡验收。
