@@ -218,9 +218,15 @@ func (m *MIDRegistry) DelegationPolicy(lookup lookupFunc, proxy bool) (mid.Deleg
 		Devices: func(subject string) []string { return append([]string(nil), m.external[subject].Devices...) },
 		Handler: func(subject string, devices []string) http.Handler {
 			g, ok := m.external[subject]
-			if !ok || !slices.Equal(g.Devices, devices) {
+			if !ok || len(devices) == 0 {
 				return nil
 			}
+			for _, id := range devices {
+				if !slices.Contains(g.Devices, id) {
+					return nil
+				}
+			}
+			g.Devices = append([]string(nil), devices...)
 			s := m.registry.multiServer(g, lookup, rand.Text())
 			return delegatedHandler(s, proxy)
 		},

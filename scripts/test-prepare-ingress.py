@@ -15,7 +15,7 @@ old = """cloud-piercer.tomzlab.cn {
 }
 """
 new = prepare(old)
-assert new == old.replace("/other-existing\n", "/other-existing /download /pair/connection /pair/authorizations\n")
+assert new == old.replace("/other-existing\n", "/other-existing /download /pair/connection /pair/authorizations /pair/pat/create /pair/pat/replace /pair/authorization/list /brand/cloudpiercer/copy.js\n")
 assert prepare(new) == new
 for invalid in [old.replace("18444", "18445"), old.replace(" /owner ", " "),
                 old.replace(" /other-existing", " /*"), old + "\nother.example {}\n",

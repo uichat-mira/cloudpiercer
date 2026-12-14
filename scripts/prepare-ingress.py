@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-NEW_ROUTES = ("/download", "/pair/connection", "/pair/authorizations")
+NEW_ROUTES = ("/download", "/pair/connection", "/pair/authorizations", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list", "/brand/cloudpiercer/copy.js")
 BASE_ROUTES = {"/", "/mcp", "/device", "/pair/verify", "/auth/login",
                "/auth/callback", "/owner", "/pair/authorization/revoke"}
 

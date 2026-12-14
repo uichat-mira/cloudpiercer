@@ -23,12 +23,14 @@ type Device struct {
 }
 
 type Authorization struct {
-	ID, Client, Callback, Expires string
-	Devices                       []string
+	ID, Client, Callback, Expires           string
+	Kind, LastUsed, Status, AbsoluteExpires string
+	Devices                                 []string
 }
 type Page struct {
+	PATConfig, PATExpiry, OAuthConfig                                         string
 	Account                                                                   string
-	DelegationEnabled                                                         bool
+	PATEnabled, DelegationEnabled, HasBoundDevice                             bool
 	Authorizations                                                            []Authorization
 	View, Section, Title, Message, Back, Endpoint, AuthOrigin                 string
 	Hosted, Managed, OwnerEnabled                                             bool
@@ -51,6 +53,9 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	csp := "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	if data.View == "manage" || data.View == "pat-result" {
+		csp += "; script-src 'self'"
+	}
 	if data.View == "oauth-return" {
 		// Commit a new document before navigating to the registered callback.
 		// Chromium otherwise applies the consent form's CSP to every hop of
@@ -82,6 +87,7 @@ func Register(mux *http.ServeMux) {
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
 		{"/brand/cloudpiercer/icon-32.png", "cloudpiercer-icon-32.png", "image/png"},
 		{"/brand/cloudpiercer/theme.css", "theme.css", "text/css; charset=utf-8"},
+		{"/brand/cloudpiercer/copy.js", "copy.js", "text/javascript; charset=utf-8"},
 	} {
 		content, err := assets.ReadFile("assets/" + asset.file)
 		if err != nil {

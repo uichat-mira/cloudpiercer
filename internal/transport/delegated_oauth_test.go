@@ -277,7 +277,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 			content, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != 200 || strings.Contains(string(content), "<li>b</li>") {
+			if res.StatusCode != 200 || strings.Contains(string(content), "name=\"device\" value=\"b\"") {
 				t.Fatalf("consent scope: %d %s", res.StatusCode, content)
 			}
 			for _, id := range []string{"a", "c"} {
@@ -285,7 +285,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				for _, allowed := range consentDevices {
 					want = want || id == allowed
 				}
-				if strings.Contains(string(content), "<li>"+id+"</li>") != want {
+				if strings.Contains(string(content), "name=\"device\" value=\""+id+"\"") != want {
 					t.Fatalf("consent scope for %s: %s", id, content)
 				}
 			}
@@ -293,7 +293,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if len(proof) != 2 {
 				t.Fatal("missing rendered consent proof")
 			}
-			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}}.Encode()))
+			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}, "device": consentDevices}.Encode()))
 			if err != nil {
 				return nil, err
 			}
@@ -371,6 +371,82 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		if got := broker.Authorizations("account-a"); len(got) != 1 || len(got[0].Devices) != 1 || got[0].Devices[0] != "a" || len(broker.Authorizations("account-b")) != 0 {
 			t.Fatalf("restored authorization directory incorrect: %v", got)
 		}
+		// Mint a distinct static bearer via the real broker + MID PKCE
+		// callback, then run the same MCP SDK against the actual provider.
+		// The upstream issuer is still the isolated protocol fixture.
+		issuePAT := func(replace string) mid.PATResult {
+			t.Helper()
+			var result mid.PATResult
+			var issuedErr error
+			startReq := httptest.NewRequest("POST", origin+"/pair/pat/create", nil)
+			start := httptest.NewRecorder()
+			request := mid.PATRequest{Name: "Static fixture", Days: 30, Devices: []string{"a"}, ReplaceID: replace}
+			err := broker.BeginPAT(start, startReq, "account-a", request, func(_ http.ResponseWriter, _ *http.Request, p mid.PATResult, e error) { result, issuedErr = p, e }, func(*http.Request) bool { return true })
+			if err != nil || start.Code != 200 {
+				t.Fatal("PAT start", err, start.Code)
+			}
+			loc, e := url.Parse(strings.TrimPrefix(start.Header().Get("Refresh"), "0; url="))
+			if e != nil || loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("PAT must request independent MID offline consent")
+			}
+			midChallenge.Store(loc.Query().Get("code_challenge"))
+			cb, _ := http.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)
+			for _, cookie := range start.Result().Cookies() {
+				cb.AddCookie(cookie)
+			}
+			resp, e := browser.Do(cb)
+			if e != nil {
+				t.Fatal(e)
+			}
+			resp.Body.Close()
+			if issuedErr != nil || result.Token == "" {
+				t.Fatal("PAT issuance failed", issuedErr)
+			}
+			return result
+		}
+		pat := issuePAT("")
+		// Use a client with no OAuth handler, just a static HTTP header.
+		patCall := func(token string) {
+			t.Helper()
+			httpClient := *public.Client()
+			httpClient.Transport = delegatedBearer{token: token, base: httpClient.Transport}
+			ps, e := mcp.NewClient(&mcp.Implementation{Name: "static bearer fixture", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: resource, HTTPClient: &httpClient, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+			if e != nil {
+				t.Fatal("static MCP initialization failed", e)
+			}
+			defer ps.Close()
+			tools, e := ps.ListTools(ctx, nil)
+			if e != nil || len(tools.Tools) == 0 {
+				t.Fatal("static MCP discovery failed", e)
+			}
+			r, e := ps.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}}})
+			raw, _ := json.Marshal(r)
+			if e != nil || r == nil || r.IsError || !strings.Contains(string(raw), marker) {
+				t.Fatal("static MCP file read failed", e)
+			}
+			r, e = ps.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": "b", "name": "read_file", "arguments": map[string]any{"path": path}}})
+			if e == nil && r != nil && !r.IsError {
+				t.Fatal("PAT accessed foreign device")
+			}
+		}
+		patCall(pat.Token)
+		restart()
+		patCall(pat.Token)
+		if got := broker.Authorizations("account-a"); len(got) != 2 || len(broker.Authorizations("account-b")) != 0 {
+			t.Fatal("PAT not in unified owner ledger")
+		}
+		if err := broker.RevokeAuthorization("account-b", pat.ID); err == nil {
+			t.Fatal("foreign PAT revoke accepted")
+		}
+		replacement := issuePAT(pat.ID)
+		check(pat.Token, 401)
+		patCall(replacement.Token)
+		if err := broker.RevokeAuthorization("account-a", replacement.ID); err != nil {
+			t.Fatal(err)
+		}
+		restart()
+		check(replacement.Token, 401)
+		t.Log("PAT static MCP discovery/read, restart, replace and independent revoke verified")
 		// The same SDK session must continue to invoke its approved device.
 		r := call("call_device_tool", map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}})
 		raw, _ := json.Marshal(r)

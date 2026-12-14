@@ -83,8 +83,12 @@ func TestBrokerBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := NewBroker(app, DelegationPolicy{
-		Devices: func(string) []string { return []string{"fixture-device"} },
-		Handler: func(string, []string) http.Handler {
+		Devices: func(string) []string { return []string{"fixture-device", "fixture-other"} },
+		Handler: func(_ string, devices []string) http.Handler {
+			if len(devices) != 1 || devices[0] != "fixture-device" {
+				t.Error("OAuth consent widened selected device scope")
+				return nil
+			}
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 		},
 	})

@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -209,7 +210,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 }
 
 func (p *pairHTTP) register(mux *http.ServeMux) {
-	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke"} {
+	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list"} {
 		mux.Handle(path, p)
 	}
 }
@@ -275,8 +276,10 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 		data.Account = subject
 		if p.broker != nil {
 			data.DelegationEnabled = true
+			data.PATEnabled = p.owned && p.broker.PATEnabled()
+			data.OAuthConfig = mcpConfig(p.origin+"/mcp", "")
 			for _, g := range p.broker.Authorizations(subject) {
-				data.Authorizations = append(data.Authorizations, webui.Authorization{ID: g.ID, Client: g.Client, Callback: g.Callback, Devices: g.Devices, Expires: g.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")})
+				data.Authorizations = append(data.Authorizations, webui.Authorization{ID: g.ID, Client: g.Client, Callback: g.Callback, Kind: g.Kind, Status: g.Status, AbsoluteExpires: g.AbsoluteExpiresAt.UTC().Format("2006-01-02 15:04 UTC"), LastUsed: formatLastUsed(g.LastUsed), Devices: g.Devices, Expires: g.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")})
 			}
 		}
 	}
@@ -295,6 +298,7 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 		d := webui.Device{ID: slot.ID, State: "未配对"}
 		if slot.Pin != nil && *slot.Pin != "" && slot.Owner == subject {
 			d.Bound, d.Pin, d.State = true, *slot.Pin, "离线"
+			data.HasBoundDevice = true
 			if pin, err := parsePin(d.Pin); err == nil && p.online != nil && p.online(pin) {
 				d.Online, d.State = true, "在线"
 			}
@@ -401,6 +405,14 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		subject = login.Subject
 	}
+	if r.URL.Path == "/pair/authorization/list" && r.Method == "GET" && r.URL.RawQuery == "" {
+		if p.broker == nil || p.app == nil {
+			http.NotFound(w, r)
+			return
+		}
+		pairJSON(w, 200, p.broker.Authorizations(subject))
+		return
+	}
 	if managementGET(r) {
 		data := p.managementPage(subject)
 		switch r.URL.Path {
@@ -430,13 +442,17 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		webui.Render(w, http.StatusOK, data)
 		return
 	}
-	if r.Method != "POST" || r.URL.RawQuery != "" || r.Header.Get("Origin") != p.origin {
+	if r.Method != "POST" || r.URL.RawQuery != "" || len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != p.origin {
 		http.Error(w, "invalid management request", 403)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid management request", 400)
+		return
+	}
+	if r.URL.Path == "/pair/pat/create" || r.URL.Path == "/pair/pat/replace" {
+		p.beginPAT(w, r, subject, reference)
 		return
 	}
 	if r.URL.Path == "/pair/authorization/revoke" {
@@ -619,4 +635,68 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		http.Redirect(w, r, target, 303)
 	})
 	return "", false
+}
+
+func formatLastUsed(t time.Time) string {
+	if t.IsZero() {
+		return "尚未使用"
+	}
+	return t.UTC().Format("2006-01-02 15:04 UTC")
+}
+func (p *pairHTTP) beginPAT(w http.ResponseWriter, r *http.Request, subject, reference string) {
+	if p.app == nil || p.broker == nil || !p.owned {
+		http.NotFound(w, r)
+		return
+	}
+	var request mid.PATRequest
+	if r.URL.Path == "/pair/pat/replace" {
+		if len(r.PostForm) != 1 || len(r.PostForm["id"]) != 1 || r.PostForm.Get("id") == "" {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		request.ReplaceID = r.PostForm.Get("id")
+	} else {
+		if len(r.PostForm) != 3 || len(r.PostForm["name"]) != 1 || len(r.PostForm["days"]) != 1 || len(r.PostForm["device"]) == 0 {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		days, err := strconv.Atoi(r.PostForm.Get("days"))
+		if err != nil {
+			http.Error(w, "invalid duration", 400)
+			return
+		}
+		request = mid.PATRequest{Name: strings.TrimSpace(r.PostForm.Get("name")), Days: days, Devices: r.PostForm["device"]}
+	}
+	fail := func(w http.ResponseWriter, err error) {
+		status := 400
+		if errors.Is(err, mid.ErrAuthorizationNotFound) {
+			status = 404
+		}
+		if errors.Is(err, mid.ErrPATUnavailable) {
+			status = 503
+		}
+		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Back: "/pair/authorizations"})
+	}
+	err := p.broker.BeginPAT(w, r, subject, request, func(w http.ResponseWriter, r *http.Request, result mid.PATResult, err error) {
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true, PATConfig: mcpConfig(p.origin+"/mcp", result.Token), PATExpiry: result.ExpiresAt.UTC().Format(time.RFC3339)})
+	}, func(r *http.Request) bool {
+		ref, login, ok := p.managementReference(r)
+		return ok && ref == reference && login.Subject == subject && p.app.RevalidateManagementLogin(r.Context(), login)
+	})
+	if err != nil {
+		fail(w, err)
+	}
+}
+
+func mcpConfig(endpoint, token string) string {
+	server := map[string]any{"url": endpoint}
+	if token != "" {
+		server["headers"] = map[string]string{"Authorization": "Bearer " + token}
+	}
+	raw, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"cloudpiercer": server}}, "", "  ")
+	return string(raw)
 }

@@ -57,6 +57,9 @@ func (l Login) deadline() time.Time {
 }
 func (g *grant) deadline() time.Time {
 	d := g.login.deadline()
+	if g.patName != "" {
+		d = minTime(d, g.accessExpiry)
+	}
 	if !g.refreshExpiry.IsZero() {
 		d = minTime(d, g.refreshExpiry)
 	}

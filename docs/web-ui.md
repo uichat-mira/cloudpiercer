@@ -93,3 +93,38 @@ verification URI remains supported; its code query opens a dedicated review
 page. Direct management links retain their destination through MID PKCE login.
 Add-device, device revocation and grant details use native HTML popovers with
 ordinary form submissions and no client framework or script CSP expansion.
+
+## REL-025 / REL-026 — Unified authorization and product journeys
+
+The account-owned persistent broker supports a named personal access token
+(PAT) and OAuth in one authorization directory. PAT creation and replacement
+start a fresh MID offline_access PKCE flow, bound to the initiating live
+management session and same account. The server pins only explicitly selected
+owned devices and their current credential generations. Replacement commits the
+new grant and removal of the old grant in the same encrypted snapshot. The
+management API GET /pair/authorization/list exposes non-secret authorization
+metadata only; mutation uses the existing verified browser session, exact
+Origin and same-origin forms. The PAT result is returned only by the one-time
+callback; it is not retrieved from the list or a later request.
+
+The product keeps separate devices, authorizations, MCP access, download and
+Owner routes. OAuth consent now allows explicit device selection; default
+selection is the displayed device set, and an empty or forged selection is
+denied. PAT is shown only where the owned durable broker is available.
+The browser offers 7/30/90/365 days (default 90), copies a complete MCP JSON
+configuration on the result page and supports separate replacement/revocation.
+MCP access displays actual OAuth, PAT and native MID entry points based on
+capability. The same-origin copy.js enhancement uses the Clipboard API, with
+manual text selection fallback; no framework, remote script or local storage.
+The credential result remains no-store/no-referrer and clears its displayed
+secret when leaving the page. Download continues to link actual candidate
+artifacts and installation guidance, not fictitious released packages.
+
+Browser evidence is produced by TestMIDWebUIBrowser, TestWebUIBrowser,
+TestOwnerBrowser and TestBrokerBrowser. The hosted fixture uses real Go
+handlers, durable grant and binding files, actual browser PKCE/consent,
+a synthetic upstream MID, and fixture device readiness. It covers
+320/390/1280 viewport widths, light/dark appearance, selection, actual
+clipboard copying, PAT create/replace/revoke and account isolation.
+PAT result screenshots mask the synthetic credential. Real MID SSO and
+production client interoperability remain separate acceptance evidence.

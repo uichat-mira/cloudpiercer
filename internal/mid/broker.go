@@ -35,6 +35,7 @@ const (
 	consentPath          = "/oauth/consent"
 	consentCookiePrefix  = "__Host-cloudpiercer-consent-"
 	accessPrefix         = "cp_at_"
+	patPrefix            = "cp_pat_"
 	refreshPrefix        = "cp_rt_"
 	maxClients           = 200
 	maxPending           = 256
@@ -67,6 +68,9 @@ type consent struct {
 }
 type grant struct {
 	id              string
+	patName         string
+	patDays         int
+	lastUsed        time.Time
 	pins            map[string][32]byte
 	client          *client
 	login           Login
@@ -387,13 +391,24 @@ func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
 }
 
 func form(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
+	return formWithRepeated(w, r, "")
+}
+func formWithRepeated(w http.ResponseWriter, r *http.Request, repeated string) (url.Values, bool) {
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if media != "application/x-www-form-urlencoded" || r.URL.RawQuery != "" {
 		return nil, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
-	if r.ParseForm() != nil || !single(r.PostForm) {
+	if r.ParseForm() != nil {
 		return nil, false
+	}
+	for key, values := range r.PostForm {
+		if key != repeated && len(values) != 1 {
+			return nil, false
+		}
+		if key == repeated && len(values) > 256 {
+			return nil, false
+		}
 	}
 	return r.PostForm, true
 }
@@ -415,8 +430,11 @@ func (b *Broker) redirect(w http.ResponseWriter, r *http.Request, a authorizatio
 	http.Redirect(w, r, u.String(), 303)
 }
 func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
-	f, ok := form(w, r)
-	if !ok || len(f) != 3 || !challengePattern.MatchString(f.Get("flow")) || !challengePattern.MatchString(f.Get("proof")) || (f.Get("decision") != "allow" && f.Get("decision") != "deny") {
+	f, ok := formWithRepeated(w, r, "device")
+	allow := f.Get("decision") == "allow"
+	if !ok || (allow && (len(f) != 4 || len(f["device"]) == 0)) ||
+		(!allow && (len(f) != 3 || f.Get("decision") != "deny")) ||
+		!challengePattern.MatchString(f.Get("flow")) || !challengePattern.MatchString(f.Get("proof")) {
 		consentError(w, "consent_form_invalid")
 		return
 	}
@@ -460,10 +478,19 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 		b.redirect(w, r, p.request, "error", "access_denied")
 		return
 	}
-	devices := b.policy.Devices(p.login.Subject)
-	if len(devices) == 0 || !slices.Equal(devices, p.devices) {
+	available := b.policy.Devices(p.login.Subject)
+	devices := append([]string(nil), f["device"]...)
+	slices.Sort(devices)
+	if len(devices) == 0 || len(slices.Compact(append([]string(nil), devices...))) != len(devices) ||
+		!slices.Equal(available, p.devices) {
 		b.redirect(w, r, p.request, "error", "access_denied")
 		return
+	}
+	for _, id := range devices {
+		if !slices.Contains(p.devices, id) {
+			b.redirect(w, r, p.request, "error", "access_denied")
+			return
+		}
 	}
 	if err := b.app.validateDelegatedLogin(r.Context(), p.login); err != nil {
 		if errors.Is(err, errGrantInvalid) {
@@ -477,11 +504,15 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	var h http.Handler
 	if b.grantStore != nil {
 		pins = b.policy.Snapshot(p.login.Subject, devices)
-		if !maps.Equal(p.pins, pins) {
+		expected := make(map[string][32]byte, len(devices))
+		for _, id := range devices {
+			expected[id] = p.pins[id]
+		}
+		if len(pins) != len(devices) || !maps.Equal(expected, pins) {
 			b.redirect(w, r, p.request, "error", "access_denied")
 			return
 		}
-		h = b.policy.Restore(p.login.Subject, p.pins)
+		h = b.policy.Restore(p.login.Subject, pins)
 	} else {
 		h = b.policy.Handler(p.login.Subject, devices)
 	}
@@ -592,7 +623,7 @@ func (b *Broker) cleanup() {
 		}
 	}
 	for g := range b.grants {
-		if g.ctx.Err() != nil || !g.deadline().After(now) || (!g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
+		if g.ctx.Err() != nil || !g.deadline().After(now) || (g.client != nil && !g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
 			b.drop(g)
 		}
 	}
@@ -820,7 +851,7 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 			return
 		}
 		token := strings.TrimPrefix(values[0], "Bearer ")
-		if !strings.HasPrefix(token, accessPrefix) {
+		if !strings.HasPrefix(token, accessPrefix) && !strings.HasPrefix(token, patPrefix) {
 			if strings.HasPrefix(token, refreshPrefix) {
 				w.Header().Set("WWW-Authenticate", b.Challenge())
 				http.Error(w, "unauthorized", 401)
@@ -833,9 +864,12 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 		h := sha256.Sum256([]byte(token))
 		b.mu.Lock()
 		g := b.access[h]
+		if g != nil && (g.patName != "") != strings.HasPrefix(token, patPrefix) {
+			g = nil
+		}
 		var expiry time.Time
 		if g != nil {
-			expiry = g.accessExpiry
+			expiry = minTime(g.accessExpiry, g.deadline())
 		}
 		b.mu.Unlock()
 		fail := func() {
@@ -857,6 +891,9 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 		}
 		b.mu.Lock()
 		valid := b.access[h] == g && g.ctx.Err() == nil && g.deadline().After(time.Now())
+		if valid && expiry.After(time.Now()) {
+			b.touchGrant(g)
+		}
 		b.mu.Unlock()
 		if !valid || !expiry.After(time.Now()) {
 			fail()

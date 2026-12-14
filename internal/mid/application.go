@@ -208,7 +208,13 @@ func (a *Application) beginOAuth(w http.ResponseWriter, r *http.Request, offline
 	if offline {
 		query.Set("scope", "offline_access")
 	}
-	http.Redirect(w, r, a.authOrigin+"/v1/oauth/authorize?"+query.Encode(), 303)
+	target := a.authOrigin + "/v1/oauth/authorize?" + query.Encode()
+	if r.Method == http.MethodPost {
+		// Break CSP's form submission redirect chain using a fresh document.
+		webui.Render(w, http.StatusOK, webui.Page{View: "oauth-return", Title: "继续 Mira ID 授权", Hosted: true, OAuthReturnURL: target})
+		return
+	}
+	http.Redirect(w, r, target, 303)
 }
 
 type appIdentity struct {

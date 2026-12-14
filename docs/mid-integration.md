@@ -538,3 +538,37 @@ The opt-in TestDelegatedOAuthRealDC and TestOwnedDelegatedOAuthRealDC also
 passed against the actual DC 0.3.5 executable on the Mac, with SDK OAuth
 and real MCP file reads, constrained device snapshots, refresh and revoke.
 The MID side of these tests remains an isolated contract fixture.
+
+## REL-025 — Personal access credentials
+
+A PAT is a high-entropy cp_pat_ bearer whose SHA-256 digest, name, selected
+device pins, requested duration, absolute expiry and sampled last use occupy
+the same encrypted grant ledger as OAuth. The opaque MID access and refresh
+credentials use the REL-024 rotation and revocation path. A static client
+does not receive a MID credential or a separate permission engine. The 90-day
+MID idle deadline can expire before the requested 365-day maximum; a live
+invocation renews MID when its access token approaches expiry. The UI lists
+the effective deadline and maximum, and an ambiguous rotation requires
+reauthorization. Last use is an authenticated request sample at five-minute
+granularity, not a detailed tool audit log.
+
+The owned gateway permits an explicitly selected subset of owned devices
+rather than requiring the entire account device set. Credential pin checks
+at invocation remain authoritative. PAT and OAuth can be independently revoked;
+replacement must retain the existing selected credential generations. The
+existing static bearer path and native MID first-party path are not a
+fallback for an invalid cp_pat_ credential.
+
+Validation: Mac Go unit/runtime tests exercise persisted digest-only PAT,
+expiry and upstream rotation across restart, replacement, account isolation,
+and independent local revoke. The real DC 0.3.5 owned transport vertical
+runs SDK discovery and real file reads with the PAT in an HTTP Authorization
+header (no OAuth handler), then restarts and replaces/revokes it. Upstream MID
+in the test remains an isolated contract fixture. Actual external client and
+MID longevity are not certified by this test.
+
+Downgrade limitation: the pre-PAT broker does not understand new grant
+records. A rollback after PAT issuance must use a PAT-aware compatible
+runtime or a separately verified state migration; never restore an older
+snapshot that can resurrect revoked credentials. This candidate does not
+change production state or deploy by itself.

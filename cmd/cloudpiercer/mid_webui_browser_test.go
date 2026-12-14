@@ -44,7 +44,11 @@ func TestMIDWebUIBrowser(t *testing.T) {
 		accounts[1]: "mas_v1." + strings.Repeat("c", 22) + "." + strings.Repeat("d", 43),
 	}
 	expiry := time.Now().Add(20 * time.Minute).UTC().Truncate(time.Second)
-	type authCode struct{ subject, challenge string }
+	type authCode struct {
+		subject, challenge string
+		offline            bool
+	}
+	longTokens := map[string]string{}
 	var mu sync.Mutex
 	codes := map[string]authCode{}
 	revoked := map[string]bool{}
@@ -64,7 +68,7 @@ func TestMIDWebUIBrowser(t *testing.T) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			for _, subject := range accounts {
 				code := q.Get("state") + "-" + subject
-				codes[code] = authCode{subject, q.Get("code_challenge")}
+				codes[code] = authCode{subject, q.Get("code_challenge"), q.Get("scope") == "offline_access"}
 				target := origin + mid.CallbackPath + "?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
 				fmt.Fprintf(w, "<p><a href=\"%s\">%s</a></p>", html.EscapeString(target), subject)
 			}
@@ -85,8 +89,32 @@ func TestMIDWebUIBrowser(t *testing.T) {
 			out["access_token"] = tokens[entry.subject]
 			out["token_type"] = "Bearer"
 			out["expires_in"] = 1200
+			if entry.offline {
+				digest := sha256.Sum256([]byte(code))
+				encoded := base64.RawURLEncoding.EncodeToString(digest[:])
+				token := "mas_v1." + encoded[:22] + "." + encoded
+				longTokens[token] = entry.subject
+				out["access_token"] = token
+				out["scope"] = "offline_access"
+				out["refresh_token"] = "mar_v1." + encoded[:22] + "." + encoded
+				out["refreshExpiresAt"] = time.Now().Add(90 * 24 * time.Hour).UTC().Truncate(time.Second)
+				out["refreshAbsoluteExpiresAt"] = time.Now().Add(365 * 24 * time.Hour).UTC().Truncate(time.Second)
+			}
 			_ = json.NewEncoder(w).Encode(out)
+		case "/v1/oauth/application-session/services":
+			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			subject, ok := longTokens[token]
+			if !ok || revoked[subject] {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": mid.ServiceID, "resource": origin + "/mcp", "scopes": []string{mid.Scope}, "revision": 1, "manifestRevision": 1}}})
 		case "/v1/oauth/application-session":
+			if subject, ok := longTokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]; ok && !revoked[subject] {
+				_ = json.NewEncoder(w).Encode(identity(subject))
+				return
+			}
 			for subject, token := range tokens {
 				if !revoked[subject] && r.Header.Get("Authorization") == "Bearer "+token {
 					_ = json.NewEncoder(w).Encode(identity(subject))
@@ -156,6 +184,19 @@ func TestMIDWebUIBrowser(t *testing.T) {
 	app.EnableOwnerUI()
 	app.EnableManagementUI(p.hasManagementSession)
 	app.Register(mux)
+	policy, ok := reg.DelegationPolicy(func(transport.Principal) (*transport.Session, bool) { return nil, false }, true)
+	if !ok {
+		t.Fatal("fixture delegation")
+	}
+	brokerDir := t.TempDir()
+	if err := os.Chmod(brokerDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	p.broker, err = mid.NewPersistentBroker(app, policy, filepath.Join(brokerDir, "oauth-clients.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.broker.Register(mux)
 	p.register(mux)
 	controller.Register(mux)
 	public.StartTLS()

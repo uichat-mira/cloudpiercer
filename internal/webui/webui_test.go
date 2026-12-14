@@ -27,6 +27,9 @@ func TestEmbeddedAssets(t *testing.T) {
 	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") || !strings.Contains(w.Body.String(), "--brand-navy: #192b48") {
 		t.Fatal("brand stylesheet unavailable")
 	}
+	if w := request("GET", "/brand/cloudpiercer/copy.js"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatal("copy asset unavailable")
+	}
 	if w := request("HEAD", IconPath); w.Code != 200 || w.Body.Len() != 0 {
 		t.Fatal("HEAD asset contract")
 	}
@@ -46,7 +49,7 @@ func TestPageBoundaries(t *testing.T) {
 		t.Fatal("unbound device or unsafe page")
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "script-src") || w.Header().Get("Cache-Control") != "no-store" {
+	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "unsafe-inline") || !strings.Contains(csp, "script-src 'self'") || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("page weakened security headers")
 	}
 	w = httptest.NewRecorder()
@@ -75,7 +78,7 @@ func TestProductNavigation(t *testing.T) {
 	if strings.Contains(home, "/auth/login") {
 		t.Fatal("duplicate hosted login entry")
 	}
-	manage := render(Page{View: "manage", Hosted: true, Managed: true, DelegationEnabled: true, Account: "account-a", AuthOrigin: "https://mid.example"})
+	manage := render(Page{View: "manage", Title: "我的设备", Hosted: true, Managed: true, DelegationEnabled: true, Account: "account-a", AuthOrigin: "https://mid.example"})
 	for _, want := range []string{"我的设备", "添加设备", "还没有设备", "已有短码", "/pair/authorizations", "/pair/connection", "popovertarget=\"add-device\""} {
 		if !strings.Contains(manage, want) {
 			t.Fatalf("missing device journey %q", want)
@@ -94,7 +97,7 @@ func TestProductNavigation(t *testing.T) {
 		t.Fatal("download route missing real resources")
 	}
 	disabled := render(Page{View: "manage", Section: "connection", Hosted: true, Managed: true, OwnerEnabled: true})
-	if !strings.Contains(disabled, "本实例未启用第三方 OAuth 接入") || strings.Contains(disabled, "第三方智能体可直接使用此地址") || !strings.Contains(disabled, "实例管理员入口") {
+	if !strings.Contains(disabled, "本实例使用 Mira ID 原生授权") || strings.Contains(disabled, "OAuth 配置") || !strings.Contains(disabled, "实例管理员入口") {
 		t.Fatal("management must reflect actual OAuth capability and expose secondary owner navigation")
 	}
 	owner := render(Page{View: "owner-login", Hosted: true, Managed: true, OwnerEnabled: true})

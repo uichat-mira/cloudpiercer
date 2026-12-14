@@ -19,6 +19,9 @@ import (
 // raw delegated access/refresh token. Upstream credentials and rotation markers are encrypted.
 type grantRecord struct {
 	ID, ClientID, Subject, Session               string
+	PATName                                      string
+	PATDays                                      int
+	LastUsed                                     time.Time
 	ExpiresAt, AccessExpiry                      time.Time
 	MIDRefresh                                   string
 	MIDRefreshExpiry, MIDAbsolute, RefreshExpiry time.Time
@@ -105,6 +108,10 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 	for _, r := range records {
 		login := Login{Subject: r.Subject, ExpiresAt: r.ExpiresAt, token: r.Session, refresh: r.MIDRefresh, refreshExpiresAt: r.MIDRefreshExpiry, refreshAbsoluteExpiresAt: r.MIDAbsolute, serviceRevision: r.ServiceRevision}
 		deadline := login.deadline()
+		isPAT := r.PATName != ""
+		if isPAT {
+			deadline = minTime(deadline, r.AccessExpiry)
+		}
 		if !r.RefreshExpiry.IsZero() {
 			deadline = minTime(deadline, r.RefreshExpiry)
 		}
@@ -115,14 +122,26 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		if c != nil && !c.refresh && !r.AccessExpiry.After(now) {
 			continue
 		}
-		if !challengePattern.MatchString(r.ID) || ids[r.ID] || c == nil || !identity(r.Subject) ||
+		if !challengePattern.MatchString(r.ID) || ids[r.ID] || !identity(r.Subject) ||
 			!appTokenPattern.MatchString(r.Session) || r.ExpiresAt.After(now.Add(3601*time.Second)) ||
-			r.AccessExpiry.IsZero() || r.AccessExpiry.After(deadline) || len(r.Pins) == 0 ||
-			r.Access == ([32]byte{}) || c.refresh != (r.Refresh != ([32]byte{})) || (login.refresh != "" && (!c.refresh || !validLongLogin(login) || login.serviceRevision < 1)) || (r.RefreshPending && login.refresh == "") {
+			r.AccessExpiry.IsZero() || len(r.Pins) == 0 ||
+			r.Access == ([32]byte{}) || (r.RefreshPending && login.refresh == "") {
+			return nil, errors.New("invalid stored OAuth grant")
+		}
+		if isPAT {
+			if r.ClientID != "" || !validPATName(r.PATName) || !validPATDays(r.PATDays) ||
+				r.AccessExpiry.After(login.absoluteDeadline()) || login.refresh == "" ||
+				!validLongLogin(login) || login.serviceRevision < 1 || r.Refresh != ([32]byte{}) ||
+				len(r.Spent) != 0 || !r.RefreshExpiry.IsZero() || r.LastUsed.After(now.Add(time.Minute)) {
+				return nil, errors.New("invalid stored personal access grant")
+			}
+		} else if c == nil || r.PATDays != 0 || r.LastUsed.After(now.Add(time.Minute)) || r.AccessExpiry.After(deadline) ||
+			c.refresh != (r.Refresh != ([32]byte{})) ||
+			(login.refresh != "" && (!c.refresh || !validLongLogin(login) || login.serviceRevision < 1)) {
 			return nil, errors.New("invalid stored OAuth grant")
 		}
 		keys := append([][32]byte{r.Access}, r.Spent...)
-		if c.refresh {
+		if c != nil && c.refresh {
 			keys = append(keys, r.Refresh)
 		}
 		for _, h := range keys {
@@ -136,11 +155,15 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		if h == nil {
 			return nil, errors.New("invalid stored OAuth device snapshot")
 		}
-		ctx, cancel := context.WithDeadline(context.Background(), login.absoluteDeadline())
-		g := &grant{id: r.ID, pins: r.Pins, client: c, login: login, handler: h, ctx: ctx, cancel: cancel, access: r.Access, refresh: r.Refresh, accessExpiry: r.AccessExpiry, spent: r.Spent, refreshExpiry: r.RefreshExpiry, refreshPending: r.RefreshPending}
+		absolute := login.absoluteDeadline()
+		if isPAT {
+			absolute = minTime(absolute, r.AccessExpiry)
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), absolute)
+		g := &grant{id: r.ID, patName: r.PATName, patDays: r.PATDays, lastUsed: r.LastUsed, pins: r.Pins, client: c, login: login, handler: h, ctx: ctx, cancel: cancel, access: r.Access, refresh: r.Refresh, accessExpiry: r.AccessExpiry, spent: r.Spent, refreshExpiry: r.RefreshExpiry, refreshPending: r.RefreshPending}
 		b.grants[g] = true
 		b.access[g.access] = g
-		if c.refresh {
+		if c != nil && c.refresh {
 			b.refresh[g.refresh] = g
 		}
 		for _, h := range g.spent {
@@ -165,7 +188,11 @@ func (b *Broker) saveGrantChange(old, next *grant) error {
 		if g == nil || g.access == ([32]byte{}) || !g.deadline().After(time.Now()) || g.ctx.Err() != nil {
 			return
 		}
-		records = append(records, grantRecord{ID: g.id, ClientID: g.client.id, Subject: g.login.Subject, Session: g.login.token, ExpiresAt: g.login.ExpiresAt, AccessExpiry: g.accessExpiry, MIDRefresh: g.login.refresh, MIDRefreshExpiry: g.login.refreshExpiresAt, MIDAbsolute: g.login.refreshAbsoluteExpiresAt, ServiceRevision: g.login.serviceRevision, RefreshExpiry: g.refreshExpiry, RefreshPending: g.refreshPending, Pins: g.pins, Access: g.access, Refresh: g.refresh, Spent: g.spent})
+		clientID := ""
+		if g.client != nil {
+			clientID = g.client.id
+		}
+		records = append(records, grantRecord{ID: g.id, ClientID: clientID, PATName: g.patName, PATDays: g.patDays, LastUsed: g.lastUsed, Subject: g.login.Subject, Session: g.login.token, ExpiresAt: g.login.ExpiresAt, AccessExpiry: g.accessExpiry, MIDRefresh: g.login.refresh, MIDRefreshExpiry: g.login.refreshExpiresAt, MIDAbsolute: g.login.refreshAbsoluteExpiresAt, ServiceRevision: g.login.serviceRevision, RefreshExpiry: g.refreshExpiry, RefreshPending: g.refreshPending, Pins: g.pins, Access: g.access, Refresh: g.refresh, Spent: g.spent})
 	}
 	for g := range b.grants {
 		if g != old {

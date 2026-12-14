@@ -98,8 +98,8 @@ func (r *Registry) ownedPin(account, id string) (transport.Principal, bool) {
 	return p, validAccount(account) && r.owners[id] == account && p != (transport.Principal{})
 }
 
-// delegatedPins validates the complete consent set and captures its credential
-// generation under one ledger lock. Device ownership and pin retirement remain
+// delegatedPins validates every explicitly selected device and captures its
+// credential generation under one ledger lock. Device ownership and pin retirement remain
 // the authority at invocation time; this snapshot can only restrict access.
 func (r *Registry) delegatedPins(account string, ids []string) (map[string]transport.Principal, bool) {
 	r.pinMu.RLock()
@@ -117,13 +117,6 @@ func (r *Registry) delegatedPins(account string, ids []string) (map[string]trans
 			return nil, false
 		}
 		pins[id] = p
-	}
-	for id, owner := range r.owners {
-		if owner == account && r.devices[id] != (transport.Principal{}) {
-			if _, exists := pins[id]; !exists {
-				return nil, false
-			}
-		}
 	}
 	return pins, true
 }

@@ -12,9 +12,12 @@ var ErrAuthorizationNotFound = errors.New("authorization not found")
 // Authorization is the non-secret projection of the authoritative broker
 // state for an already authenticated account. Client names are self-asserted.
 type Authorization struct {
-	ID, Client, Callback string
-	Devices              []string
-	ExpiresAt            time.Time
+	ID, Client, Callback         string
+	Kind, Status                 string
+	LastUsed                     time.Time
+	Days                         int
+	Devices                      []string
+	ExpiresAt, AbsoluteExpiresAt time.Time
 }
 
 func (b *Broker) Authorizations(subject string) []Authorization {
@@ -31,16 +34,23 @@ func (b *Broker) Authorizations(subject string) []Authorization {
 			devices = append(devices, id)
 		}
 		slices.Sort(devices)
+		status := "issued"
+		if g.refreshPending {
+			status = "reauthorize"
+		}
+		if g.patName != "" {
+			out = append(out, Authorization{ID: g.id, Client: g.patName, Kind: "pat", Status: status, Devices: devices, ExpiresAt: g.deadline(), AbsoluteExpiresAt: g.accessExpiry, LastUsed: g.lastUsed, Days: g.patDays})
+			continue
+		}
 		name := g.client.name
 		if name == "" {
 			name = "未命名客户端"
 		}
-		// Show registered origins, not client secrets, tokens, or session data.
 		expiry := g.deadline()
 		if !g.client.refresh {
 			expiry = g.accessExpiry
 		}
-		out = append(out, Authorization{ID: g.id, Client: name, Callback: strings.Join(g.client.redirects, ", "), Devices: devices, ExpiresAt: expiry})
+		out = append(out, Authorization{ID: g.id, Client: name, Kind: "oauth", Status: status, AbsoluteExpiresAt: g.login.absoluteDeadline(), LastUsed: g.lastUsed, Callback: strings.Join(g.client.redirects, ", "), Devices: devices, ExpiresAt: expiry})
 	}
 	slices.SortFunc(out, func(a, b Authorization) int {
 		if n := a.ExpiresAt.Compare(b.ExpiresAt); n != 0 {
