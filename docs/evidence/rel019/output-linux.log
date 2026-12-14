@@ -1,0 +1,62 @@
+$ git rev-parse HEAD
+f7a9bd4f9366dc6cf341e064e879e68e299f24f4
+$ git status --porcelain
+$ head -1 /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+$ go version
+go version go1.27.5 linux/amd64
+$ go env GOOS GOARCH CGO_ENABLED GOTOOLCHAIN GOPROXY
+linux
+amd64
+1
+local
+off
+$ gofmt -l internal/outputlog
+$ go list -f "{{.Imports}} {{.TestImports}} {{.XTestImports}}" ./internal/outputlog
+[errors strings sync time unicode unicode/utf8] [math reflect slices strconv strings sync testing time] []
+$ go mod verify
+all modules verified
+$ go vet ./...
+$ go test -race -cover -count=1 -timeout=30s -v ./internal/outputlog
+=== RUN   TestIndependentCursorsDuringAppend
+--- PASS: TestIndependentCursorsDuringAppend (0.00s)
+=== RUN   TestSharedCursorConsumesOnce
+--- PASS: TestSharedCursorConsumesOnce (0.00s)
+=== RUN   TestCloseDuringEvents
+--- PASS: TestCloseDuringEvents (0.00s)
+=== RUN   TestReadCompletedOutput
+=== RUN   TestReadCompletedOutput/SUCCESS_MESSAGE
+=== RUN   TestReadCompletedOutput/IMMEDIATE_OUTPUT
+=== RUN   TestReadCompletedOutput/final_message
+--- PASS: TestReadCompletedOutput (0.00s)
+    --- PASS: TestReadCompletedOutput/SUCCESS_MESSAGE (0.00s)
+    --- PASS: TestReadCompletedOutput/IMMEDIATE_OUTPUT (0.00s)
+    --- PASS: TestReadCompletedOutput/final_message (0.00s)
+=== RUN   TestContinueAcrossExit
+--- PASS: TestContinueAcrossExit (0.00s)
+=== RUN   TestExitBeforeAnyText
+--- PASS: TestExitBeforeAnyText (0.00s)
+=== RUN   TestExplicitPagesPreserveCursor
+--- PASS: TestExplicitPagesPreserveCursor (0.00s)
+=== RUN   TestAbsoluteRereadAfterConsumption
+--- PASS: TestAbsoluteRereadAfterConsumption (0.00s)
+=== RUN   TestTrailingNewlineCounts
+--- PASS: TestTrailingNewlineCounts (0.00s)
+=== RUN   TestUnfinishedLine
+--- PASS: TestUnfinishedLine (0.00s)
+=== RUN   TestPageLimits
+--- PASS: TestPageLimits (0.00s)
+=== RUN   TestInvalidEventsAreAtomic
+--- PASS: TestInvalidEventsAreAtomic (0.00s)
+=== RUN   TestBoundedLinesAndUTF8
+--- PASS: TestBoundedLinesAndUTF8 (0.01s)
+=== RUN   TestByteBudgetAndCursorRebase
+--- PASS: TestByteBudgetAndCursorRebase (0.02s)
+=== RUN   TestBlankLineBudgetAndWrap
+--- PASS: TestBlankLineBudgetAndWrap (0.02s)
+=== RUN   TestRecordIsolationAndClose
+--- PASS: TestRecordIsolationAndClose (0.00s)
+PASS
+coverage: 100.0% of statements
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	1.079s	coverage: 100.0% of statements
+Checks completed (exit 0).
