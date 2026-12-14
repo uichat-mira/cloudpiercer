@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"sync"
 	"time"
 
@@ -35,6 +36,7 @@ type Owner struct{ *scope }
 
 type scope struct {
 	mu      sync.Mutex
+	owner   *Owner
 	key     *identity
 	logs    *outputlog.Collection
 	active  map[*entry]*binding
@@ -69,31 +71,40 @@ type Result struct {
 }
 
 type binding struct {
-	output                                                io.ReadCloser
-	lifetime                                              io.Closer
-	exit                                                  *Exit
-	at                                                    time.Time
-	request                                               error
-	timer                                                 *time.Timer
-	readDone, closingOutput, outputClosed, lifetimeClosed bool
-	err                                                   error
+	output         io.ReadCloser
+	lifetime       io.Closer
+	exit           *Exit
+	at             time.Time
+	request        error
+	timer          *time.Timer
+	readDone       bool
+	closingOutput  bool
+	outputClosed   bool
+	lifetimeClosed bool
+	err            error
 }
 
 func New() *Owner {
-	return &Owner{&scope{
+	o := &Owner{&scope{
 		key: new(identity), logs: outputlog.NewCollection(time.Now),
 		active: make(map[*entry]*binding), done: make(chan struct{}),
 	}}
+	o.owner = o
+	return o
+}
+
+func (o *Owner) valid() bool {
+	return o != nil && o.scope != nil && o.owner == o
 }
 
 func (o *Owner) owns(h Handle) bool {
-	return o != nil && o.scope != nil && h.entry != nil && h.entry.key == o.key
+	return o.valid() && h.entry != nil && h.entry.key == o.key
 }
 
 // Reserve checks capacity before any resources are provisioned. Stop releases
 // an unused reservation. No ownership transfers until Attach succeeds.
 func (o *Owner) Reserve() (Handle, error) {
-	if o == nil || o.scope == nil {
+	if !o.valid() {
 		return Handle{}, ErrHandle
 	}
 	o.mu.Lock()
@@ -110,7 +121,7 @@ func (o *Owner) Reserve() (Handle, error) {
 	return Handle{e}, nil
 }
 
-// Attach takes exclusive ownership of two distinct local endpoints. Closing
+// Attach takes exclusive ownership of two distinct local pointer handles. Closing
 // lifetime requests cooperative release. Closing output must unblock Read.
 // The existing waiter is responsible for reporting the confirmed exit.
 func (o *Owner) Attach(h Handle, output io.ReadCloser, lifetime io.Closer) error {
@@ -120,7 +131,22 @@ func (o *Owner) Attach(h Handle, output io.ReadCloser, lifetime io.Closer) error
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	e := h.entry
-	if b, ok := o.active[e]; !ok || b != nil || o.closing || output == nil || lifetime == nil {
+	if b, ok := o.active[e]; !ok || b != nil || o.closing {
+		return ErrState
+	}
+	// Require stable endpoint identities. Do not release a rejected transfer.
+	for _, endpoint := range []io.Closer{output, lifetime} {
+		v := reflect.ValueOf(endpoint)
+		if v.Kind() != reflect.Pointer || v.IsNil() {
+			return ErrState
+		}
+		for _, live := range o.active {
+			if live != nil && (endpoint == live.output || endpoint == live.lifetime) {
+				return ErrState
+			}
+		}
+	}
+	if output == lifetime {
 		return ErrState
 	}
 	b := &binding{output: output, lifetime: lifetime}
@@ -212,7 +238,7 @@ func (o *scope) stop(e *entry, reason error) {
 // Close revokes all readers and admission immediately, then joins the entire
 // owner within one shared budget. A later Close can observe late completion.
 func (o *Owner) Close(ctx context.Context) error {
-	if o == nil || o.scope == nil {
+	if !o.valid() {
 		return ErrHandle
 	}
 	ctx, cancel := context.WithTimeout(ctx, ShutdownLimit)

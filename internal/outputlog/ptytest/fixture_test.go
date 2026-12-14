@@ -14,34 +14,30 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 	"golang.org/x/sys/unix"
 )
 
 type peer struct {
-	record *outputlog.Record
-	master *os.File
-	stop   context.CancelCauseFunc
-	done   chan struct{}
-
-	// Published together by closing done after the wait, drain and close.
-	code  int
-	cause error
-	fail  error
+	owner    *localsession.Owner
+	handle   localsession.Handle
+	master   *os.File
+	reported chan struct{}
 }
 
-// Admission precedes PTY allocation and launch. There is no caller-selected
-// executable, argument, environment, working directory or process identifier.
-func startPeer(t *testing.T, records *outputlog.Collection) (*peer, error) {
+// Admission precedes PTY allocation and launch. No caller-selected executable,
+// argument, environment, working directory or process identifier.
+func startPeer(t *testing.T, owner *localsession.Owner) (*peer, error) {
 	t.Helper()
-	record, err := records.Open()
+	h, err := owner.Reserve()
 	if err != nil {
 		return nil, err
 	}
-	started := false
+	attached := false
 	defer func() {
-		if !started {
-			record.Close()
+		if !attached {
+			_, _ = owner.Stop(context.Background(), h, context.Canceled)
 		}
 	}()
 	exe, err := os.Executable()
@@ -65,78 +61,77 @@ func startPeer(t *testing.T, records *outputlog.Collection) (*peer, error) {
 		lifetime.Close()
 		return nil, err
 	}
-	started = true
-	ctx, stop := context.WithCancelCause(t.Context())
-	p := &peer{record: record, master: master, stop: stop, done: make(chan struct{})}
+	stream := &terminalOutput{reader: bufio.NewReaderSize(master, 256), master: master}
+	if err := owner.Attach(h, stream, lifetime); err != nil {
+		defer disarm()
+		return nil, errors.Join(err, lifetime.Close(), cmd.Wait(), master.Close())
+	}
+	attached = true
+	p := &peer{owner: owner, handle: h, master: master, reported: make(chan struct{})}
+	go func() {
+		defer close(p.reported)
+		defer disarm()
+		waitErr := cmd.Wait()
+		var exit localsession.Exit
+		if cmd.ProcessState == nil || !cmd.ProcessState.Exited() {
+			exit.Err = errors.Join(waitErr, errors.New("missing normal fixture exit"))
+		} else {
+			exit.Code = cmd.ProcessState.ExitCode()
+			exit.Stopped = exit.Code == canceledExit
+			if !exit.Stopped && waitErr != nil {
+				exit.Err = fmt.Errorf("peer exit %d: %w", exit.Code, waitErr)
+			}
+		}
+		if err := owner.Reaped(h, exit); err != nil {
+			t.Errorf("reporting peer exit: %v", err)
+		}
+	}()
 	t.Cleanup(func() {
-		stop(context.Canceled)
-		<-p.done
-		if p.fail != nil {
-			t.Errorf("fixture cleanup: %v", p.fail)
+		if _, err := owner.Stop(context.Background(), h, context.Canceled); err != nil {
+			t.Errorf("fixture cleanup: %v", err)
+			disarm()
+		}
+		select {
+		case <-p.reported:
+		case <-time.After(localsession.ShutdownLimit):
+			t.Error("fixture waiter did not return")
 		}
 	})
-	drained := make(chan error, 1)
-	go func() {
-		err := p.capture()
-		if err != nil {
-			stop(err)
-		}
-		drained <- err
-	}()
-	waited := make(chan error, 1)
-	go func() { waited <- cmd.Wait() }()
-	go func() {
-		defer close(p.done)
-		defer disarm()
-		var waitErr, pipeErr error
-		select {
-		case <-ctx.Done():
-			// The peer, not the test runner, owns and reaps the leaf.
-			pipeErr = lifetime.Close()
-			waitErr = <-waited
-		case waitErr = <-waited:
-			pipeErr = lifetime.Close()
-		}
-		at := time.Now()
-		readErr := <-drained
-		closeErr := master.Close()
-		p.fail = errors.Join(pipeErr, readErr, closeErr)
-		if cmd.ProcessState == nil || !cmd.ProcessState.Exited() {
-			p.fail = errors.Join(p.fail, waitErr, errors.New("missing normal fixture exit"))
-			record.Close()
-			return
-		}
-		p.code = cmd.ProcessState.ExitCode()
-		if p.code == canceledExit && ctx.Err() != nil {
-			p.cause = context.Cause(ctx)
-		} else if waitErr != nil {
-			p.fail = errors.Join(p.fail, fmt.Errorf("peer exit %d: %w", p.code, waitErr))
-		}
-		p.fail = errors.Join(p.fail, record.RecordExit(at, p.code))
-	}()
 	return p, nil
 }
 
-// The fixture emits at most five newline-terminated UTF-8 lines. Read complete
-// lines so multibyte text split across kernel reads is never appended in pieces.
-func (p *peer) capture() error {
-	reader := bufio.NewReaderSize(p.master, 256)
-	for n := 0; ; n++ {
-		line, err := reader.ReadSlice('\n')
-		if err != nil {
-			// Linux PTY masters report EIO when the last slave closes.
-			if len(line) == 0 && (errors.Is(err, io.EOF) || errors.Is(err, unix.EIO)) {
-				return nil
-			}
-			return fmt.Errorf("incomplete terminal line: %w", err)
+// Keep the fixed five-line protocol and PTY-specific EOF handling in tests.
+// The session component only receives the read/close side of this stream.
+type terminalOutput struct {
+	reader *bufio.Reader
+	master *os.File
+	lines  int
+}
+
+func (s *terminalOutput) Read(dst []byte) (int, error) {
+	line, err := s.reader.ReadSlice('\n')
+	if err != nil {
+		if len(line) == 0 && (errors.Is(err, io.EOF) || errors.Is(err, unix.EIO)) {
+			return 0, io.EOF
 		}
-		if n >= 5 {
-			return errors.New("unexpected terminal output")
-		}
-		if err := p.record.Append(string(line)); err != nil {
-			return err
-		}
+		return 0, fmt.Errorf("incomplete terminal line: %w", err)
 	}
+	s.lines++
+	if s.lines > 5 || len(line) > len(dst) {
+		return 0, errors.New("unexpected terminal output")
+	}
+	return copy(dst, line), nil
+}
+
+func (s *terminalOutput) Close() error { return s.master.Close() }
+
+func (p *peer) cursor(t *testing.T) *outputlog.Cursor {
+	t.Helper()
+	c, err := p.owner.Cursor(p.handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 func (p *peer) sendSample() error {
@@ -147,17 +142,13 @@ func (p *peer) sendSample() error {
 	return err
 }
 
-// Unlike a read deadline, the lifetime context requests cooperative release.
-// Report cancellation only if the peer acknowledged it with the fixed exit.
 func (p *peer) finish(ctx context.Context) error {
-	select {
-	case <-ctx.Done():
-		p.stop(ctx.Err())
-		<-p.done
-	case <-p.done:
+	result, err := p.owner.Wait(ctx, p.handle)
+	if ctx.Err() != nil && err == ctx.Err() && !result.Reaped {
+		result, err = p.owner.Stop(context.Background(), p.handle, ctx.Err())
 	}
-	if p.fail != nil {
-		return p.fail
+	if err != nil {
+		return err
 	}
-	return p.cause
+	return result.Cause
 }

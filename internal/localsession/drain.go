@@ -29,8 +29,12 @@ func drain(record *outputlog.Record, src io.Reader) error {
 				break
 			}
 		}
-		if cut > 0 {
-			if appendErr := record.Append(string(buf[:cut])); appendErr != nil {
+		if cut > 0 && record != nil {
+			if appendErr := record.Append(string(buf[:cut])); appendErr == outputlog.ErrClosed {
+				// Owner shutdown revokes readers immediately, but still drain
+				// the terminal until EOF or the bounded close interrupts it.
+				record = nil
+			} else if appendErr != nil {
 				return appendErr
 			}
 		}
@@ -52,7 +56,7 @@ func (o *scope) capture(e *entry, b *binding) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	b.readDone = true
-	if err != nil && !(o.closing && err == outputlog.ErrClosed) {
+	if err != nil {
 		b.err = errors.Join(b.err, err)
 		if b.exit == nil && b.request == nil {
 			b.request = err

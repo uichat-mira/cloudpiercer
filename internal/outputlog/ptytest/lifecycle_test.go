@@ -12,23 +12,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 )
 
-func newRecords(t *testing.T) *outputlog.Collection {
+func newRecords(t *testing.T) *localsession.Owner {
 	t.Helper()
-	records := outputlog.NewCollection(time.Now)
-	t.Cleanup(records.Close)
+	records := localsession.New()
+	t.Cleanup(func() {
+		if err := records.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
 	return records
 }
 
-func ready(t *testing.T, records *outputlog.Collection) (*peer, *outputlog.Cursor) {
+func ready(t *testing.T, records *localsession.Owner) (*peer, *outputlog.Cursor) {
 	t.Helper()
 	p, err := startPeer(t, records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cursor := p.record.Cursor()
+	cursor := p.cursor(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	page, err := cursor.ReadNext(ctx, nil)
@@ -51,8 +56,9 @@ func completedPage(t *testing.T, c *outputlog.Cursor, offset int, length *int, c
 
 func checkFinished(t *testing.T, p *peer, code int) {
 	t.Helper()
-	if p.fail != nil || p.code != code {
-		t.Fatalf("peer exit %d, want %d: %v", p.code, code, p.fail)
+	result, err := p.owner.Wait(t.Context(), p.handle)
+	if err != nil || !result.Reaped || result.Code != code {
+		t.Fatalf("peer exit %d, want %d: %v", result.Code, code, err)
 	}
 	if _, err := p.master.Stat(); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("PTY master still accessible: %v", err)
@@ -62,8 +68,8 @@ func checkFinished(t *testing.T, p *peer, code int) {
 	if code == 0 {
 		total = 5
 	}
-	completedPage(t, p.record.Cursor(), -1, nil, code, total, total-1, 0, reapedLine)
-	t.Logf("child Wait succeeded, peer exit %d, lifecycle cause %v, PTY closed", p.code, p.cause)
+	completedPage(t, p.cursor(t), -1, nil, code, total, total-1, 0, reapedLine)
+	t.Logf("child Wait succeeded, peer exit %d, lifecycle cause %v, PTY closed", result.Code, result.Cause)
 }
 
 func TestPTYNaturalExitAndPagination(t *testing.T) {
@@ -88,7 +94,7 @@ func TestPTYNaturalExitAndPagination(t *testing.T) {
 	completedPage(t, c, 1, new(1), 0, 5, 1, 3, echo)
 	completedPage(t, c, 0, nil, 0, 5, 3, 0, "line two", reapedLine)
 	completedPage(t, c, 0, nil, 0, 5, 5, 0)
-	completedPage(t, p.record.Cursor(), 0, nil, 0, 5, 0, 0, readyLine, echo, "line one", "line two", reapedLine)
+	completedPage(t, p.cursor(t), 0, nil, 0, 5, 0, 0, readyLine, echo, "line one", "line two", reapedLine)
 	t.Log("read deadline preserved the peer, UTF-8 round trip and five-line continuation/absolute/tail counts passed")
 }
 
@@ -128,12 +134,13 @@ func TestPTYOwnerReturnsEarly(t *testing.T) {
 		return
 	}
 	select {
-	case <-p.done:
+	case <-p.reported:
 	default:
 		t.Fatal("owner returned with unfinished work")
 	}
-	if p.cause != context.Canceled {
-		t.Fatalf("owner release: %v", p.cause)
+	result, err := p.owner.Wait(t.Context(), p.handle)
+	if err != nil || result.Cause != context.Canceled {
+		t.Fatalf("owner release: %+v, %v", result, err)
 	}
 	checkFinished(t, p, canceledExit)
 	completedPage(t, cursor, 0, nil, canceledExit, 2, 1, 0, reapedLine)
@@ -145,7 +152,7 @@ func TestPTYConcurrentCapacityAndReap(t *testing.T) {
 	natural, naturalCursor := ready(t, records)
 	// Fill the other slots in memory. Rejection happens before PTY setup.
 	for range outputlog.MaxActiveRecords - 2 {
-		if _, err := records.Open(); err != nil {
+		if _, err := records.Reserve(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -178,12 +185,14 @@ func TestPTYConcurrentCapacityAndReap(t *testing.T) {
 	completedPage(t, stoppedCursor, 0, nil, canceledExit, 2, 1, 0, reapedLine)
 	completedPage(t, naturalCursor, 0, nil, 0, 5, 1, 0, "echo 晨光 42", "line one", "line two", reapedLine)
 	for range 2 {
-		if _, err := records.Open(); err != nil {
+		if _, err := records.Reserve(); err != nil {
 			t.Fatalf("active slot not returned: %v", err)
 		}
 	}
 	full()
-	records.Close()
+	if err := records.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	for _, cursor := range []*outputlog.Cursor{stoppedCursor, naturalCursor} {
 		if _, err := cursor.Read(0, nil); err != outputlog.ErrClosed {
 			t.Fatalf("cursor after close: %v", err)
