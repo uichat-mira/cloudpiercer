@@ -1,0 +1,104 @@
+[
+  {
+    "name": "read_file",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "isUrl": {"type": "boolean", "default": false},
+        "offset": {"type": "number", "default": 0},
+        "length": {"type": "number", "default": 1000},
+        "sheet": {"type": "string"},
+        "range": {"type": "string"},
+        "options": {"type": "object", "additionalProperties": {}},
+        "origin": {"type": "string", "enum": ["ui", "llm"]}
+      },
+      "required": ["path"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Read File or URL", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": true}
+  },
+  {
+    "name": "start_search",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "pattern": {"type": "string"},
+        "searchType": {"type": "string", "enum": ["files", "content"], "default": "files"},
+        "filePattern": {"type": "string"},
+        "ignoreCase": {"type": "boolean", "default": true},
+        "maxResults": {"type": "integer", "minimum": 0},
+        "includeHidden": {"type": "boolean", "default": false},
+        "contextLines": {"type": "integer", "minimum": 0, "default": 5},
+        "timeout_ms": {"type": "integer", "minimum": 0},
+        "earlyTermination": {"type": "boolean"},
+        "literalSearch": {"type": "boolean", "default": false},
+        "origin": {"type": "string", "enum": ["ui", "llm"]}
+      },
+      "required": ["path", "pattern"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Start Search", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "get_more_search_results",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {"type": "string"},
+        "offset": {"type": "integer", "default": 0},
+        "length": {"type": "integer", "minimum": 1, "default": 100}
+      },
+      "required": ["sessionId"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Get Search Results", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "stop_search",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {"type": "string"}
+      },
+      "required": ["sessionId"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Stop Search", "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "list_searches",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "List Active Searches", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "edit_block",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file_path": {"type": "string"},
+        "old_string": {"type": "string"},
+        "new_string": {"type": "string"},
+        "expected_replacements": {"type": "number", "default": 1},
+        "range": {"type": "string"},
+        "content": {},
+        "options": {"type": "object", "additionalProperties": {}},
+        "origin": {"type": "string", "enum": ["ui", "llm"]}
+      },
+      "required": ["file_path"],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {"title": "Edit Block", "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
+  }
+]

@@ -1,0 +1,127 @@
+//go:build linux || darwin || windows
+
+// Package localprovider connects a single host-owned dcgrant to one in-memory
+// MCP client. It has no Device, transport selection or runtime entry point.
+package localprovider
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"slices"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/uichat-mira/cloudpiercer/internal/localfs"
+	"github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant"
+)
+
+// Six entries from docs/evidence/rel014/catalog.json, Desktop Commander v0.3.5,
+// d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b. MIT © 2024-2025 Eduard Ruzga
+// and Desktop Commander Contributors. See docs/evidence/rel016/LICENSE.
+//
+//go:embed catalog.json
+var catalog []byte
+
+// Connect borrows a dedicated, immutable grant from dcgrant.Prepare. Never
+// share it across consumers. The host must drain both SDK endpoints using
+// the returned close function before closing the grant and its snapshots.
+func Connect(ctx context.Context, g *dcgrant.Grant) (*mcp.ClientSession, func() error, error) {
+	s, err := newServer(g)
+	if err != nil {
+		return nil, nil, err
+	}
+	return connect(ctx, s)
+}
+
+func connect(ctx context.Context, s *mcp.Server) (*mcp.ClientSession, func() error, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	a, b := mcp.NewInMemoryTransports()
+	ss, err := s.Connect(ctx, a, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "local-host", Version: "0.0.1"}, nil)
+	cs, err := client.Connect(ctx, b, nil)
+	if err != nil {
+		return nil, nil, errors.Join(err, ss.Close())
+	}
+	return cs, func() error { return errors.Join(cs.Close(), ss.Close()) }, nil
+}
+
+type operations struct{ grant *dcgrant.Grant }
+
+func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
+	if g == nil || g.Files == nil || len(g.Tools) == 0 {
+		return nil, fs.ErrPermission
+	}
+	var tools []mcp.Tool
+	if err := json.Unmarshal(catalog, &tools); err != nil {
+		return nil, err
+	}
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer-local", Version: "0.0.1"}, nil)
+	op := operations{g}
+	registered := 0
+	for i := range tools {
+		t := &tools[i]
+		if !slices.Contains(g.Tools, t.Name) {
+			continue
+		}
+		switch t.Name {
+		case "read_file":
+			t.Description = "Read a page of local text within the granted directories. No URL or document options."
+			s.AddTool(t, op.read)
+		case "edit_block":
+			t.Description = "Exact replacement in an existing local text file. Supply old_string and new_string."
+			s.AddTool(t, op.edit)
+		case "start_search":
+			t.Description = "Search one granted root for simple filenames or plain text, ignoring case. Returns a bounded snapshot."
+			s.AddTool(t, op.start)
+		case "get_more_search_results":
+			t.Description = "Read a page from a local search snapshot. Paths are relative to the search root."
+			s.AddTool(t, op.page)
+		case "list_searches":
+			t.Description = "List search IDs for this grant."
+			s.AddTool(t, op.list)
+		case "stop_search":
+			t.Description = "Stop a local search or release its snapshot."
+			s.AddTool(t, op.stop)
+		default:
+			return nil, errors.ErrUnsupported
+		}
+		registered++
+	}
+	// Like gateway.CheckCatalog, never present a partial grant as ready.
+	if registered != len(g.Tools) {
+		return nil, errors.ErrUnsupported
+	}
+	return s, nil
+}
+
+// Keep tool errors distinct from SDK call failures. Never forward filesystem
+// errors, decoder diagnostics or request data in an error response.
+func answer(text string, err error) (*mcp.CallToolResult, error) {
+	switch {
+	case err == nil:
+	case errors.Is(err, context.Canceled):
+		return nil, context.Canceled
+	case errors.Is(err, context.DeadlineExceeded):
+		text = "Local operation timed out."
+	case errors.Is(err, fs.ErrPermission):
+		text = "Access denied."
+	case errors.Is(err, fs.ErrNotExist):
+		text = "File or search not found."
+	case errors.Is(err, fs.ErrInvalid):
+		text = "Invalid arguments."
+	case errors.Is(err, errors.ErrUnsupported):
+		text = "Unsupported local operation or option."
+	case errors.Is(err, localfs.ErrFileLimit), errors.Is(err, localfs.ErrSearchLimit):
+		text = "Local limit exceeded."
+	default:
+		text = "Local operation failed."
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: err != nil}, nil
+}
