@@ -77,3 +77,41 @@ go test -race -count=1 -v -run '^TestSearch(Text|FileNames)' ./internal/localfs 
 首次 vet 发现字节迭代与 rune 类型不符，改为逐码点解码后 vet 通过。race 定向测试两包通过（localfs 1.041s，dcgrant 1.945s）。除五组差分外，覆盖已有文件名回归、相邻命中和上下文重叠、默认窗口、摘要、链接排除、授权拒绝、预取消、无效输入、非文本和文件数、单文件、总量、行长、行数、输出字节超限后无部分结果。
 
 未实测运行中取消时延、超时、并发目录变更、峰值内存、其他平台或全仓回归。未覆盖完整 rg 正则、glob、ignore、编码和长行行为。无搜索会话、翻页或 MCP 接线，未进行整卡验收。
+
+## Go 第三批 · 已完成的搜索快照与分页
+
+基线 `77c638153bee6de6332bbc792bfeed8aa016f9ca`，代码和测试 `c020459a5a0569788771dda4d69502c08f8cda6c`。沿用上文固定的 DC v0.3.5 和 [MIT 许可](../rel016/LICENSE)。分页依据为 [readSearchResults](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/search-manager.ts#L396-L442) 和 [searchResultsAnswer](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/handlers/search-answers.ts#L142-L193)。
+
+[本地入口](../../../internal/localfs/dcgrant/search_sessions.go) 在调用线程内复用前两批搜索。仅成功完成后返回随机 ID，零命中也保留空快照。开始、读页、列举和停止分别校验 `start_search`、`get_more_search_results`、`list_searches` 和 `stop_search`。每个 [Grant](../../../internal/localfs/dcgrant/prepare.go) 独占一份[快照表](../../../internal/localfs/dcgrant/search_store.go)。不同对象即使授权同一目录也只能列出自己的 ID，读或停其他对象的 ID 与不存在时均返回 `fs.ErrNotExist`。浅拷贝对象没有会话访问权。
+
+本批选择以下本地资源上限，未将这些数值作为 DC 的行为保证。
+
+- 每个 Grant 最多 8 个名额，包括尚未完成的扫描。满额直接拒绝。扫描沿用原目录、文件和输出上限，另加 5 秒 context 期限，更早的调用方期限优先。失败、取消或快照超限不发布 ID，释放预留名额。
+- 每份最多 1024 条展示，相对路径和匹配或上下文文本合计最多 256 KiB。每个 Grant 至多保留 8192 条、2 MiB 的这两类字符串，未计结构和临时内存。分页返回切片副本，修改结果或后续修改文件都不影响快照。
+- 从完成起固定保留 5 分钟，读页不续期，与 DC 按最后读取时间清理有差异。到期由进程内定时器回收，访问时也检查期限。`StopSearch` 释放单份快照，`Grant.Close` 清空快照并停止定时器。没有后台扫描进程。
+
+### 分页实测
+
+[入口测试](../../../internal/localfs/dcgrant/search_sessions_linux_test.go) 从同一份 [linux.jsonl](linux.jsonl) 还原合成目录。六组各核对 `page(0,20)`、`first(0,1)`、`next(1,1)`、`empty(20,2)` 四次读页，24 次均与原件的四个计数字段一致。完整页按文件和行号排序比对各行，分页位置与 Go 同一快照的顺序逐项核对。未要求复现 DC 并行遍历顺序，未重跑 DC。
+
+`totalMatches` 只计命中，`totalResults` 包含上下文，`returnedCount` 是本页条数，`hasMoreResults` 表示页尾之后仍有展示条目。下表中各页列按“返回条数 / 是否还有下一页”记录。
+
+| 样本 | 命中 | 展示 | first | next | empty |
+| --- | ---: | ---: | --- | --- | --- |
+| file-glob | 4 | 4 | 1 / 是 | 1 / 是 | 0 / 否 |
+| content-default | 2 | 2 | 1 / 是 | 1 / 否 | 0 / 否 |
+| content-hidden | 4 | 4 | 1 / 是 | 1 / 是 | 0 / 否 |
+| content-glob | 3 | 3 | 1 / 是 | 1 / 是 | 0 / 否 |
+| content-no-match | 0 | 0 | 0 / 否 | 0 / 否 | 0 / 否 |
+| content-context | 1 | 3 | 1 / 是 | 1 / 是 | 0 / 否 |
+
+Debian 13、Linux amd64、Go 1.27.5，已缓存依赖，`GOPROXY=off`。仓库根执行以下命令。
+
+```sh
+go vet ./internal/localfs ./internal/localfs/dcgrant
+go test -race -count=1 -v -run '^Test(Search(Session|Text|FileNames)|Prepare$|DirectoryGrant$)' ./internal/localfs ./internal/localfs/dcgrant
+```
+
+vet 退出 0，定向 race 两包通过（localfs 1.130s，dcgrant 2.303s）。包括文件名及五组正文回归、授权准备与关闭、跨对象隔离、各工具授权、稳定页、16 个并发申请争用 8 个名额、失败与手动释放、行数及字节上限。使用 `testing/synctest` 的模拟时钟验证到期和不同创建时间的隔离。默认页长 100、负偏移按尾部条数读取且忽略正页长、极端整数与零页长拒绝由 Go 用例验证。
+
+只交付已完成快照。未实现按 ID 中断运行中的搜索，未实测扫描中取消、阻塞 I/O 的超时延迟、峰值内存或其他平台。未接入 MCP、网关、设备、身份或传输层，未验证消费者级隔离、公开文本格式或全仓验收。
