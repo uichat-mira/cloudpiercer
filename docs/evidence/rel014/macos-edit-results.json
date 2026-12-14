@@ -1,0 +1,43 @@
+{
+  "suite": "suite",
+  "node": "v26.13.1",
+  "platform": "darwin",
+  "started": "2026-12-14T23:34:54.465Z",
+  "summary": {
+    "files": 3,
+    "passed": 3,
+    "failed": 0,
+    "skippedChecks": 0,
+    "duration": 655
+  },
+  "files": [
+    {
+      "file": "./test-edit-block-line-endings.js",
+      "path": "test/test-edit-block-line-endings.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 276,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-edit-block-occurrences.js",
+      "path": "test/test-edit-block-occurrences.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 205,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-edit-block-overlapping-matches.js",
+      "path": "test/test-edit-block-overlapping-matches.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 169,
+      "skipped": [],
+      "tests": []
+    }
+  ],
+  "excluded": []
+}

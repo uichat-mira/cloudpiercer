@@ -59,6 +59,8 @@
 
 ## 3. 可执行行为基线与取舍
 
+2026-12-15 的[上游测试资产索引与 Mac 实测](evidence/rel014/README.md)记录固定上游 395 个资产及其初筛、已知证据、原版编辑脚本复验和 Go 重放；静态索引不等于语义审阅或通过率。公共差分入口由 REL-031 承接。
+
 - **文件与路径**。操作授权来自经过校验的本地目录和逐工具 grant；用路径组件而非字符串前缀判断归属。既有根必须规范化，禁止文件系统根、凭据、配置、Provider 状态和可执行文件重叠；新建目标校验实际父目录，移动同时检查两端。固定 DC 的 validatePath 展开 home 后以进程 cwd 解析相对路径；当前受管 Device 将 cwd 设为第一个授权目录。Go 沿用这一基准，解析结果仍需经过同一授权检查。保留 Windows junction/reparse point 与 Unix 链接差异；实际打开对象与检查对象的一致性需实机验证。保留文本读页、目录深度、部分读取错误以及数量/大小边界；请求声明“无限”不取消传输、内存和在途请求的上限。路径测试入口为 [DC 允许目录测试](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/test/test-allowed-directories.js)、[链接测试](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/test/test-allowed-directories-symlink.js)及[一期 grant 校验](../internal/dc/config.go)。
 - **通用二进制字节往返是二期增量。** [固定 DC 的 BinaryFileHandler](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/utils/files/binary.ts) 对通用二进制读取返回说明文本，直接写入抛错。REL-016 负责显式选择字节模式的 API 与广告方式。原文本工具的 schema、默认行为和响应继续按冻结快照验收；省略字节选择、文件扩展名或内容探测均不得触发新模式。读沿用对应本地读 grant，写沿用对应本地写 grant，复用 REL-015 的授权路径和受保护对象校验。仅处理本机已授权普通文件，禁用 URL、外部代理、进程后备和跨设备直传。
 - **给 REL-016 的单一建议。** 每次完整读或完整替换一个文件。采用带标准填充、无空白的 RFC 4648 标准 Base64，单次原始数据上限 **1 MiB（1,048,576 字节）**，对应 Base64 数据最多 **1,398,104 个 ASCII 字符**。读以有界方式识别超限，返回一次编码的数据和原始字节数；写在分配或解码前检查编码长度，严格校验格式、填充和解码后的字节数。空载荷代表零字节。完整请求和结果另受现行帧上限约束，即使载荷合格也不能放宽帧检查。此建议不依赖分块、追加或断点续传；原文本 append 仍按既有合同验收。

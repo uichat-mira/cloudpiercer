@@ -1,0 +1,98 @@
+Darwin arm64
+v26.13.1
+11.20.0
+[1m[36m===== DESKTOP COMMANDER TEST RUNNER =====[0m
+[34mStarting test execution at 2026-12-14T23:34:54.464Z[0m
+
+
+[36m===== Running tests =====[0m
+
+[34mFound 3 test files:[0m
+  - ./test-edit-block-line-endings.js
+  - ./test-edit-block-occurrences.js
+  - ./test-edit-block-overlapping-matches.js
+
+
+[36mRunning test module: ./test-edit-block-line-endings.js[0m
+✓ Setup: created test directory and files
+=== edit_block Line Ending Tests ===
+
+
+Test 1: LF line endings (Unix/Linux)
+✓ LF line endings test passed
+
+Test 2: CRLF line endings (Windows)
+✓ CRLF line endings test passed
+
+Test 3: CR line endings (Old Mac)
+✓ CR line endings test passed
+
+Test 4: Mixed line endings
+✓ Mixed line endings test passed
+
+Test 5: Context-aware replacement across line ending types
+✓ Context-aware replacement test passed
+
+Test 6: Performance with large files
+✓ Performance test passed (LF: 1ms, CRLF: 1ms)
+
+Test 7: Edge cases
+✓ Edge cases test passed
+
+✅ All edit_block line ending tests passed!
+✓ Teardown: test directory cleaned up and config restored
+[32m✓ Test passed: ./test-edit-block-line-endings.js (276ms)[0m
+
+[36mRunning test module: ./test-edit-block-occurrences.js[0m
+✓ Setup: created test directory and files
+=== edit_block Multiple Occurrences Tests ===
+
+
+Test 1: More occurrences than expected
+✓ Test correctly failed with more occurrences than expected
+
+Test 2: Fewer occurrences than expected
+✓ Test correctly failed with fewer occurrences than expected
+
+Test 3: Exactly the right number of occurrences
+✓ Test succeeded with exact number of occurrences
+
+Test 4: Context-specific replacements
+✓ Test succeeded with context-specific replacements
+
+Test 5: Non-existent pattern
+✓ Test correctly handled non-existent pattern
+
+Test 6: Empty search string
+✓ Test correctly rejected empty search string
+
+✅ All edit_block multiple occurrences tests passed!
+✓ Teardown: test directory cleaned up and config restored
+[32m✓ Test passed: ./test-edit-block-occurrences.js (205ms)[0m
+
+[36mRunning test module: ./test-edit-block-overlapping-matches.js[0m
+✅ expected_replacements 2 where only 1 replacement is possible is refused and leaves the file alone, got "Expected 2 occurrences but found 1 in /var/folders/fb/9xrmkmd55534jz_116_6vlg400", file "start();\nretry();\nretry();\nretry();\ndone();\n"
+✅ expected_replacements 1 (the 1 replacement possible) replaces the first match, got "[Reading 5 lines from start (total: 5 lines, 0 remaining)]\n\nstart();\nretryTwice(", file "start();\nretryTwice();\nretry();\ndone();\n"
+[32m✓ Test passed: ./test-edit-block-overlapping-matches.js (169ms)[0m
+
+[1m[36m===== TEST SUMMARY =====[0m
+
+[1mOverall Results:[0m
+  Total tests:     3
+  [32m✓ Passed:        3[0m
+  [32m✗ Failed:        0[0m
+  [32m⚠️  Skipped checks: 0[0m
+  Total duration:  650ms (0.7s)
+
+[1mPerformance Summary:[0m
+  Average test duration: 217ms
+  Fastest test: ./test-edit-block-overlapping-matches.js (169ms)
+  Slowest test: ./test-edit-block-line-endings.js (276ms)
+
+[32m[1m🎉 ALL TESTS PASSED! 🎉[0m
+[32mAll 3 tests completed successfully.[0m
+
+[36m===== Test run completed =====[0m
+
+Reports: ../upstream-edit-results/junit.xml, results.json, results.tap
+[34mTotal execution time: 657ms (0.7s)[0m

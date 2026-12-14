@@ -1,0 +1,69 @@
+Darwin arm64
+go version go1.27.5 darwin/arm64
+=== RUN   TestEditExactOracle
+=== RUN   TestEditExactOracle/line-endings/01
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/02
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/03
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/04
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/05
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/06
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/07
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/08
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/09
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/10
+    edit_test.go:115: no exact match: unchanged, DC fuzzy response deferred
+=== RUN   TestEditExactOracle/line-endings/11
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/line-endings/12
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/01
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/occurrences/02
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/occurrences/03
+    edit_test.go:125: exact x4: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/04
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/05
+    edit_test.go:125: exact x1: identical preview and file bytes
+=== RUN   TestEditExactOracle/occurrences/06
+    edit_test.go:115: no exact match: unchanged, DC fuzzy response deferred
+=== RUN   TestEditExactOracle/occurrences/07
+    edit_test.go:94: empty search: ZodError -> invalid argument, unchanged
+=== RUN   TestEditExactOracle/overlapping-matches/01
+    edit_test.go:120: count mismatch: identical text, unchanged
+=== RUN   TestEditExactOracle/overlapping-matches/02
+    edit_test.go:125: exact x1: identical preview and file bytes
+--- PASS: TestEditExactOracle (0.15s)
+    --- PASS: TestEditExactOracle/line-endings/01 (0.02s)
+    --- PASS: TestEditExactOracle/line-endings/02 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/03 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/04 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/05 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/06 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/07 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/08 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/09 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/10 (0.00s)
+    --- PASS: TestEditExactOracle/line-endings/11 (0.01s)
+    --- PASS: TestEditExactOracle/line-endings/12 (0.01s)
+    --- PASS: TestEditExactOracle/occurrences/01 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/02 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/03 (0.01s)
+    --- PASS: TestEditExactOracle/occurrences/04 (0.01s)
+    --- PASS: TestEditExactOracle/occurrences/05 (0.01s)
+    --- PASS: TestEditExactOracle/occurrences/06 (0.00s)
+    --- PASS: TestEditExactOracle/occurrences/07 (0.00s)
+    --- PASS: TestEditExactOracle/overlapping-matches/01 (0.00s)
+    --- PASS: TestEditExactOracle/overlapping-matches/02 (0.01s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	1.096s
