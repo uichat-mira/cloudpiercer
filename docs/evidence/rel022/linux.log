@@ -1,0 +1,61 @@
+$ git rev-parse HEAD HEAD:internal
+878b6fc0583eb0eab2dc51cec41b6e66bcfa391f
+cd81530e701debb2d5168914edddefd005249f15
+$ git rev-parse :docs/evidence/rel022/benchmark_test.go
+00eb302aca6c1503885965cc575b57b9d8310601
+$ sha256sum docs/evidence/rel022/benchmark_test.go
+31b2d6583867aa32cba66cae70031ef763b7bbc7ce5b0044330a1715b200e3b1  docs/evidence/rel022/benchmark_test.go
+$ git diff --exit-code -- docs/evidence/rel022/benchmark_test.go
+$ git diff --exit-code HEAD -- cmd internal scripts go.mod go.sum .github
+$ git diff --cached --check
+$ date -u +%FT%TZ
+2026-12-14T14:02:50Z
+$ head -1 /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+$ uname -srmo
+Linux 6.18.64 x86_64 GNU/Linux
+$ id -u
+1000
+$ go version
+go version go1.27.5 linux/amd64
+$ go env GOOS GOARCH CGO_ENABLED GOTOOLCHAIN GOPROXY
+linux
+amd64
+1
+local
+off
+$ gofmt -l docs/evidence/rel022/benchmark_test.go
+$ go mod verify
+all modules verified
+$ go vet ./docs/evidence/rel022
+$ go test -race -v -count=1 -timeout=60s -run '^TestREL022Workload$' ./docs/evidence/rel022
+=== RUN   TestREL022Workload
+    benchmark_test.go:112: 8 files x 8192 bytes, 8 names, 8 matches, 8 rows
+--- PASS: TestREL022Workload (0.14s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/docs/evidence/rel022	1.333s
+$ go test -run '^$' -bench '^BenchmarkREL022$' -benchmem -cpu=1 -benchtime=500ms -count=5 -timeout=120s ./docs/evidence/rel022
+goos: linux
+goarch: amd64
+pkg: github.com/uichat-mira/cloudpiercer/docs/evidence/rel022
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkREL022/ReadFile         	    9913	     63105 ns/op	 129.82 MB/s	   28097 B/op	      19 allocs/op
+BenchmarkREL022/ReadFile         	   10000	     54973 ns/op	 149.02 MB/s	   28097 B/op	      19 allocs/op
+BenchmarkREL022/ReadFile         	   10000	     58288 ns/op	 140.54 MB/s	   28097 B/op	      19 allocs/op
+BenchmarkREL022/ReadFile         	   19047	     29705 ns/op	 275.77 MB/s	   28097 B/op	      19 allocs/op
+BenchmarkREL022/ReadFile         	   24868	     26396 ns/op	 310.35 MB/s	   28097 B/op	      19 allocs/op
+BenchmarkREL022/SearchFileNames  	   15661	     37698 ns/op	    3322 B/op	      72 allocs/op
+BenchmarkREL022/SearchFileNames  	   15422	     41051 ns/op	    3320 B/op	      72 allocs/op
+BenchmarkREL022/SearchFileNames  	   13900	     50333 ns/op	    3320 B/op	      72 allocs/op
+BenchmarkREL022/SearchFileNames  	   10000	     62452 ns/op	    3320 B/op	      72 allocs/op
+BenchmarkREL022/SearchFileNames  	   11767	     53241 ns/op	    3320 B/op	      72 allocs/op
+BenchmarkREL022/SearchText       	     168	   3551567 ns/op	  18.45 MB/s	   86218 B/op	     176 allocs/op
+BenchmarkREL022/SearchText       	     206	   2576739 ns/op	  25.43 MB/s	   86217 B/op	     176 allocs/op
+BenchmarkREL022/SearchText       	     260	   3323982 ns/op	  19.72 MB/s	   86216 B/op	     176 allocs/op
+BenchmarkREL022/SearchText       	     210	   2799076 ns/op	  23.41 MB/s	   86217 B/op	     176 allocs/op
+BenchmarkREL022/SearchText       	     278	   1838206 ns/op	  35.65 MB/s	   86218 B/op	     176 allocs/op
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/docs/evidence/rel022	9.446s
+$ date -u +%FT%TZ
+2026-12-14T14:03:17Z
+All checks above exited 0.

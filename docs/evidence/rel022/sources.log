@@ -1,0 +1,37 @@
+$ date -u +%FT%TZ
+2026-12-14T14:04:49Z
+$ git ls-remote --heads origin refs/heads/dev refs/heads/feat/phase2-go-provider
+0b46d0eabcde1f2da8df957c8e0113895fcd9b02	refs/heads/dev
+878b6fc0583eb0eab2dc51cec41b6e66bcfa391f	refs/heads/feat/phase2-go-provider
+$ git rev-parse HEAD
+878b6fc0583eb0eab2dc51cec41b6e66bcfa391f
+$ git rev-parse 63d863f4e7d61cac734b48214bdef4ae2b9e22fb:internal
+a9fe422915cdd4f3030ddb6002bab80bc45f1f4f
+$ git rev-parse dfd8837b8e212016c8dfc981ba498b71f7b21fc6:internal dfd8837b8e212016c8dfc981ba498b71f7b21fc6:internal/localprovider
+cd81530e701debb2d5168914edddefd005249f15
+9c210f023f215b7efa784cafed73f445b50b3f7f
+$ git rev-parse 878b6fc0583eb0eab2dc51cec41b6e66bcfa391f:scripts/test-offline-device-archives.py
+ad935e81012d652aaaecc8bd69413a22eaa2b69f
+$ git diff --exit-code 63d863f4e7d61cac734b48214bdef4ae2b9e22fb HEAD -- internal/localfs internal/dc
+$ git diff --exit-code dfd8837b8e212016c8dfc981ba498b71f7b21fc6 HEAD -- cmd internal go.mod go.sum
+$ git diff --exit-code 87adeb6ec0e3499cbf959a1e779782b5f21618c4 HEAD -- internal/localsession internal/outputlog
+$ git diff --exit-code a5527a8db59e5dd391d0084c06db5167d57a83bd 87adeb6ec0e3499cbf959a1e779782b5f21618c4 -- internal/localsession ':(exclude)*_test.go'
+$ git diff --exit-code 85cd0e703dd94d95179276625e2339acb866e625 HEAD -- internal/dc/runtime.go internal/gateway/bridge.go internal/gateway/ownership.go internal/gateway/progress.go
+$ git diff --exit-code 85cd0e703dd94d95179276625e2339acb866e625 0b46d0eabcde1f2da8df957c8e0113895fcd9b02 -- internal/dc/runtime.go internal/dc/config.go internal/gateway/bridge.go internal/gateway/ownership.go internal/gateway/progress.go
+$ git diff --name-only 85cd0e703dd94d95179276625e2339acb866e625 0b46d0eabcde1f2da8df957c8e0113895fcd9b02 -- internal/gateway/mid.go internal/gateway/registry.go cmd/cloudpiercer/pair_http.go
+cmd/cloudpiercer/pair_http.go
+internal/gateway/mid.go
+internal/gateway/registry.go
+$ git grep -nE '^var (fileTools|hostTools) =' 85cd0e703dd94d95179276625e2339acb866e625 HEAD -- internal/dc/config.go
+85cd0e703dd94d95179276625e2339acb866e625:internal/dc/config.go:30:var fileTools = []string{"read_file", "read_multiple_files", "write_file", "create_directory", "list_directory", "move_file", "get_file_info", "edit_block", "start_search", "get_more_search_results", "stop_search", "list_searches"}
+85cd0e703dd94d95179276625e2339acb866e625:internal/dc/config.go:34:var hostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes", "kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf"}
+HEAD:internal/dc/config.go:30:var fileTools = []string{"read_file", "read_multiple_files", "write_file", "create_directory", "list_directory", "move_file", "get_file_info", "edit_block", "start_search", "get_more_search_results", "stop_search", "list_searches"}
+HEAD:internal/dc/config.go:31:var hostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes"}
+$ git grep -nE '^func Benchmark' 85cd0e703dd94d95179276625e2339acb866e625 0b46d0eabcde1f2da8df957c8e0113895fcd9b02 HEAD -- '*.go'
+85cd0e703dd94d95179276625e2339acb866e625:internal/transport/frame_test.go:129:func BenchmarkFrameWrite(b *testing.B) {
+85cd0e703dd94d95179276625e2339acb866e625:internal/transport/frame_test.go:139:func BenchmarkFrameRead(b *testing.B) {
+0b46d0eabcde1f2da8df957c8e0113895fcd9b02:internal/transport/frame_test.go:129:func BenchmarkFrameWrite(b *testing.B) {
+0b46d0eabcde1f2da8df957c8e0113895fcd9b02:internal/transport/frame_test.go:139:func BenchmarkFrameRead(b *testing.B) {
+HEAD:internal/transport/frame_test.go:129:func BenchmarkFrameWrite(b *testing.B) {
+HEAD:internal/transport/frame_test.go:139:func BenchmarkFrameRead(b *testing.B) {
+All checks above exited 0. Repository sources only.
