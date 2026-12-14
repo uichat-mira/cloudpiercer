@@ -12,13 +12,13 @@ import (
 	"testing"
 )
 
-func TestSearchFileNamesOracle(t *testing.T) {
-	g, root := directoryGrant(t, "start_search")
+func searchOracle(t *testing.T, root string) *json.Decoder {
+	t.Helper()
 	f, err := os.Open("../../../docs/evidence/rel018/linux.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	t.Cleanup(func() { f.Close() })
 	d := json.NewDecoder(f)
 	var data struct{ Fixtures map[string]string }
 	if err := d.Decode(&data); err != nil || len(data.Fixtures) != 5 {
@@ -36,6 +36,12 @@ func TestSearchFileNamesOracle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return d
+}
+
+func TestSearchFileNamesOracle(t *testing.T) {
+	g, root := directoryGrant(t, "start_search")
+	d := searchOracle(t, root)
 	for {
 		var row struct {
 			Name         string

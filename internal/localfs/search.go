@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -22,16 +23,24 @@ var (
 	filenameExtension = regexp.MustCompile(`\.[a-zA-Z0-9]+$`)
 )
 
-// SearchFileNames returns slash-separated paths relative to one granted
-// directory. The caller must authorize start_search. Only a grant root can
-// start this first slice, so no request component is used to open a directory.
-func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]string, error) {
+func (r *Roots) searchRoot(dir string) (*os.Root, error) {
 	root, rel, err := r.locate(dir)
 	if err != nil {
 		return nil, err
 	}
 	if rel != "." {
 		return nil, errors.ErrUnsupported
+	}
+	return root, nil
+}
+
+// SearchFileNames returns slash-separated paths relative to one granted
+// directory. The caller must authorize start_search. Only a grant root can
+// start this first slice, so no request component is used to open a directory.
+func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]string, error) {
+	root, err := r.searchRoot(dir)
+	if err != nil {
+		return nil, err
 	}
 	if pattern == "" || len(pattern) > 255 {
 		return nil, fs.ErrInvalid
@@ -44,11 +53,31 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]str
 		glob = "*" + glob + "*"
 	}
 
-	// Share the listing's batched reads and whole-tree entry budget, without
-	// its display truncation or its treatment of links as their targets.
-	l := listing{root: root, remaining: maxEntries}
 	var matches []string
 	remaining := maxText
+	// A positive glob can admit a dotfile without entering dot directories.
+	err = walkSearchFiles(ctx, root, false, func(child, name string) error {
+		ok, err := path.Match(glob, strings.ToLower(name))
+		if err != nil || !ok {
+			return err
+		}
+		remaining -= len(child)
+		if remaining < 0 {
+			return errListLimit
+		}
+		matches = append(matches, filepath.ToSlash(child))
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return matches, nil
+}
+
+// Directory visibility is separate from each search's dotfile selection.
+// Keep the same grant and whole-tree listing budget across all visits.
+func walkSearchFiles(ctx context.Context, root *os.Root, hiddenDirs bool, visit func(child, name string) error) error {
+	l := listing{root: root, remaining: maxEntries}
 	var walk func(string, int) error
 	walk = func(parent string, depth int) error {
 		if depth > maxDepth {
@@ -72,31 +101,18 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]str
 			}
 			switch {
 			case info.IsDir():
-				// A positive filename glob can admit a dotfile without
-				// enabling traversal of dot directories (REL-018 file-glob).
-				if !strings.HasPrefix(name, ".") {
+				if hiddenDirs || !strings.HasPrefix(name, ".") {
 					if err := walk(child, depth+1); err != nil {
 						return err
 					}
 				}
 			case info.Mode().IsRegular():
-				ok, err := path.Match(glob, strings.ToLower(name))
-				if err != nil {
+				if err := visit(child, name); err != nil {
 					return err
-				}
-				if ok {
-					remaining -= len(child)
-					if remaining < 0 {
-						return errListLimit
-					}
-					matches = append(matches, filepath.ToSlash(child))
 				}
 			}
 		}
 		return nil
 	}
-	if err := walk(rel, 1); err != nil {
-		return nil, err
-	}
-	return matches, nil
+	return walk(".", 1)
 }
