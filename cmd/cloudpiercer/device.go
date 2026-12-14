@@ -114,7 +114,7 @@ func device(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	cmd, err := dc.Command(ctx, "node", *entry, realHome, realHome)
+	cmd, err := dc.Command(ctx, "node", *entry, realHome, realHome, "")
 	if err != nil {
 		return err
 	}

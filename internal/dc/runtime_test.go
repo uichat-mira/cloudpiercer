@@ -229,6 +229,25 @@ func TestGrantConfig(t *testing.T) {
 	if err := good.validate(); err != nil {
 		t.Fatal(err)
 	}
+	if good.WorkingDirectory != good.AllowedDirectories[0] {
+		t.Fatal("unexpected default working directory")
+	}
+	outside := t.TempDir()
+	fileOnly := valid
+	fileOnly.WorkingDirectory = outside
+	if err := fileOnly.validate(); err == nil {
+		t.Fatal("file-only working directory outside grant accepted")
+	}
+	host := valid
+	host.AllowHostExecution = true
+	host.WorkingDirectory = outside
+	if err := host.validate(); err != nil {
+		t.Fatal("explicit host working directory rejected", err)
+	}
+	host.WorkingDirectory = state
+	if err := host.validate(); err == nil {
+		t.Fatal("private state accepted as working directory")
+	}
 	cases := []Config{
 		{Entry: entry, Node: valid.Node, StateDir: state, Tools: valid.Tools},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories},

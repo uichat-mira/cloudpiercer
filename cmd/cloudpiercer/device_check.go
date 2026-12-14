@@ -43,7 +43,7 @@ func deviceCheck(ctx context.Context, args []string) error {
 		return err
 	}
 	// Construct the runtime command to reuse the pinned entry hash check.
-	if _, err := dc.Command(ctx, c.Node, c.Entry, c.StateDir, c.StateDir); err != nil {
+	if _, err := dc.Command(ctx, c.Node, c.Entry, c.StateDir, c.WorkingDirectory, c.ExecutionPath); err != nil {
 		return err
 	}
 	fmt.Printf("DEVICE_CHECK_OK platform=%s/%s provider=%s node=%q paired=%t\n", runtime.GOOS, runtime.GOARCH, dc.Version, c.Node, *paired != "")

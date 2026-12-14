@@ -53,7 +53,7 @@ func fixtureProvider(t *testing.T, ctx context.Context, entry, path string) *gat
 		if err := os.WriteFile(filepath.Join(dir, "config.json"), b, 0600); err != nil {
 			t.Fatal(err)
 		}
-		cmd, e := dc.Command(ctx, "node", entry, home, home)
+		cmd, e := dc.Command(ctx, "node", entry, home, home, "")
 		if e != nil {
 			t.Fatal(e)
 		}

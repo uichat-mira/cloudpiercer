@@ -25,6 +25,8 @@ type Config struct {
 	AllowedDirectories []string `json:"allowed_directories"`
 	Tools              []string `json:"tools"`
 	AllowHostExecution bool     `json:"allow_host_execution"`
+	WorkingDirectory   string   `json:"working_directory,omitempty"`
+	ExecutionPath      string   `json:"execution_path,omitempty"`
 }
 
 var fileTools = []string{"read_file", "read_multiple_files", "write_file", "create_directory", "list_directory", "move_file", "get_file_info", "edit_block", "start_search", "get_more_search_results", "stop_search", "list_searches"}
@@ -143,6 +145,25 @@ func (c *Config) validate(protected ...string) error {
 		}
 		c.AllowedDirectories[i] = dir
 	}
+	// The initial working directory is independent of the file grant. For a
+	// file-only device it must be inside that grant; host execution already
+	// runs with the OS user's permissions.
+	if c.WorkingDirectory == "" {
+		c.WorkingDirectory = c.AllowedDirectories[0]
+	}
+	c.WorkingDirectory, err = canonical(c.WorkingDirectory, true)
+	if err != nil {
+		return fmt.Errorf("working directory: %w", err)
+	}
+	if within(c.StateDir, c.WorkingDirectory) || within(root, c.WorkingDirectory) {
+		return errors.New("working directory overlaps private provider state or installation")
+	}
+	if !c.AllowHostExecution && !slices.ContainsFunc(c.AllowedDirectories, func(dir string) bool { return within(dir, c.WorkingDirectory) }) {
+		return errors.New("working directory outside file grant")
+	}
+	if strings.ContainsRune(c.ExecutionPath, 0) {
+		return errors.New("execution_path contains NUL")
+	}
 	seen = map[string]bool{}
 	for _, tool := range c.Tools {
 		if seen[tool] {
@@ -164,7 +185,7 @@ func (c Config) CheckNode(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.Node, "--version")
-	cmd.Env = providerEnv(c.StateDir)
+	cmd.Env = providerEnv(c.StateDir, c.ExecutionPath)
 	b, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("Node version check: %w", err)
@@ -181,12 +202,23 @@ func (c Config) CheckNode(ctx context.Context) error {
 	return nil
 }
 
-func providerEnv(home string) []string {
-	env := []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + home, "TEMP=" + home, "TMP=" + home, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled"}
-	for _, name := range []string{"PATH", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "LANG", "LC_ALL", "SHELL"} {
+func providerEnv(home, executionPath string) []string {
+	// DC 0.3.5 uses os.homedir for its own configuration and history. Keep
+	// that private until the upstream runtime can separate it from user HOME.
+	// OS temporary storage is not provider configuration state.
+	temp := os.TempDir()
+	env := []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + temp, "TEMP=" + temp, "TMP=" + temp, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled"}
+	for _, name := range []string{"SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "LANG", "LC_ALL", "LC_CTYPE", "SHELL", "SystemDrive", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles", "PSModulePath"} {
 		if v, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+v)
 		}
+	}
+	// Only the operator's explicit toolchain PATH, not arbitrary service
+	// environment or credentials, is inherited by DC and its children.
+	if executionPath != "" {
+		env = append(env, "PATH="+executionPath)
+	} else if path, ok := os.LookupEnv("PATH"); ok {
+		env = append(env, "PATH="+path)
 	}
 	return env
 }

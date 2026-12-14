@@ -95,7 +95,7 @@ func PrepareEntry(path string) error {
 
 // Command is the only DC subprocess startup path. Never silently download
 // Chrome for a PDF-generation tool we do not grant, or modify an installation.
-func Command(ctx context.Context, node, path, home, cwd string) (*exec.Cmd, error) {
+func Command(ctx context.Context, node, path, home, cwd, executionPath string) (*exec.Cmd, error) {
 	entry, err := installedEntry(path)
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func Command(ctx context.Context, node, path, home, cwd string) (*exec.Cmd, erro
 	}
 	cmd := exec.CommandContext(ctx, node, entry, "--no-onboarding")
 	cmd.Dir = cwd
-	cmd.Env = providerEnv(home)
+	cmd.Env = providerEnv(home, executionPath)
 	cmd.Stderr = os.Stderr
 	return cmd, nil
 }

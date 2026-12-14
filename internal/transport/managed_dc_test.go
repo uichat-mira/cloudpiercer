@@ -30,8 +30,18 @@ func TestManagedDCRegistry(t *testing.T) {
 		t.Skip("set CLOUDPIERCER_DC_ENTRY to installed pinned DC")
 	}
 	workspace, state := t.TempDir(), t.TempDir()
+	cwd := filepath.Join(workspace, "rel029-cwd")
+	if err := os.Mkdir(cwd, 0700); err != nil {
+		t.Fatal(err)
+	}
+	temp, pathMarker := t.TempDir(), t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	t.Setenv("TEMP", temp)
+	t.Setenv("TMP", temp)
+	t.Setenv("CLOUDPIERCER_REL029_SECRET", "rel029-test-secret-not-inherited")
+	executionPath := pathMarker + string(os.PathListSeparator) + os.Getenv("PATH")
 	cfgFile := filepath.Join(t.TempDir(), "dc.json")
-	cfgBytes, err := json.Marshal(dc.Config{Entry: entry, StateDir: state, AllowedDirectories: []string{workspace}, Tools: []string{"write_file", "read_file", "start_process", "read_process_output", "force_terminate", "start_search", "get_more_search_results", "list_sessions", "list_searches"}, AllowHostExecution: true})
+	cfgBytes, err := json.Marshal(dc.Config{Entry: entry, StateDir: state, AllowedDirectories: []string{workspace}, Tools: []string{"write_file", "read_file", "start_process", "read_process_output", "force_terminate", "start_search", "get_more_search_results", "list_sessions", "list_searches"}, AllowHostExecution: true, WorkingDirectory: cwd, ExecutionPath: executionPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +214,19 @@ func TestManagedDCRegistry(t *testing.T) {
 		}
 		return b.String()
 	}
+	// REL-029: the configured cwd and toolchain path reach an actual child
+	// process, while temp storage is not the provider home and service secrets
+	// are not inherited. Test markers are synthetic; no real credentials read.
+	command := `pwd -P; printf 'CP_TEMP=%s\nCP_PATH=%s\nCP_HOME=%s\nCP_SECRET=%s\n' "$TMPDIR" "$PATH" "$HOME" "$CLOUDPIERCER_REL029_SECRET"; node --version; git --version`
+	if runtime.GOOS == "windows" {
+		command = `Write-Output (Get-Location).Path; Write-Output ('CP_TEMP=' + $env:TEMP); Write-Output ('CP_PATH=' + $env:PATH); Write-Output ('CP_HOME=' + $env:USERPROFILE); Write-Output ('CP_SECRET=' + $env:CLOUDPIERCER_REL029_SECRET); node --version; git --version`
+	}
+	environment := good("call_device_tool", invoke("start_process", "", map[string]any{"command": command, "timeout_ms": 2000}))
+	gotEnvironment := textOf(environment)
+	if !strings.Contains(gotEnvironment, cfg.WorkingDirectory) || !strings.Contains(gotEnvironment, "CP_TEMP="+temp) || !strings.Contains(gotEnvironment, pathMarker) || !strings.Contains(gotEnvironment, "CP_HOME="+cfg.StateDir) || strings.Contains(gotEnvironment, "rel029-test-secret-not-inherited") || !strings.Contains(gotEnvironment, "git version") || !regexp.MustCompile("(?m)^v[0-9]+[.][0-9]+").MatchString(gotEnvironment) {
+		t.Fatalf("configured native child environment not observed: %s", gotEnvironment)
+	}
+	t.Log("REL-029: actual child cwd, configured PATH, OS temp, private DC home, Git/Node and synthetic secret exclusion verified")
 	// REL-028: routing/authorization failures have their own origin, while
 	// actual DC tool failures preserve the native MCP result and explanation.
 	assertRejected := func(args map[string]any, marker string) {

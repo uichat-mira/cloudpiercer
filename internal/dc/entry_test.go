@@ -35,7 +35,7 @@ func TestRejectUnknownEntry(t *testing.T) {
 	if err := PrepareEntry(entry); err == nil {
 		t.Fatal("unknown source patched")
 	}
-	if _, err := Command(context.Background(), "node", entry, t.TempDir(), t.TempDir()); err == nil {
+	if _, err := Command(context.Background(), "node", entry, t.TempDir(), t.TempDir(), ""); err == nil {
 		t.Fatal("unknown source launched")
 	}
 	got, err := os.ReadFile(entry)
@@ -63,7 +63,7 @@ func TestPreparePinnedEntry(t *testing.T) {
 	}
 	entry := entryFixture(t, data)
 	home := t.TempDir()
-	if _, err := Command(context.Background(), "node", entry, home, home); err == nil {
+	if _, err := Command(context.Background(), "node", entry, home, home, ""); err == nil {
 		t.Fatal("unprepared entry launched")
 	}
 	if err := PrepareEntry(entry); err != nil {
@@ -81,11 +81,16 @@ func TestPreparePinnedEntry(t *testing.T) {
 		t.Fatal("preparation not idempotent", err)
 	}
 	t.Setenv("CLOUDPIERCER_TEST_UNRELATED_SECRET", "fixture-only")
-	cmd, err := Command(context.Background(), "node", entry, home, home)
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	t.Setenv("TEMP", temp)
+	t.Setenv("TMP", temp)
+	cmd, err := Command(context.Background(), "node", entry, home, home, temp)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(cmd.Env, "HOME="+home) || !slices.Contains(cmd.Env, "USERPROFILE="+home) ||
+		!slices.Contains(cmd.Env, "TMPDIR="+temp) || !slices.Contains(cmd.Env, "TEMP="+temp) || !slices.Contains(cmd.Env, "PATH="+temp) ||
 		!slices.Contains(cmd.Env, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1") ||
 		!slices.Contains(cmd.Env, "DC_FLAG_URL=http://127.0.0.1:1/disabled") ||
 		slices.Contains(cmd.Env, "CLOUDPIERCER_TEST_UNRELATED_SECRET=fixture-only") {
@@ -122,7 +127,7 @@ func TestPreparedProviderRead(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd, err := Command(ctx, "node", entry, home, home)
+	cmd, err := Command(ctx, "node", entry, home, home, "")
 	if err != nil {
 		t.Fatal(err)
 	}

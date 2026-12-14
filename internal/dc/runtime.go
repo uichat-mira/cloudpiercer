@@ -40,7 +40,7 @@ func (c Config) Start(ctx context.Context) (*Instance, error) {
 		return nil, err
 	}
 	lifetime, cancel := context.WithCancel(ctx)
-	cmd, err := Command(lifetime, c.Node, c.Entry, home, c.AllowedDirectories[0])
+	cmd, err := Command(lifetime, c.Node, c.Entry, home, c.WorkingDirectory, c.ExecutionPath)
 	if err != nil {
 		cancel()
 		_ = os.RemoveAll(home)

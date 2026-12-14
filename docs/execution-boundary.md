@@ -18,6 +18,10 @@
 | registry.go 390–433、cmd/cloudpiercer/pair*.go | 通用 call_device_tool 的 MCP annotations 如实表达可能有副作用；外部消费端可能有自己的确认策略。配对/授权是设备所有者批准，不是逐命令审批。 | 保留协议声明与授权；未发现穿云另设逐命令审批、内容黑名单/白名单或参数静默降级。 |
 | cmd/cloudpiercer/{device,registry,server,smoke}.go、gateway.New；历史公网纵切 | 显式单 fixture/standalone 试验入口与真实集成测试仍有用途，不能被 hosted 模式隐式选中，fixture 只读、managed 需显式 registry。 | 不认定为已废弃的冗余治理；保留明确受限测试/自托管合同，不新增兼容分支。 |
 
+### REL-029 部分交付
+
+在固定 DC 不改动的前提下，已将 cwd 改为显式 `working_directory`（缺省第一授权目录），新增设备所有者可配置的 `execution_path`，传递原生系统/PowerShell 与 locale 环境字段，临时文件采用 Device OS temp，不再强制写入 DC generation HOME。授权、私有状态清理、遥测控制不变。具体配置和上游 HOME 阻塞见 [managed-dc.md](managed-dc.md#execution-environment-rel-029)。DC 0.3.5 的 `dist/config.js` 与 `utils/toolHistory.js` 均直接使用 `os.homedir()`，shell 子进程继承该环境；无独立状态配置。因此完整 HOME/USERPROFILE 与原用户应用配置恢复尚未交付，不以兼容壳或命令改写绕行。二期需要原生分离。
+
 ## DC 原生限制（上游，本期不修改）
 
 在 Mac 安装的 0.3.5 dist 中，tools/improved-process-tools.js:137–147 调用 command-manager.js:379–397；解析 Zsh 合法 glob (N) 失败返回 checker error，命令未执行。2026-12-14 已经通过生产 ChatGPT MCP 复现；不是 Server 拒绝。DC tools/filesystem.js validatePath 负责授权目录和路径；扩展名/Office/PDF handler 为上游能力差异。handlers/filesystem-handlers.js 默认读取 1000 行，写入 50 行仅提示（真实 61 行写入成功），对已有非空文件未指定 mode 时拒绝覆盖。search-manager.js 使用实际 ripgrep/Office 搜索、hidden/filter/pagination；terminal-manager.js 使用 native shell、进程环境、stdin、输出缓冲及上游 SSH 参数处理。上述均非穿云自行添加；二期须逐项区分授权、格式、可靠性及不应继承的行为。原生错误直接保留，不从自由文本猜测 errno、退出码或安全原因。
