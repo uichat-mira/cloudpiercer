@@ -491,6 +491,7 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	code := randomValue()
 	b.codes[sha256.Sum256([]byte(code))] = codeRecord{request: p.request, grant: g, expires: time.Now().Add(flowTTL)}
 	b.mu.Unlock()
+	slog.Info("OAuth consent callback issued", "result", "authorization_code")
 	b.redirect(w, r, p.request, "code", code)
 }
 func (b *Broker) authenticate(r *http.Request, f url.Values) *client {
@@ -644,6 +645,9 @@ func (b *Broker) removeGrant(g *grant) error {
 }
 
 func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
+	// Record outcome without request parameters, tokens, codes or callback URLs.
+	outcome := "invalid_request"
+	defer func() { slog.Info("OAuth token exchange", "outcome", outcome) }()
 	f, ok := form(w, r)
 	if !ok || !b.resourceMatches(f) || (f.Get("scope") != "" && f.Get("scope") != Scope) {
 		oauthError(w, "invalid_request", 400)
@@ -652,6 +656,7 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 	c := b.authenticate(r, f)
 	if c == nil {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Cloudpiercer"`)
+		outcome = "invalid_client"
 		oauthError(w, "invalid_client", 401)
 		return
 	}
@@ -676,9 +681,11 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 				err := b.removeGrant(previous)
 				b.mu.Unlock()
 				if err != nil {
+					outcome = "temporarily_unavailable"
 					oauthError(w, "temporarily_unavailable", 503)
 					return
 				}
+				outcome = "invalid_grant"
 				oauthError(w, "invalid_grant", 400)
 				return
 			}
@@ -689,23 +696,27 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		b.mu.Unlock()
+		outcome = "unsupported_grant_type"
 		oauthError(w, "unsupported_grant_type", 400)
 		return
 	}
 	b.mu.Unlock()
 	if g == nil || !b.app.checkLogin(r.Context(), g.login) {
+		outcome = "invalid_grant"
 		oauthError(w, "invalid_grant", 400)
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !b.grants[g] || g.ctx.Err() != nil || time.Until(g.login.ExpiresAt) < time.Second {
+		outcome = "invalid_grant"
 		oauthError(w, "invalid_grant", 400)
 		return
 	}
 	if mode == "authorization_code" {
 		record, ok := b.codes[key]
 		if !ok || record.grant != g || !record.expires.After(time.Now()) {
+			outcome = "invalid_grant"
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
@@ -713,30 +724,36 @@ func (b *Broker) token(w http.ResponseWriter, r *http.Request) {
 		if b.refresh[key] != g {
 			if b.spentRefresh[key] == g {
 				if err := b.removeGrant(g); err != nil {
+					outcome = "temporarily_unavailable"
 					oauthError(w, "temporarily_unavailable", 503)
 					return
 				}
 			}
+			outcome = "invalid_grant"
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
 		if len(g.spent) >= maxRefreshRotations {
 			if err := b.removeGrant(g); err != nil {
+				outcome = "temporarily_unavailable"
 				oauthError(w, "temporarily_unavailable", 503)
 				return
 			}
+			outcome = "invalid_grant"
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
 	}
 	result, err := b.mint(g)
 	if err != nil {
+		outcome = "temporarily_unavailable"
 		oauthError(w, "temporarily_unavailable", 503)
 		return
 	}
 	if mode == "authorization_code" {
 		delete(b.codes, key)
 	}
+	outcome = "success"
 	jsonReply(w, result, 200)
 }
 func (b *Broker) revoke(w http.ResponseWriter, r *http.Request) {

@@ -106,3 +106,27 @@ func TestProductNavigation(t *testing.T) {
 		t.Fatal("standalone advertised MID login")
 	}
 }
+
+func TestConsentCallbackPolicy(t *testing.T) {
+	const base = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	for _, tc := range []struct{ view, redirect, want string }{
+		{"oauth-consent", "https://chatgpt.com/connector_platform_oauth_redirect?x=1", base + " https://chatgpt.com"},
+		{"oauth-consent", "http://127.0.0.1:9876/callback", base + " http://127.0.0.1:9876"},
+		{"oauth-consent", "https://client.example:8443/cb", base + " https://client.example:8443"},
+		{"oauth-consent", "https://client.example/cb;script-src *", base + " https://client.example"},
+		{"oauth-consent", "https://client.example;script-src/cb", base},
+		{"oauth-consent", "https://user@client.example/cb", base},
+		{"oauth-consent", "http://client.example/cb", base},
+		{"oauth-consent", "javascript:alert(1)", base},
+		{"manage", "https://chatgpt.com/cb", base},
+	} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: tc.view, ConsentRedirect: tc.redirect})
+		if got := w.Header().Get("Content-Security-Policy"); got != tc.want {
+			t.Errorf("%q %q: CSP %q, want %q", tc.view, tc.redirect, got, tc.want)
+		}
+		if tc.view == "oauth-consent" && !strings.Contains(w.Body.String(), "action=\"/oauth/consent\"") {
+			t.Fatal("consent form must post locally")
+		}
+	}
+}

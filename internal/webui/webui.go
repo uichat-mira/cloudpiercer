@@ -8,6 +8,8 @@ import (
 	"embed"
 	"html/template"
 	"net/http"
+	"net/url"
+	"regexp"
 )
 
 //go:embed assets/*
@@ -39,8 +41,25 @@ type Page struct {
 	ConsentDevices                                                            []string
 }
 
-// Render keeps the original no-script policy. Only the exact same-origin
-// stylesheet and images are enabled; forms remain same-origin.
+// A consent form posts to this server, then redirects to the registered
+// OAuth client. Chromium applies form-action to that redirect as well.
+// Construct a single CSP source, never concatenate an untrusted URI.
+var callbackHost = regexp.MustCompile(`^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?$`)
+
+func callbackSource(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Fragment != "" || !callbackHost.MatchString(u.Host) || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	if u.Scheme == "http" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// Render keeps the no-script policy. Only a consent page permits the
+// registered client origin for the OAuth redirect; the form action itself
+// stays same-origin and the broker still validates Origin and proof.
 func Render(w http.ResponseWriter, status int, data Page) {
 	var body bytes.Buffer
 	if err := page.ExecuteTemplate(&body, "page.html", data); err != nil {
@@ -50,7 +69,13 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	csp := "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	if data.View == "oauth-consent" {
+		if source := callbackSource(data.ConsentRedirect); source != "" {
+			csp += " " + source
+		}
+	}
+	w.Header().Set("Content-Security-Policy", csp)
 	// Retain the exact Origin on native same-origin form submissions.
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if data.View == "manage" || data.View == "owner-setup" || data.View == "owner-login" || data.View == "owner-app" || data.View == "oauth-consent" {

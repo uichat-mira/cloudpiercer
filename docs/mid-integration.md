@@ -431,3 +431,25 @@ rejected. No unrendered, expired, forged, cross-origin or replayed form can
 complete authorization. A browser that loses the cookie only after the
 verified GET can complete that rendered form. PKCE, MID revalidation,
 device snapshot, explicit allow/deny and callback checks are unchanged.
+
+
+### REL-011-B cross-origin OAuth callback correction (2026-12-14)
+
+Production MID logs show successful upstream token exchange and two
+application-session reads before Cloudpiercer reported consent_expired.
+The grant store was unchanged. The previous browser fixture used a
+same-origin client callback, missing Chromium's enforcement of
+form-action on redirects from form submissions. With an independent
+HTTPS callback origin, the unmodified policy reproduced the blocked
+navigation and consumed consent.
+
+Only the consent page now permits the exact registered callback origin
+as an additional CSP form-action source. The HTML form still posts to
+Cloudpiercer; the broker validates the registered redirect URI, Origin,
+form proof, MID session and device snapshot as before. No wildcard,
+script permission, replay acceptance or longer session is introduced.
+The browser regression uses different hosts/ports, performs the
+authorization-code exchange, and rejects wrong PKCE and replay.
+Callback issuance and token exchange outcomes are logged without
+credentials, codes, request bodies or callback URLs. Live ChatGPT
+retest remains required.

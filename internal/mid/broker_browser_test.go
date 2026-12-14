@@ -85,17 +85,18 @@ func TestBrokerBrowser(t *testing.T) {
 	}
 	app.Register(mux)
 	b.Register(mux)
-	mux.HandleFunc("/client-callback", func(w http.ResponseWriter, r *http.Request) {
+	callback := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("code") == "" {
 			http.Error(w, "no code", 400)
 			return
 		}
 		w.Write([]byte("FIXTURE_CALLBACK_OK"))
-	})
+	}))
+	defer callback.Close()
 	public.StartTLS()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../scripts/oauth-browser.cjs", origin)
+	cmd := exec.CommandContext(ctx, "node", "../../scripts/oauth-browser.cjs", origin, strings.Replace(callback.URL, "127.0.0.1", "localhost", 1)+"/client-callback")
 	log, err := cmd.CombinedOutput()
 	t.Logf("%s", log)
 	if err != nil {
