@@ -155,13 +155,19 @@ func TestManagedDCRegistry(t *testing.T) {
 		if !ok {
 			t.Fatal("expected catalog text")
 		}
-		var tools []struct{ Name string }
+		var tools []*mcp.Tool
 		if err := json.Unmarshal([]byte(payload.Text), &tools); err != nil {
 			t.Fatal(err)
 		}
 		names := make([]string, 0, len(tools))
 		for _, tool := range tools {
 			names = append(names, tool.Name)
+			if tool.Name == "read_file" && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
+				t.Fatal("real DC read_file annotation lost during catalog routing")
+			}
+			if tool.Name == "write_file" && (tool.Annotations == nil || tool.Annotations.ReadOnlyHint || tool.Annotations.DestructiveHint == nil || !*tool.Annotations.DestructiveHint) {
+				t.Fatal("real DC write_file destructive annotation lost during catalog routing")
+			}
 		}
 		want := slices.Clone(cfg.Tools)
 		slices.Sort(names)

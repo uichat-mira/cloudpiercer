@@ -392,7 +392,12 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		Online bool   `json:"online"`
 	}
 	stringSchema := map[string]any{"type": "string", "minLength": 1}
-	s.AddTool(&mcp.Tool{Name: "list_devices", Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	// Describe the outer MCP operations, not the tools nested in their results.
+	// Arbitrary granted DC calls cannot inherit a read-only hint.
+	no, yes := false, true
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &no, IdempotentHint: true, OpenWorldHint: &no}
+	execution := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &yes, IdempotentHint: false, OpenWorldHint: &yes}
+	s.AddTool(&mcp.Tool{Name: "list_devices", Annotations: readOnly, Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ids := devices(ctx)
 		list := make([]deviceStatus, 0, len(ids))
 		for _, id := range ids {
@@ -405,7 +410,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		}
 		return jsonResult(list)
 	})
-	s.AddTool(&mcp.Tool{Name: "list_device_tools", Description: "Discover the actual granted DC tool schemas on an explicit device.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema}, "device_id")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(&mcp.Tool{Name: "list_device_tools", Annotations: readOnly, Description: "Discover the actual granted DC tool schemas on an explicit device.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema}, "device_id")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields, err := decodeRouteArgs(req.Params.Arguments, "device_id")
 		if err != nil {
 			return nil, err
@@ -432,7 +437,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		}
 		return result, err
 	})
-	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. Each credential owns its own DC handles. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(&mcp.Tool{Name: "call_device_tool", Annotations: execution, Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. Each credential owns its own DC handles. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields, err := decodeRouteFields(req.Params.Arguments, []string{"device_id", "name", "arguments"}, []string{"provider_generation"})
 		if err != nil {
 			return nil, err
