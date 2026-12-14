@@ -1,0 +1,68 @@
+$ git rev-parse HEAD
+08be8394a6a134b21d79eb8739323ee761bb7f72
+$ git hash-object scripts/prepare-device-release-offline.py
+8da1ad83de2ed2b49f5f9e26ca427037d17dcf17
+$ git hash-object scripts/test-offline-device-archives.py
+ad935e81012d652aaaecc8bd69413a22eaa2b69f
+$ mkdir "$work/scripts" "$work/versions"
+$ git show 0b46d0eabcde1f2da8df957c8e0113895fcd9b02:scripts/package-device.py > "$work/scripts/package-device.py"
+$ git show 0b46d0eabcde1f2da8df957c8e0113895fcd9b02:scripts/prepare-device-release.py > "$work/scripts/prepare-device-release.py"
+$ env -i "$py" -I -S -B -Werror -c 'import hashlib, pathlib, runpy, sys, types
+
+def local_only(event, args):
+    if event.startswith(("socket.", "subprocess.", "os.exec", "os.spawn", "os.system")):
+        raise AssertionError(event)
+
+sys.addaudithook(local_only)
+root = pathlib.Path(sys.argv[1])
+for name, pin in [
+    ("prepare-device-release.py", "4d95417dcda265032a78406648283e8fe78fa5cbacaba770446cd333aa4332af"),
+    ("package-device.py", "eb060843130bc397a65fcd35401ada0155c095583860358f15a90e4f4e3381eb")]:
+    assert hashlib.sha256((root / "scripts" / name).read_bytes()).hexdigest() == pin
+fixture = runpy.run_path("scripts/test-offline-device-archives.py")
+prepare = runpy.run_path(str(root / "scripts/prepare-device-release.py"))["prepare"]
+targets = prepare.__globals__["TARGETS"]
+assert tuple(sorted(f"{os}-{arch}" for os, arch in targets)) == fixture["TARGETS"]
+repo = "uichat-mira/cloudpiercer"
+v = fixture["CANDIDATE"]
+def responses(*args):
+    if args[1] == "--method":
+        assert "head_sha=" + v.revision in args
+        return {"workflow_runs": [{"id": 123, "head_sha": v.revision, "head_branch": "dev",
+                "event": "push", "conclusion": "success", "head_repository": {"full_name": repo}}]}
+    assert args == ("api", f"repos/{repo}/actions/runs/123/jobs?per_page=100")
+    return {"jobs": [{"name": "Mira Gate", "conclusion": "success"}]}
+def inert_files(args, check):
+    assert check and args[:-1] == ["gh", "run", "download", "123", "--repo", repo,
+                                  "--pattern", "cloudpiercer-device-*", "--dir"]
+    for target in fixture["TARGETS"]:
+        folder = pathlib.Path(args[-1]) / fixture["stem"](target)
+        folder.mkdir()
+        members = fixture["fixture_members"](v, target)
+        fixture["write_fixture"](folder, target, fixture["fixture_zip"](members))
+prepare.__globals__.update(gh_json=responses, subprocess=types.SimpleNamespace(run=inert_files))
+print("INERT handoff only: synthetic run, gate and download. No CI, build or external process.")
+prepare(repo, v.revision, root / "flat")
+assert len(list((root / "flat").iterdir())) == 10' "$work"
+INERT handoff only: synthetic run, gate and download. No CI, build or external process.
+verified cloudpiercer-device-darwin-amd64: 88b3c1ca7603d8a06f28688a24ef07d117266fbde0eb49c7eaaad104570a410f
+verified cloudpiercer-device-darwin-arm64: c700d4bdc8882882a678cd87f593e2e8854ce5e921098065c5fd7f5aae13a039
+verified cloudpiercer-device-linux-amd64: c91a73075d7417f2a5f9c51655d087f93f717f3e1c725d9804f0c540095977aa
+verified cloudpiercer-device-linux-arm64: e7e775a5deb2976070db1152c39c8546766f28724279b89ab66f912381d1b702
+verified cloudpiercer-device-windows-amd64: 6dd302f7b6a33fc52b5d3064d02aafa2d3e28f8e8b50140f4399a6212f22347a
+Prepared 10 assets from run 123 at cccccccccccccccccccccccccccccccccccccccc; no release created.
+$ env -i "$py" -I -S -B -Werror scripts/prepare-device-release-offline.py plan --source "$work/flat" --store "$work/versions" --revision cccccccccccccccccccccccccccccccccccccccc > "$work/plan.json"
+$ sha256sum < "$work/plan.json"
+f76a83a6b52a6a66307f13269a61309956a7001970a65288d4ca1672a34cbd84  -
+$ env -i "$py" -I -S -B -Werror scripts/prepare-device-release-offline.py candidate --source "$work/flat" --store "$work/versions" --revision cccccccccccccccccccccccccccccccccccccccc --tag device-v0.1.0-rc.1 --pin f76a83a6b52a6a66307f13269a61309956a7001970a65288d4ca1672a34cbd84
+{"archives":[{"arch":"amd64","bytes":530,"name":"cloudpiercer-device-v0.1.0-rc.1-darwin-amd64.zip","platform":"darwin","sha256":"88b3c1ca7603d8a06f28688a24ef07d117266fbde0eb49c7eaaad104570a410f"},{"arch":"arm64","bytes":530,"name":"cloudpiercer-device-v0.1.0-rc.1-darwin-arm64.zip","platform":"darwin","sha256":"c700d4bdc8882882a678cd87f593e2e8854ce5e921098065c5fd7f5aae13a039"},{"arch":"amd64","bytes":529,"name":"cloudpiercer-device-v0.1.0-rc.1-linux-amd64.zip","platform":"linux","sha256":"c91a73075d7417f2a5f9c51655d087f93f717f3e1c725d9804f0c540095977aa"},{"arch":"arm64","bytes":529,"name":"cloudpiercer-device-v0.1.0-rc.1-linux-arm64.zip","platform":"linux","sha256":"e7e775a5deb2976070db1152c39c8546766f28724279b89ab66f912381d1b702"},{"arch":"amd64","bytes":539,"name":"cloudpiercer-device-v0.1.0-rc.1-windows-amd64.zip","platform":"windows","sha256":"6dd302f7b6a33fc52b5d3064d02aafa2d3e28f8e8b50140f4399a6212f22347a"}],"manifest_sha256":"f76a83a6b52a6a66307f13269a61309956a7001970a65288d4ca1672a34cbd84","operation":"candidate","revision":"cccccccccccccccccccccccccccccccccccccccc","sha256sums_sha256":"c718034d08c7adfc64dfc818b16651ac7b9dd19a26a6cb1ae74f2dacfe6688cf","tag":"device-v0.1.0-rc.1"}
+$ cmp "$work/plan.json" "$work/versions/device-v0.1.0-rc.1/manifest.json"
+$ cd "$work/versions/device-v0.1.0-rc.1"
+$ sha256sum -c SHA256SUMS
+cloudpiercer-device-v0.1.0-rc.1-darwin-amd64.zip: OK
+cloudpiercer-device-v0.1.0-rc.1-darwin-arm64.zip: OK
+cloudpiercer-device-v0.1.0-rc.1-linux-amd64.zip: OK
+cloudpiercer-device-v0.1.0-rc.1-linux-arm64.zip: OK
+cloudpiercer-device-v0.1.0-rc.1-windows-amd64.zip: OK
+$ echo "REL-012 flat output accepted. INERT FIXTURES ONLY."
+REL-012 flat output accepted. INERT FIXTURES ONLY.

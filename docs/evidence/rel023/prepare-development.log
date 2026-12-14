@@ -1,0 +1,86 @@
+# Intermediate working tree. These two failures preceded the final code.
+$ python3 -I -S -B -Werror scripts/test-prepare-device-release-offline.py -v -k strict -k invalid -k promotion_from -k recheck -k identity -k stale
+test_invalid_intake_rejected_without_partial_output (__main__.OfflineRelease.test_invalid_intake_rejected_without_partial_output) ... ok
+test_no_promotion_from_partial_or_unrelated_reviews (__main__.OfflineRelease.test_no_promotion_from_partial_or_unrelated_reviews) ... ok
+test_recheck_candidate_at_promotion (__main__.OfflineRelease.test_recheck_candidate_at_promotion) ... ok
+test_stale_release_line_needs_a_fresh_plan (__main__.OfflineRelease.test_stale_release_line_needs_a_fresh_plan) ... ok
+test_strict_tags_history_and_conflicts (__main__.OfflineRelease.test_strict_tags_history_and_conflicts) ... FAIL
+test_version_identity_not_derived_from_the_folder_alone (__main__.OfflineRelease.test_version_identity_not_derived_from_the_folder_alone) ... ok
+
+======================================================================
+FAIL: test_strict_tags_history_and_conflicts (__main__.OfflineRelease.test_strict_tags_history_and_conflicts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/cloudpiercer/scripts/test-prepare-device-release-offline.py", line 249, in test_strict_tags_history_and_conflicts
+    fail(FIRST, "already exists")
+  File "/workspace/cloudpiercer/scripts/test-prepare-device-release-offline.py", line 234, in fail
+    self.cli("candidate", *self.plan_args(), "--tag", tag, "--pin", pin, error=reason)
+  File "/workspace/cloudpiercer/scripts/test-prepare-device-release-offline.py", line 54, in cli
+    self.assertIn(error, result.stderr.decode())
+AssertionError: 'already exists' not found in "usage: prepare-device-release-offline.py [-h]\n                                         {plan,candidate,promote,verify,rollback}\n                                         ...\nprepare-device-release-offline.py: error: [Errno 2] No such file or directory: '/tmp/tmp1utx89md/versions/device-v0.1.0-rc.1/manifest.json'\n"
+
+----------------------------------------------------------------------
+Ran 6 tests in 3.147s
+
+FAILED (failures=1)
+
+$ python3 -I -S -B -Werror scripts/test-prepare-device-release-offline.py -v -k strict
+test_strict_tags_history_and_conflicts (__main__.OfflineRelease.test_strict_tags_history_and_conflicts) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.208s
+
+OK
+
+$ python3 -I -S -B -Werror scripts/test-prepare-device-release-offline.py -v -k final_manifest -k mid_copy -k two_writers -k rc_counter
+test_final_manifest_reconstructs_reviewed_rc_without_store (__main__.OfflineRelease.test_final_manifest_reconstructs_reviewed_rc_without_store) ... FAIL
+test_mid_copy_failure_releases_only_its_own_files (__main__.OfflineRelease.test_mid_copy_failure_releases_only_its_own_files) ... ok
+test_rc_counter_uses_numbers_and_does_not_recycle (__main__.OfflineRelease.test_rc_counter_uses_numbers_and_does_not_recycle) ... ok
+test_same_tag_two_writers_only_one_winner (__main__.OfflineRelease.test_same_tag_two_writers_only_one_winner) ... ok
+
+======================================================================
+FAIL: test_final_manifest_reconstructs_reviewed_rc_without_store (__main__.OfflineRelease.test_final_manifest_reconstructs_reviewed_rc_without_store)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/cloudpiercer/scripts/test-prepare-device-release-offline.py", line 387, in test_final_manifest_reconstructs_reviewed_rc_without_store
+    self.verify(saved, FINAL, sha(changed), "candidate origin mismatch")
+  File "/workspace/cloudpiercer/scripts/test-prepare-device-release-offline.py", line 92, in verify
+    return self.cli("verify", "--source", folder, "--tag", tag, "--pin", pin, error=error)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cloudpiercer/scripts/test-prepare-device-release-offline.py", line 54, in cli
+    self.assertEqual(result.returncode, 2, result.stderr)
+AssertionError: 0 != 2 : b''
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.303s
+
+FAILED (failures=1)
+
+$ python3 -I -S -B -Werror scripts/test-prepare-device-release-offline.py -v -k final_manifest -k next_rc
+test_final_manifest_reconstructs_reviewed_rc_without_store (__main__.OfflineRelease.test_final_manifest_reconstructs_reviewed_rc_without_store) ... ok
+test_next_rc_promotion_and_recovery (__main__.OfflineRelease.test_next_rc_promotion_and_recovery) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.764s
+
+OK
+
+INERT ONLY: synthetic CI bytes and review decisions, no real acceptance or release.
+device-v0.1.0-rc.1 revision=cccccccccccccccccccccccccccccccccccccccc manifest_sha256=f76a83a6b52a6a66307f13269a61309956a7001970a65288d4ca1672a34cbd84
+  cloudpiercer-device-v0.1.0-rc.1-darwin-amd64.zip bytes=530 sha256=88b3c1ca7603d8a06f28688a24ef07d117266fbde0eb49c7eaaad104570a410f
+  cloudpiercer-device-v0.1.0-rc.1-darwin-arm64.zip bytes=530 sha256=c700d4bdc8882882a678cd87f593e2e8854ce5e921098065c5fd7f5aae13a039
+  cloudpiercer-device-v0.1.0-rc.1-linux-amd64.zip bytes=529 sha256=c91a73075d7417f2a5f9c51655d087f93f717f3e1c725d9804f0c540095977aa
+  cloudpiercer-device-v0.1.0-rc.1-linux-arm64.zip bytes=529 sha256=e7e775a5deb2976070db1152c39c8546766f28724279b89ab66f912381d1b702
+  cloudpiercer-device-v0.1.0-rc.1-windows-amd64.zip bytes=539 sha256=6dd302f7b6a33fc52b5d3064d02aafa2d3e28f8e8b50140f4399a6212f22347a
+device-v0.1.0-rc.2 revision=dddddddddddddddddddddddddddddddddddddddd manifest_sha256=802fdc1c254d6243c23127c158164b2e6078c04d4ee532beae5f35f51aa7ebde
+  cloudpiercer-device-v0.1.0-rc.2-darwin-amd64.zip bytes=530 sha256=829cb728c35dd7f673d31fd623de5fc16e527e1759dc2d56e09f3e2b1be5de43
+  cloudpiercer-device-v0.1.0-rc.2-darwin-arm64.zip bytes=530 sha256=6458e8a523cd9352d41bc886cc3adc0b53a6a220c345627e2f1b0abee7103294
+  cloudpiercer-device-v0.1.0-rc.2-linux-amd64.zip bytes=529 sha256=5083d9da24348facc0f59486455b53ca2a143fe5aa58bc2a89ba40f11e3b251f
+  cloudpiercer-device-v0.1.0-rc.2-linux-arm64.zip bytes=529 sha256=0a314acba6b4e2cf6df52be803424bd7d1f12bb365c939346e4b4b2a33423255
+  cloudpiercer-device-v0.1.0-rc.2-windows-amd64.zip bytes=539 sha256=677e74221ffe772158d5f62d803051b0b904b6231704e802b1c411ee468a3a8d
+device-v0.1.0 revision=dddddddddddddddddddddddddddddddddddddddd manifest_sha256=68f812c9dc2241e6aa4ede6ce3c00de60df8def359db2e8eb80f573e669bb72b
+  cloudpiercer-device-v0.1.0-darwin-amd64.zip bytes=530 sha256=829cb728c35dd7f673d31fd623de5fc16e527e1759dc2d56e09f3e2b1be5de43
+  cloudpiercer-device-v0.1.0-darwin-arm64.zip bytes=530 sha256=6458e8a523cd9352d41bc886cc3adc0b53a6a220c345627e2f1b0abee7103294
+  cloudpiercer-device-v0.1.0-linux-amd64.zip bytes=529 sha256=5083d9da24348facc0f59486455b53ca2a143fe5aa58bc2a89ba40f11e3b251f
+  cloudpiercer-device-v0.1.0-linux-arm64.zip bytes=529 sha256=0a314acba6b4e2cf6df52be803424bd7d1f12bb365c939346e4b4b2a33423255
+  cloudpiercer-device-v0.1.0-windows-amd64.zip bytes=539 sha256=677e74221ffe772158d5f62d803051b0b904b6231704e802b1c411ee468a3a8d

@@ -2,6 +2,8 @@
 
 [任务 #17](https://github.com/uichat-mira/cloudpiercer/issues/17) · [REL-012-B #6](https://github.com/uichat-mira/cloudpiercer/issues/6) · [二期合同](../../phase2-provider.md) · [测试代码](../../../scripts/test-offline-device-archives.py) · [原始结果](linux.log)
 
+后续的 [Device 版本化离线准备工具与实测](versions.md) 使用独立 SemVer 候选标签。本文保留早期合成归档证据和真机清单，原 `device-<SHA>` 仅作历史定位与回滚。
+
 **本次只验证合成归档。** 两份样本分别代表原生候选和前一版。损坏候选后，前一版五个归档可以单独重新核对，摘要保持不变。没有构建、解压、执行、安装或发布真实 Device，没有操作服务、凭据或设备。真实旧版可用性和实际回滚均待验，#17 未完成。
 
 ## 已实测

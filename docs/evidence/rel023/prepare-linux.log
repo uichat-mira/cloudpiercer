@@ -1,0 +1,148 @@
+$ git rev-parse HEAD
+08be8394a6a134b21d79eb8739323ee761bb7f72
+$ git rev-parse "$(git write-tree):scripts"
+03182d82dcfe87cbebbb391ab83449f0568f83fc
+$ git ls-files -s scripts/prepare-device-release-offline.py scripts/test-prepare-device-release-offline.py scripts/test-offline-device-archives.py
+100644 8da1ad83de2ed2b49f5f9e26ca427037d17dcf17 0	scripts/prepare-device-release-offline.py
+100644 ad935e81012d652aaaecc8bd69413a22eaa2b69f 0	scripts/test-offline-device-archives.py
+100644 2f7c128d5776bc7db25651b119387d13f95b841f 0	scripts/test-prepare-device-release-offline.py
+$ sha256sum scripts/prepare-device-release-offline.py scripts/test-prepare-device-release-offline.py scripts/test-offline-device-archives.py
+9f85c75f93d370e812bc88cf675448393d3b129a009e81fb7f6a208df692cb9f  scripts/prepare-device-release-offline.py
+e006728b84634bf063fbfa87ffea3b682c52c9e1173c84eeac0df6f1b13f890a  scripts/test-prepare-device-release-offline.py
+120b872d0ed710df6122ba1c92360002c76031120af0c417fc9f91dae6beeb35  scripts/test-offline-device-archives.py
+$ git diff --exit-code -- scripts
+$ git diff --exit-code HEAD -- . ':!scripts/prepare-device-release-offline.py' ':!scripts/test-prepare-device-release-offline.py' ':!docs/evidence/rel023'
+$ git diff --cached --check
+$ git ls-tree 0b46d0eabcde1f2da8df957c8e0113895fcd9b02 -- .github/workflows/ci.yml .github/workflows/device-release.yml scripts/package-device.py scripts/prepare-device-release.py docs/device-install.md
+100644 blob 9de3d7e42ea82c8fc5f41dc506040017c369b6d2	.github/workflows/ci.yml
+100644 blob 5a11e70e9f5aa464870ac2e7ac7f210d8997f9df	.github/workflows/device-release.yml
+100644 blob 610678336c2511254bebb33edf66a6c9a8228e2c	docs/device-install.md
+100644 blob 0c1795ae9070abc349984b3f967584886dfde1d1	scripts/package-device.py
+100644 blob 90b8d1ca4015c1b01f862db9d7cc0b64581efe0b	scripts/prepare-device-release.py
+$ git diff --exit-code 878b6fc0583eb0eab2dc51cec41b6e66bcfa391f -- scripts/test-offline-device-archives.py
+$ date -u +%FT%TZ
+2026-12-14T22:44:45Z
+$ head -1 /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+$ uname -srmo
+Linux 6.18.64 x86_64 GNU/Linux
+$ id -u
+1000
+$ env -i "$py" -I -S -B -Werror -c 'import sys,zlib;print(sys.version.split()[0], "zlib", zlib.ZLIB_RUNTIME_VERSION)'
+3.12.14 zlib 1.3.2
+$ env -i "$py" -I -S -B -Werror scripts/prepare-device-release-offline.py --help
+usage: prepare-device-release-offline.py [-h]
+                                         {plan,candidate,promote,verify,rollback}
+                                         ...
+
+Prepare Device assets offline. No build, extraction, Git, credentials or
+publication. Consume the flat output of REL-012 prepare-device-release.py at
+0b46d0e. Use a private, complete directory of versioned sets and independent
+review pins.
+
+positional arguments:
+  {plan,candidate,promote,verify,rollback}
+    plan                inspect five REL-012 pairs and print the next
+                        candidate manifest
+    candidate           stage an independently pinned plan in a new version
+                        directory
+    promote             stage the reviewed RC bytes under the final version
+    verify              verify a pinned version or legacy set without writing
+    rollback            copy a pinned known-good set unchanged to a new
+                        directory
+
+options:
+  -h, --help            show this help message and exit
+$ env -i "$py" -I -S -B -Werror scripts/test-prepare-device-release-offline.py -v
+test_final_manifest_reconstructs_reviewed_rc_without_store (__main__.OfflineRelease.test_final_manifest_reconstructs_reviewed_rc_without_store) ... ok
+test_first_candidate (__main__.OfflineRelease.test_first_candidate) ... ok
+test_invalid_intake_rejected_without_partial_output (__main__.OfflineRelease.test_invalid_intake_rejected_without_partial_output) ... ok
+test_legacy_recovery_independent_of_damaged_candidate (__main__.OfflineRelease.test_legacy_recovery_independent_of_damaged_candidate) ... ok
+test_mid_copy_failure_releases_only_its_own_files (__main__.OfflineRelease.test_mid_copy_failure_releases_only_its_own_files) ... ok
+test_next_rc_promotion_and_recovery (__main__.OfflineRelease.test_next_rc_promotion_and_recovery) ... ok
+test_no_promotion_from_partial_or_unrelated_reviews (__main__.OfflineRelease.test_no_promotion_from_partial_or_unrelated_reviews) ... ok
+test_rc_counter_uses_numbers_and_does_not_recycle (__main__.OfflineRelease.test_rc_counter_uses_numbers_and_does_not_recycle) ... ok
+test_recheck_candidate_at_promotion (__main__.OfflineRelease.test_recheck_candidate_at_promotion) ... ok
+test_same_tag_two_writers_only_one_winner (__main__.OfflineRelease.test_same_tag_two_writers_only_one_winner) ... ok
+test_stale_release_line_needs_a_fresh_plan (__main__.OfflineRelease.test_stale_release_line_needs_a_fresh_plan) ... ok
+test_strict_tags_history_and_conflicts (__main__.OfflineRelease.test_strict_tags_history_and_conflicts) ... ok
+test_version_identity_not_derived_from_the_folder_alone (__main__.OfflineRelease.test_version_identity_not_derived_from_the_folder_alone) ... ok
+test_version_transitions (__main__.OfflineRelease.test_version_transitions) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 6.091s
+
+OK
+
+INERT legacy device-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb sha256sums_sha256=2ddc59d451745b853d3238b9f1dcdeb91c481d94ec82e5bf2647ac76b04ccd13 10 original files preserved
+
+INERT ONLY: synthetic CI bytes and review decisions, no real acceptance or release.
+device-v0.1.0-rc.1 revision=cccccccccccccccccccccccccccccccccccccccc manifest_sha256=f76a83a6b52a6a66307f13269a61309956a7001970a65288d4ca1672a34cbd84
+  cloudpiercer-device-v0.1.0-rc.1-darwin-amd64.zip bytes=530 sha256=88b3c1ca7603d8a06f28688a24ef07d117266fbde0eb49c7eaaad104570a410f
+  cloudpiercer-device-v0.1.0-rc.1-darwin-arm64.zip bytes=530 sha256=c700d4bdc8882882a678cd87f593e2e8854ce5e921098065c5fd7f5aae13a039
+  cloudpiercer-device-v0.1.0-rc.1-linux-amd64.zip bytes=529 sha256=c91a73075d7417f2a5f9c51655d087f93f717f3e1c725d9804f0c540095977aa
+  cloudpiercer-device-v0.1.0-rc.1-linux-arm64.zip bytes=529 sha256=e7e775a5deb2976070db1152c39c8546766f28724279b89ab66f912381d1b702
+  cloudpiercer-device-v0.1.0-rc.1-windows-amd64.zip bytes=539 sha256=6dd302f7b6a33fc52b5d3064d02aafa2d3e28f8e8b50140f4399a6212f22347a
+device-v0.1.0-rc.2 revision=dddddddddddddddddddddddddddddddddddddddd manifest_sha256=802fdc1c254d6243c23127c158164b2e6078c04d4ee532beae5f35f51aa7ebde
+  cloudpiercer-device-v0.1.0-rc.2-darwin-amd64.zip bytes=530 sha256=829cb728c35dd7f673d31fd623de5fc16e527e1759dc2d56e09f3e2b1be5de43
+  cloudpiercer-device-v0.1.0-rc.2-darwin-arm64.zip bytes=530 sha256=6458e8a523cd9352d41bc886cc3adc0b53a6a220c345627e2f1b0abee7103294
+  cloudpiercer-device-v0.1.0-rc.2-linux-amd64.zip bytes=529 sha256=5083d9da24348facc0f59486455b53ca2a143fe5aa58bc2a89ba40f11e3b251f
+  cloudpiercer-device-v0.1.0-rc.2-linux-arm64.zip bytes=529 sha256=0a314acba6b4e2cf6df52be803424bd7d1f12bb365c939346e4b4b2a33423255
+  cloudpiercer-device-v0.1.0-rc.2-windows-amd64.zip bytes=539 sha256=677e74221ffe772158d5f62d803051b0b904b6231704e802b1c411ee468a3a8d
+device-v0.1.0 revision=dddddddddddddddddddddddddddddddddddddddd manifest_sha256=68f812c9dc2241e6aa4ede6ce3c00de60df8def359db2e8eb80f573e669bb72b
+  cloudpiercer-device-v0.1.0-darwin-amd64.zip bytes=530 sha256=829cb728c35dd7f673d31fd623de5fc16e527e1759dc2d56e09f3e2b1be5de43
+  cloudpiercer-device-v0.1.0-darwin-arm64.zip bytes=530 sha256=6458e8a523cd9352d41bc886cc3adc0b53a6a220c345627e2f1b0abee7103294
+  cloudpiercer-device-v0.1.0-linux-amd64.zip bytes=529 sha256=5083d9da24348facc0f59486455b53ca2a143fe5aa58bc2a89ba40f11e3b251f
+  cloudpiercer-device-v0.1.0-linux-arm64.zip bytes=529 sha256=0a314acba6b4e2cf6df52be803424bd7d1f12bb365c939346e4b4b2a33423255
+  cloudpiercer-device-v0.1.0-windows-amd64.zip bytes=539 sha256=677e74221ffe772158d5f62d803051b0b904b6231704e802b1c411ee468a3a8d
+$ env -i /usr/bin/python3 -I -S -B -Werror -c 'import sys,zlib;print(sys.version.split()[0], "zlib", zlib.ZLIB_RUNTIME_VERSION)'
+3.13.5 zlib 1.3.1
+$ env -i /usr/bin/python3 -I -S -B -Werror scripts/test-prepare-device-release-offline.py -v
+test_final_manifest_reconstructs_reviewed_rc_without_store (__main__.OfflineRelease.test_final_manifest_reconstructs_reviewed_rc_without_store) ... ok
+test_first_candidate (__main__.OfflineRelease.test_first_candidate) ... ok
+test_invalid_intake_rejected_without_partial_output (__main__.OfflineRelease.test_invalid_intake_rejected_without_partial_output) ... ok
+test_legacy_recovery_independent_of_damaged_candidate (__main__.OfflineRelease.test_legacy_recovery_independent_of_damaged_candidate) ... ok
+test_mid_copy_failure_releases_only_its_own_files (__main__.OfflineRelease.test_mid_copy_failure_releases_only_its_own_files) ... ok
+test_next_rc_promotion_and_recovery (__main__.OfflineRelease.test_next_rc_promotion_and_recovery) ... ok
+test_no_promotion_from_partial_or_unrelated_reviews (__main__.OfflineRelease.test_no_promotion_from_partial_or_unrelated_reviews) ... ok
+test_rc_counter_uses_numbers_and_does_not_recycle (__main__.OfflineRelease.test_rc_counter_uses_numbers_and_does_not_recycle) ... ok
+test_recheck_candidate_at_promotion (__main__.OfflineRelease.test_recheck_candidate_at_promotion) ... ok
+test_same_tag_two_writers_only_one_winner (__main__.OfflineRelease.test_same_tag_two_writers_only_one_winner) ... ok
+test_stale_release_line_needs_a_fresh_plan (__main__.OfflineRelease.test_stale_release_line_needs_a_fresh_plan) ... ok
+test_strict_tags_history_and_conflicts (__main__.OfflineRelease.test_strict_tags_history_and_conflicts) ... ok
+test_version_identity_not_derived_from_the_folder_alone (__main__.OfflineRelease.test_version_identity_not_derived_from_the_folder_alone) ... ok
+test_version_transitions (__main__.OfflineRelease.test_version_transitions) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 5.952s
+
+OK
+
+INERT legacy device-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb sha256sums_sha256=2ddc59d451745b853d3238b9f1dcdeb91c481d94ec82e5bf2647ac76b04ccd13 10 original files preserved
+
+INERT ONLY: synthetic CI bytes and review decisions, no real acceptance or release.
+device-v0.1.0-rc.1 revision=cccccccccccccccccccccccccccccccccccccccc manifest_sha256=f76a83a6b52a6a66307f13269a61309956a7001970a65288d4ca1672a34cbd84
+  cloudpiercer-device-v0.1.0-rc.1-darwin-amd64.zip bytes=530 sha256=88b3c1ca7603d8a06f28688a24ef07d117266fbde0eb49c7eaaad104570a410f
+  cloudpiercer-device-v0.1.0-rc.1-darwin-arm64.zip bytes=530 sha256=c700d4bdc8882882a678cd87f593e2e8854ce5e921098065c5fd7f5aae13a039
+  cloudpiercer-device-v0.1.0-rc.1-linux-amd64.zip bytes=529 sha256=c91a73075d7417f2a5f9c51655d087f93f717f3e1c725d9804f0c540095977aa
+  cloudpiercer-device-v0.1.0-rc.1-linux-arm64.zip bytes=529 sha256=e7e775a5deb2976070db1152c39c8546766f28724279b89ab66f912381d1b702
+  cloudpiercer-device-v0.1.0-rc.1-windows-amd64.zip bytes=539 sha256=6dd302f7b6a33fc52b5d3064d02aafa2d3e28f8e8b50140f4399a6212f22347a
+device-v0.1.0-rc.2 revision=dddddddddddddddddddddddddddddddddddddddd manifest_sha256=802fdc1c254d6243c23127c158164b2e6078c04d4ee532beae5f35f51aa7ebde
+  cloudpiercer-device-v0.1.0-rc.2-darwin-amd64.zip bytes=530 sha256=829cb728c35dd7f673d31fd623de5fc16e527e1759dc2d56e09f3e2b1be5de43
+  cloudpiercer-device-v0.1.0-rc.2-darwin-arm64.zip bytes=530 sha256=6458e8a523cd9352d41bc886cc3adc0b53a6a220c345627e2f1b0abee7103294
+  cloudpiercer-device-v0.1.0-rc.2-linux-amd64.zip bytes=529 sha256=5083d9da24348facc0f59486455b53ca2a143fe5aa58bc2a89ba40f11e3b251f
+  cloudpiercer-device-v0.1.0-rc.2-linux-arm64.zip bytes=529 sha256=0a314acba6b4e2cf6df52be803424bd7d1f12bb365c939346e4b4b2a33423255
+  cloudpiercer-device-v0.1.0-rc.2-windows-amd64.zip bytes=539 sha256=677e74221ffe772158d5f62d803051b0b904b6231704e802b1c411ee468a3a8d
+device-v0.1.0 revision=dddddddddddddddddddddddddddddddddddddddd manifest_sha256=68f812c9dc2241e6aa4ede6ce3c00de60df8def359db2e8eb80f573e669bb72b
+  cloudpiercer-device-v0.1.0-darwin-amd64.zip bytes=530 sha256=829cb728c35dd7f673d31fd623de5fc16e527e1759dc2d56e09f3e2b1be5de43
+  cloudpiercer-device-v0.1.0-darwin-arm64.zip bytes=530 sha256=6458e8a523cd9352d41bc886cc3adc0b53a6a220c345627e2f1b0abee7103294
+  cloudpiercer-device-v0.1.0-linux-amd64.zip bytes=529 sha256=5083d9da24348facc0f59486455b53ca2a143fe5aa58bc2a89ba40f11e3b251f
+  cloudpiercer-device-v0.1.0-linux-arm64.zip bytes=529 sha256=0a314acba6b4e2cf6df52be803424bd7d1f12bb365c939346e4b4b2a33423255
+  cloudpiercer-device-v0.1.0-windows-amd64.zip bytes=539 sha256=677e74221ffe772158d5f62d803051b0b904b6231704e802b1c411ee468a3a8d
+$ git rev-parse "$(git write-tree):scripts"
+03182d82dcfe87cbebbb391ab83449f0568f83fc
+$ git diff --exit-code -- scripts
+$ date -u +%FT%TZ
+2026-12-14T22:44:57Z
+$ echo "Offline tests completed. Inert inputs only. No actual build, installation, Git tag or publication."
+Offline tests completed. Inert inputs only. No actual build, installation, Git tag or publication.
