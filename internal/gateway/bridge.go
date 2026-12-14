@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -68,7 +66,7 @@ func (p *Provider) catalog(ctx context.Context) ([]*mcp.Tool, error) {
 				seen[tool.Name] = true
 				if p.Generation != "" && (tool.Name == "list_sessions" || tool.Name == "list_searches") {
 					copyTool := *tool
-					copyTool.Description = "List handles issued to this authenticated consumer in the current provider generation. Liveness is not verified."
+					copyTool.Description = "List only this authenticated consumer's current provider sessions; completed process output can remain readable by its original handle."
 					tool = &copyTool
 				}
 				tools = append(tools, tool)
@@ -149,20 +147,23 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				}
 			}
 			if creation(q.Name) {
-				if err := p.owned.reserve(); err != nil {
-					return response{Error: "resource capacity: " + err.Error()}
+				prefix := handlePrefix(q.Name)
+				if err := p.owned.reserve(prefix); err != nil {
+					if q.Name != "start_search" {
+						return response{Error: "resource capacity: " + err.Error()}
+					}
+					// Internal housekeeping, not a grant of list_searches to the caller.
+					if _, refreshErr := p.searchSnapshot(ctx); refreshErr != nil {
+						return response{Error: "resource capacity: search reconciliation unavailable: " + refreshErr.Error()}
+					}
+					if err := p.owned.reserve(prefix); err != nil {
+						return response{Error: "resource capacity: " + err.Error()}
+					}
 				}
-				defer p.owned.release()
+				defer p.owned.release(prefix)
 			}
 			if q.Name == "list_sessions" || q.Name == "list_searches" {
-				prefix := "pid:"
-				if q.Name == "list_searches" {
-					prefix = "search:"
-				}
-				ids := p.owned.list(q.Owner, prefix)
-				sort.Strings(ids)
-				r := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Handles issued to this consumer in this provider generation (liveness not verified): " + strings.Join(ids, ", ")}}, Meta: mcp.Meta{"cloudpiercer/provider_generation": p.Generation}}
-				return response{Result: r}
+				return p.listOwned(ctx, q)
 			}
 		} else if q.Generation != "" {
 			return response{Error: "handle: provider generation unavailable"}
@@ -187,6 +188,12 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				return response{Error: "provider RPC: " + err.Error()}
 			}
 			return response{Error: "provider RPC: missing provider result"}
+		}
+		if p.Generation != "" && q.Name == "get_more_search_results" && r.IsError {
+			key, keyErr := handleKey(q.Name, q.Arguments)
+			if keyErr == nil && nativeText(r) == "Error reading search results: Search session "+key[len("search:"):]+" not found" {
+				p.owned.forgetSearch(key)
+			}
 		}
 		if p.Generation != "" && !r.IsError && creation(q.Name) {
 			key, err := createdKey(q.Name, r)

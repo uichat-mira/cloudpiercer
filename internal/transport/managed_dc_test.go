@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -283,6 +284,43 @@ func TestManagedDCRegistry(t *testing.T) {
 	denyB("read_process_output", map[string]any{"pid": pid})
 	denyB("force_terminate", map[string]any{"pid": pid})
 	good("call_device_tool", invoke("read_process_output", gen, map[string]any{"pid": pid, "timeout_ms": 100}))
+	ended := textOf(good("call_device_tool", invoke("list_sessions", "", map[string]any{})))
+	if strings.Contains(ended, fmt.Sprintf("PID: %d,", pid)) {
+		t.Fatalf("completed process reported active: %s", ended)
+	}
+	// A live terminal is visible only to its authenticated owner.
+	longCommand := "sleep 15"
+	if runtime.GOOS == "windows" {
+		longCommand = "Start-Sleep -Seconds 15"
+	}
+	active := good("call_device_tool", invoke("start_process", "", map[string]any{"command": longCommand, "timeout_ms": 100}))
+	activeMatch := regexp.MustCompile("Process started with PID (-?[0-9]+)").FindStringSubmatch(textOf(active))
+	if len(activeMatch) != 2 {
+		t.Fatal("missing live process handle")
+	}
+	activePID, err := strconv.Atoi(activeMatch[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeList := textOf(good("call_device_tool", invoke("list_sessions", "", map[string]any{})))
+	if !strings.Contains(activeList, fmt.Sprintf("PID: %d,", activePID)) {
+		t.Fatalf("live process absent: %s", activeList)
+	}
+	denyB("force_terminate", map[string]any{"pid": activePID})
+	good("call_device_tool", invoke("force_terminate", gen, map[string]any{"pid": activePID}))
+	// The provider may report termination before removing the session map entry.
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		list := textOf(good("call_device_tool", invoke("list_sessions", "", map[string]any{})))
+		if !strings.Contains(list, fmt.Sprintf("PID: %d,", activePID)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("terminated process remains active: %s", list)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Log("REL-030: real DC active, completed and terminated process listing verified")
+
 	search := good("call_device_tool", invoke("start_search", "", map[string]any{"path": cfg.AllowedDirectories[0], "pattern": "managed-registry-marker", "searchType": "content"}))
 	sm := regexp.MustCompile("(?m)^Started .* search session: ([^\\s]+)").FindStringSubmatch(textOf(search))
 	if len(sm) != 2 {
@@ -290,6 +328,22 @@ func TestManagedDCRegistry(t *testing.T) {
 	}
 	denyB("get_more_search_results", map[string]any{"sessionId": sm[1]})
 	good("call_device_tool", invoke("get_more_search_results", gen, map[string]any{"sessionId": sm[1]}))
+	searchList := textOf(good("call_device_tool", invoke("list_searches", "", map[string]any{})))
+	if !strings.Contains(searchList, "Session: "+sm[1]) {
+		t.Fatalf("owned search absent: %s", searchList)
+	}
+	large := filepath.Join(workspace, "rel030-large.txt")
+	payload := strings.Repeat(strings.Repeat("a", 4095)+"\n", 256)
+	if err := os.WriteFile(large, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	startLarge := time.Now()
+	largeResult := textOf(good("call_device_tool", invoke("read_file", "", map[string]any{"path": large, "length": 256})))
+	if strings.Count(largeResult, strings.Repeat("a", 4095)) != 256 {
+		t.Fatalf("large read incomplete: result length %d", len(largeResult))
+	}
+	t.Logf("REL-030: real DC %d-byte text fixture read in %s", len(payload), time.Since(startLarge))
+
 	for _, name := range []string{"list_sessions", "list_searches"} {
 		r, err := clientB.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: invoke(name, "", map[string]any{})})
 		if err != nil || r == nil || r.IsError {
