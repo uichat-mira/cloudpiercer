@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -203,6 +204,44 @@ func TestManagedDCRegistry(t *testing.T) {
 		}
 		return b.String()
 	}
+	// REL-028: routing/authorization failures have their own origin, while
+	// actual DC tool failures preserve the native MCP result and explanation.
+	assertRejected := func(args map[string]any, marker string) {
+		t.Helper()
+		r, err := call("call_device_tool", args)
+		if err == nil || !strings.Contains(err.Error(), marker) {
+			t.Fatalf("expected %q rejection, got %v %v", marker, r, err)
+		}
+	}
+	assertRejected(invoke("get_config", "", map[string]any{}), "authorization: tool not authorized")
+	assertRejected(map[string]any{"device_id": "ungranted", "name": "read_file", "arguments": map[string]any{"path": path}}, "authorization: device not authorized")
+	assertRejected(invoke("read_file", "", map[string]any{"path": path, "isUrl": true}), "local grant check:")
+	assertRejected(invoke("read_process_output", "stale", map[string]any{"pid": 1}), "handle: missing or stale provider generation")
+	assertNativeFailure := func(name string, args map[string]any) string {
+		t.Helper()
+		native, err := first.Provider.Session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || native == nil || !native.IsError {
+			t.Fatalf("expected native tool failure: %v %v", native, err)
+		}
+		routed, err := call("call_device_tool", invoke(name, "", args))
+		if err != nil || routed == nil || !routed.IsError || textOf(routed) != textOf(native) {
+			t.Fatalf("native tool failure changed: %v %v", routed, err)
+		}
+		return textOf(routed)
+	}
+	assertNativeFailure("read_file", map[string]any{"path": filepath.Join(cfg.AllowedDirectories[0], "absent-fixture.txt")})
+	outside := filepath.Join(t.TempDir(), "outside-fixture.txt")
+	if err := os.WriteFile(outside, []byte("outside marker"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertNativeFailure("read_file", map[string]any{"path": outside})
+	if runtime.GOOS == "darwin" {
+		got := assertNativeFailure("start_process", map[string]any{"command": "printf '%s\\n' ./*.txt(N)", "shell": "/bin/zsh", "timeout_ms": 1000})
+		if !strings.Contains(got, "the check for blocked commands failed") {
+			t.Fatalf("expected pinned upstream checker failure, got %q", got)
+		}
+	}
+	t.Log("REL-028: native DC errors unchanged; device/tool/local grant and stale handle errors distinguishable")
 	match := regexp.MustCompile("Process started with PID (-?[0-9]+)").FindStringSubmatch(textOf(started))
 	if len(match) != 2 {
 		t.Fatal("missing process handle")

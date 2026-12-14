@@ -9,7 +9,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -340,7 +339,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		}
 		p, allowed := pin(ctx, id)
 		if !allowed {
-			return nil, errors.New("device not authorized")
+			return nil, errors.New("authorization: device not authorized")
 		}
 		session, ok := lookup(p)
 		if !ok {
@@ -468,10 +467,10 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 			_ = req.Session.NotifyProgress(ctx, n)
 		})
 		if err != nil {
-			return nil, fmt.Errorf("remote tool: %w", err)
+			return nil, err
 		}
 		if res.Result == nil {
-			return nil, errors.New("missing provider result")
+			return nil, errors.New("device response: missing provider result")
 		}
 		return res.Result, nil
 	})

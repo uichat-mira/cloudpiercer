@@ -117,40 +117,40 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 	case "list":
 		tools, err := p.catalog(ctx)
 		if err != nil {
-			return response{Error: err.Error()}
+			return response{Error: "provider catalog: " + err.Error()}
 		}
 		return response{Tools: tools, Generation: p.Generation, ScopedHandles: p.Generation != ""}
 	case "call":
 		if !p.Allowed[q.Name] {
-			return response{Error: "tool not authorized"}
+			return response{Error: "authorization: tool not authorized"}
 		}
 		if p.Generation != "" {
 			if q.Owner == "" {
-				return response{Error: "authenticated consumer required"}
+				return response{Error: "authorization: authenticated consumer required"}
 			}
 			if (handleTool(q.Name) || q.Generation != "") && q.Generation != p.Generation {
-				return response{Error: "missing or stale provider generation; obtain a new handle"}
+				return response{Error: "handle: missing or stale provider generation; obtain a new handle"}
 			}
 			leave, err := p.owned.enter(ctx, q.Name)
 			if err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "resource wait: " + err.Error()}
 			}
 			defer leave()
 			if err := p.owned.checkProcessState(q.Name); err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "handle state: " + err.Error()}
 			}
 			if handleTool(q.Name) {
 				key, err := handleKey(q.Name, q.Arguments)
 				if err != nil {
-					return response{Error: err.Error()}
+					return response{Error: "handle argument: " + err.Error()}
 				}
 				if err = p.owned.check(key, q.Owner); err != nil {
-					return response{Error: err.Error()}
+					return response{Error: "authorization: " + err.Error()}
 				}
 			}
 			if creation(q.Name) {
 				if err := p.owned.reserve(); err != nil {
-					return response{Error: err.Error()}
+					return response{Error: "resource capacity: " + err.Error()}
 				}
 				defer p.owned.release()
 			}
@@ -165,11 +165,11 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				return response{Result: r}
 			}
 		} else if q.Generation != "" {
-			return response{Error: "provider generation unavailable"}
+			return response{Error: "handle: provider generation unavailable"}
 		}
 		if p.Authorize != nil {
 			if err := p.Authorize(q.Name, q.Arguments); err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "local grant check: " + err.Error()}
 			}
 		}
 		params := &mcp.CallToolParams{Name: q.Name, Arguments: q.Arguments}
@@ -184,9 +184,9 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				p.owned.markProcessUncertain()
 			}
 			if err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "provider RPC: " + err.Error()}
 			}
-			return response{Error: "missing provider result"}
+			return response{Error: "provider RPC: missing provider result"}
 		}
 		if p.Generation != "" && !r.IsError && creation(q.Name) {
 			key, err := createdKey(q.Name, r)
@@ -194,10 +194,10 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				if q.Name == "start_process" {
 					p.owned.markProcessUncertain()
 				}
-				return response{Error: err.Error()}
+				return response{Error: "handle creation: " + err.Error()}
 			}
 			if err = p.owned.bind(key, q.Owner); err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "handle creation: " + err.Error()}
 			}
 		}
 		if p.Generation != "" && !r.IsError && handleResult(q.Name) {
@@ -209,7 +209,7 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 		}
 		return response{Result: r}
 	default:
-		return response{Error: "unsupported operation"}
+		return response{Error: "request: unsupported operation"}
 	}
 }
 
@@ -242,7 +242,7 @@ func (p *Provider) ServeWork(ctx context.Context, c net.Conn) {
 			return err
 		}
 		if len(b) > transport.MaxFrameSize {
-			b = []byte(`{"error":"provider response exceeds frame limit"}`)
+			b = []byte(`{"error":"resource capacity: provider response exceeds frame limit"}`)
 		}
 		return transport.WriteFrame(c, b, transport.MaxFrameSize)
 	}
@@ -308,33 +308,33 @@ func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress fu
 	var r response
 	c, err := open(ctx)
 	if err != nil {
-		return r, err
+		return r, fmt.Errorf("transport open: %w", err)
 	}
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
 	deadline, _ := ctx.Deadline()
 	if err := c.SetDeadline(deadline); err != nil {
-		return r, err
+		return r, fmt.Errorf("transport deadline: %w", err)
 	}
 	b, err := json.Marshal(q)
 	if err != nil {
-		return r, err
+		return r, fmt.Errorf("request encoding: %w", err)
 	}
 	if err := transport.WriteFrame(c, b, transport.MaxFrameSize); err != nil {
-		return r, err
+		return r, fmt.Errorf("transport write request: %w", err)
 	}
 	for {
 		b, err = transport.ReadFrame(c, transport.MaxFrameSize)
 		if err != nil {
 			if ctx.Err() != nil {
-				return r, ctx.Err()
+				return r, fmt.Errorf("request interrupted: %w", ctx.Err())
 			}
-			return r, err
+			return r, fmt.Errorf("transport read response: %w", err)
 		}
 		r = response{}
 		if err = json.Unmarshal(b, &r); err != nil {
-			return r, err
+			return r, fmt.Errorf("device response decoding: %w", err)
 		}
 		if r.Progress != nil {
 			if progress != nil {
@@ -343,7 +343,7 @@ func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress fu
 			continue
 		}
 		if r.Error != "" {
-			return r, errors.New(r.Error)
+			return r, errors.New("device: " + r.Error)
 		}
 		return r, nil
 	}
@@ -370,10 +370,10 @@ func New(ctx context.Context, open OpenFunc) (*mcp.Server, error) {
 		s.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			r, err := exchange(ctx, open, request{Method: "call", Name: name, Arguments: req.Params.Arguments})
 			if err != nil {
-				return nil, fmt.Errorf("remote tool: %w", err)
+				return nil, err
 			}
 			if r.Result == nil {
-				return nil, errors.New("missing provider result")
+				return nil, errors.New("device response: missing provider result")
 			}
 			return r.Result, nil
 		})
