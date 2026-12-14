@@ -1,0 +1,78 @@
+$ git rev-parse HEAD
+dfd8837b8e212016c8dfc981ba498b71f7b21fc6
+$ git rev-parse :scripts/test-offline-device-archives.py
+ad935e81012d652aaaecc8bd69413a22eaa2b69f
+$ sha256sum scripts/test-offline-device-archives.py
+120b872d0ed710df6122ba1c92360002c76031120af0c417fc9f91dae6beeb35  scripts/test-offline-device-archives.py
+$ git diff --exit-code -- scripts/test-offline-device-archives.py
+$ git diff --exit-code HEAD -- .github cmd internal go.mod go.sum
+$ git diff --cached --check
+$ head -1 /etc/os-release
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+$ uname -srmo
+Linux 6.18.64 x86_64 GNU/Linux
+$ id -u
+1000
+$ date -u +%FT%TZ
+2026-12-14T13:02:15Z
+$ python3 -I -S -B -c 'import sys, zlib; print(sys.version.split()[0], "zlib", zlib.ZLIB_RUNTIME_VERSION)'
+3.12.14 zlib 1.3.2
+$ git ls-tree 0b46d0eabcde1f2da8df957c8e0113895fcd9b02 -- scripts/package-device.py scripts/prepare-device-release.py .github/workflows/ci.yml .github/workflows/device-release.yml docs/device-install.md
+100644 blob 9de3d7e42ea82c8fc5f41dc506040017c369b6d2	.github/workflows/ci.yml
+100644 blob 5a11e70e9f5aa464870ac2e7ac7f210d8997f9df	.github/workflows/device-release.yml
+100644 blob 610678336c2511254bebb33edf66a6c9a8228e2c	docs/device-install.md
+100644 blob 0c1795ae9070abc349984b3f967584886dfde1d1	scripts/package-device.py
+100644 blob 90b8d1ca4015c1b01f862db9d7cc0b64581efe0b	scripts/prepare-device-release.py
+$ git diff --exit-code 85cd0e703dd94d95179276625e2339acb866e625 0b46d0eabcde1f2da8df957c8e0113895fcd9b02 -- scripts/package-device.py scripts/prepare-device-release.py docs/device-install.md .github/workflows/device-release.yml
+$ git show 0b46d0eabcde1f2da8df957c8e0113895fcd9b02:.github/workflows/ci.yml > "$out/ci.yml"
+$ git show 0b46d0eabcde1f2da8df957c8e0113895fcd9b02:scripts/package-device.py
+$ python3 -I -S -B -c 'import ast, sys, pathlib, re
+def targets(src):
+    return ast.literal_eval(next(node.value for node in ast.parse(src).body
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "TARGETS"))
+source = pathlib.Path("scripts/test-offline-device-archives.py").read_text("utf-8")
+matrix = targets(source)
+upstream = sorted(os + "-" + arch for os, arch in targets(sys.stdin.read()))
+ci = pathlib.Path(sys.argv[1]).read_text("utf-8").split("  device-candidates:", 1)[1].split("    steps:", 1)[0]
+pairs = sorted(os + "-" + arch for os, arch in re.findall(r"{os: (\w+), arch: (\w+)}", ci))
+if len(matrix) != 5 or list(matrix) != upstream or pairs != upstream:
+    raise SystemExit("matrix mismatch")
+print("Fixture, pinned packager and CI target literals match:", ", ".join(matrix))' "$out/ci.yml"
+Fixture, pinned packager and CI target literals match: darwin-amd64, darwin-arm64, linux-amd64, linux-arm64, windows-amd64
+$ python3 -I -S -B -Werror scripts/test-offline-device-archives.py -v
+test_complete_sets_and_reproducibility (__main__.OfflineArchives.test_complete_sets_and_reproducibility) ... ok
+test_corrupt_candidate_leaves_previous_verifiable (__main__.OfflineArchives.test_corrupt_candidate_leaves_previous_verifiable) ... ok
+test_invalid_previous_checksum_blocks_pair (__main__.OfflineArchives.test_invalid_previous_checksum_blocks_pair) ... ok
+test_manifest_format_and_input_limits (__main__.OfflineArchives.test_manifest_format_and_input_limits) ... ok
+test_missing_or_extra_assets (__main__.OfflineArchives.test_missing_or_extra_assets) ... ok
+test_no_fallback_to_an_unverified_previous_set (__main__.OfflineArchives.test_no_fallback_to_an_unverified_previous_set) ... ok
+test_pinned_manifest_still_must_match_contract (__main__.OfflineArchives.test_pinned_manifest_still_must_match_contract) ... ok
+test_previous_cannot_drop_its_runtime_declaration (__main__.OfflineArchives.test_previous_cannot_drop_its_runtime_declaration) ... ok
+test_rechecks_zip_even_with_matching_hashes (__main__.OfflineArchives.test_rechecks_zip_even_with_matching_hashes) ... ok
+test_recomputed_sidecar_and_manifest_do_not_replace_pin (__main__.OfflineArchives.test_recomputed_sidecar_and_manifest_do_not_replace_pin) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.184s
+
+OK
+
+INERT candidate device-cccccccccccccccccccccccccccccccccccccccc revision=cccccccccccccccccccccccccccccccccccccccc manifest_sha256=b4ac1a491883e891ae77cec70130bc24e9beb78a3d5f787d18deaa0e30460ed2 dependencies={"prepare": [], "runtime": []}
+  darwin-amd64 cloudpiercer-device-darwin-amd64.zip bytes=530 sha256=88b3c1ca7603d8a06f28688a24ef07d117266fbde0eb49c7eaaad104570a410f
+  darwin-arm64 cloudpiercer-device-darwin-arm64.zip bytes=530 sha256=c700d4bdc8882882a678cd87f593e2e8854ce5e921098065c5fd7f5aae13a039
+  linux-amd64 cloudpiercer-device-linux-amd64.zip bytes=529 sha256=c91a73075d7417f2a5f9c51655d087f93f717f3e1c725d9804f0c540095977aa
+  linux-arm64 cloudpiercer-device-linux-arm64.zip bytes=529 sha256=e7e775a5deb2976070db1152c39c8546766f28724279b89ab66f912381d1b702
+  windows-amd64 cloudpiercer-device-windows-amd64.zip bytes=539 sha256=6dd302f7b6a33fc52b5d3064d02aafa2d3e28f8e8b50140f4399a6212f22347a
+
+INERT previous device-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb revision=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb manifest_sha256=49fab89aaf5493fe2918c0b51a690145ce6d73989a8b71f43b578b8fcf61015f dependencies={"prepare": ["npm ci (lockfile)", "prepare-dc"], "runtime": ["Node >=22.12", "@wonderwhy-er/desktop-commander@0.3.5"]}
+  darwin-amd64 cloudpiercer-device-darwin-amd64.zip bytes=529 sha256=126f8b3eb632880a8f1b3e124fc1d3f9bde869b9c1932ff0c52772d4178ebcaa
+  darwin-arm64 cloudpiercer-device-darwin-arm64.zip bytes=529 sha256=a355f5ec5dc0c76334770d0e8e95dd2e5089f199b48285047b3b0fffe8ba96e5
+  linux-amd64 cloudpiercer-device-linux-amd64.zip bytes=528 sha256=00e3e78cea63b21c635f6ea6becf4445ea7d8945e817cbe54180a2588e781851
+  linux-arm64 cloudpiercer-device-linux-arm64.zip bytes=528 sha256=ce9b4a2d8f990e777aed4c99cb43f80d8d10bec87f01c3f21257ce0c2bdaf924
+  windows-amd64 cloudpiercer-device-windows-amd64.zip bytes=538 sha256=6b6fc2e4da3d0d87bf4cd286f693555ca2daa587649b575ae1a3be525278bd52
+
+Rejected damaged candidate. Rechecked all five unchanged previous archives offline.
+Rejected 11 individual asset omissions and one extra file.
+Rechecked 13 invalid, re-hashed ZIP fixtures: broken ZIP, member CRC, wrong platform, wrong revision, extra member, empty payload, large member, wrong mode, duplicate member, missing cloudpiercer, missing LICENSE, missing DEVICE.md, missing REVISION
+$ git diff --exit-code -- scripts/test-offline-device-archives.py
+$ echo "Offline fixture checks passed. No Device was built, installed or run."
+Offline fixture checks passed. No Device was built, installed or run.
