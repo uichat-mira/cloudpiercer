@@ -1,0 +1,17 @@
+d77a8ff5c766fe267d11e406ab5e50d6abbf4d39
+25f8a81d20d96571878e84c7eab0270c6fffd314
+go version go1.27.5 windows/amd64
+all modules verified
+VET_EXIT=0
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.092s
+--- PASS: TestBytesExplicit (0.03s)
+--- PASS: TestBytesLimits (0.07s)
+--- PASS: TestBytesRejected (0.03s)
+--- PASS: TestMoveOracle (0.02s)
+--- PASS: TestMoveScope (0.04s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	3.796s
+--- PASS: TestMoveFileThroughSDK (0.08s)
+--- PASS: TestMoveDestinationCompetition (0.06s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.838s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.110s
+TEST_EXIT=0

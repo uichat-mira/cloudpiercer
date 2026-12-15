@@ -1,0 +1,11 @@
+=== RUN   TestREL016UpstreamMoveGaps
+=== RUN   TestREL016UpstreamMoveGaps/folder
+    files_test.go:311: DC-supported move: "" unsupported operation
+=== RUN   TestREL016UpstreamMoveGaps/link
+    files_test.go:311: DC-supported move: "" unsupported operation
+--- FAIL: TestREL016UpstreamMoveGaps (0.00s)
+    --- FAIL: TestREL016UpstreamMoveGaps/folder (0.00s)
+    --- FAIL: TestREL016UpstreamMoveGaps/link (0.00s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	1.088s
+FAIL

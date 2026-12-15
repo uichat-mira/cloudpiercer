@@ -1,0 +1,188 @@
+===== DESKTOP COMMANDER TEST RUNNER =====
+Starting test execution at 2026-12-15T02:45:57.713Z
+
+
+===== Running tests =====
+
+Found 12 test files:
+  - ./test-atomic-write.js
+  - ./test-directory-creation.js
+  - ./test-file-info-folder.js
+  - ./test-list-directory-entries.js
+  - ./test-move-file.js
+  - ./test-read-file-large-offsets.js
+  - ./test-read-file-line-breaks.js
+  - ./test-read-file-line-limit.js
+  - ./test-read-file-stream-close.js
+  - ./test-read-multiple-files.js
+  - ./test-svg-text.js
+  - ./test-write-file-line-count.js
+
+
+Running test module: ./test-atomic-write.js
+✓ the data is flushed before the rename, and on macOS/Linux the folder after it
+✓ Test passed: ./test-atomic-write.js (58ms)
+
+Running test module: ./test-directory-creation.js
+Cleaning up test directories...
+Cleanup complete.
+✓ Setup: created base test directory: <HOST_HOME>/Desktop/workspace/cloudpiercer-dc-v035/test/test_directories
+✓ Setup: set allowed directories to include: <HOST_HOME>/Desktop/workspace/cloudpiercer-dc-v035/test/test_directories
+=== Directory Creation Tests ===
+
+
+Test 1: Create directory with existing parent
+
+Test 2: Create directory with non-existent parent
+
+Test 3: Create nested directory structure
+
+Verifying directory creation:
+✓ Verified: <HOST_HOME>/Desktop/workspace/cloudpiercer-dc-v035/test/test_directories/simple_dir exists and is a directory
+✓ Verified: <HOST_HOME>/Desktop/workspace/cloudpiercer-dc-v035/test/test_directories/nonexistent/test_dir exists and is a directory
+✓ Verified: <HOST_HOME>/Desktop/workspace/cloudpiercer-dc-v035/test/test_directories/nested/path/structure exists and is a directory
+
+✅ All tests passed!
+Cleaning up test directories...
+Cleanup complete.
+✓ Teardown: test directories cleaned up
+✓ Test passed: ./test-directory-creation.js (295ms)
+
+Running test module: ./test-file-info-folder.js
+✓ get_file_info on the folder somedir: fileType directory
+✓ get_file_info on the folder icons.png: fileType directory
+✓ Test passed: ./test-file-info-folder.js (984ms)
+
+Running test module: ./test-list-directory-entries.js
+✓ a linked folder is a [DIR] and is listed into
+✓ a linked folder is listed where it pointed when it was checked
+✓ a file path is listed as that file, not [DENIED]
+✅ list_directory lists linked folders and files as what they are
+✓ Test passed: ./test-list-directory-entries.js (181ms)
+
+Running test module: ./test-move-file.js
+
+--- a link is moved, not the folder it points to ---
+ok
+
+--- a rename that only changes letter case renames ---
+ok
+
+--- a file and a folder move to another volume ---
+ok
+
+--- a copy to another volume that fails leaves the source and nothing on the other volume ---
+ok
+
+--- a file and a folder move to a real second volume ---
+ok
+
+✅ move_file tests passed
+✓ Test passed: ./test-move-file.js (3397ms)
+
+Running test module: ./test-read-file-large-offsets.js
+✅ offset -3 on a 11010100-byte file ending in a newline returns its last 3 lines, got ["line 110099.","line 110100.","line 110101."] ([Reading last 3 lines])
+✅ setup: the byte 8 KB from the end is inside a character
+✅ offset -3 returns the last 3 lines' characters intact, got 3 lines with 0 U+FFFD ([Reading last 3 lines])
+✅ LF: offset 5000 length 3 on a 11010499-byte file returns L5001-L5003, got ["L5001.......","L5002.......","L5003......."] ([Reading 3 lines from line 5000])
+✅ CRLF: offset 5000 length 3 on a 11033695-byte file returns L5001-L5003, got ["L5001.......","L5002.......","L5003......."] ([Reading 3 lines from line 5000])
+✅ CR: offset 5000 length 3 on a 11010499-byte file returns L5001-L5003, got ["L5001.......","L5002.......","L5003......."] ([Reading 3 lines from line 5000])
+✓ Test passed: ./test-read-file-large-offsets.js (348ms)
+
+Running test module: ./test-read-file-line-breaks.js
+✅ a 50-line file with lone-CR line breaks: 10 lines read, total 50, got 10 lines under "[Reading 10 lines from start (total: 50 lines, 40 remaining)]"
+✅ get_file_info on it says lineCount 50, got 50
+✅ LF, CRLF, lone CR, an empty line and a final CR: 6 lines read, total 6, got 6 lines under "[Reading 6 lines from start (total: 6 lines, 0 remaining)]"
+✅ offset -3 on a 11010100-byte lone-CR file returns its last 3 lines, got ["line 110099.","line 110100.","line 110101."] ([Reading last 3 lines])
+✅ offset 5000 length 2 on it returns lines 5001-5002, got ["line 5001...","line 5002..."] ([Reading 2 lines from line 5000])
+✓ Test passed: ./test-read-file-line-breaks.js (222ms)
+
+Running test module: ./test-read-file-line-limit.js
+setConfigValue called with args: {"key":"fileReadLineLimit","value":10}
+setConfigValue: Successfully set fileReadLineLimit to 10
+✅ set_config_value fileReadLineLimit 10 succeeds (Successfully set fileReadLineLimit to 10)
+✅ with fileReadLineLimit 10, read_file without length returns 10 lines, got 10 ([Reading 10 lines from start (total: 50 lines, 40 remaining)])
+✅ an explicit length 20 still returns 20 lines, got 20 ([Reading 20 lines from start (total: 50 lines, 30 remaining)])
+✅ an explicit length 1000 still returns all 50 lines, got 50 ([Reading 50 lines from start (total: 50 lines, 0 remaining)])
+✓ Test passed: ./test-read-file-line-limit.js (226ms)
+
+Running test module: ./test-read-file-stream-close.js
+✅ read_file offset 0, length 5 on a 2000-line file returns the lines it asked for, got 5 lines from "line 1...."
+✅ read_file offset 0, length 5 on a 2000-line file: the read opened 1 file stream(s)
+✅ read_file offset 0, length 5 on a 2000-line file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_file offset 1000, length 5 on a 2000-line file returns the lines it asked for, got 5 lines from "line 1001."
+✅ read_file offset 1000, length 5 on a 2000-line file: the read opened 1 file stream(s)
+✅ read_file offset 1000, length 5 on a 2000-line file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_file offset 5000, length 5 on a 10.5 MB file returns the lines it asked for, got 5 lines from "line 5001."
+✅ read_file offset 5000, length 5 on a 10.5 MB file: the read opened 1 file stream(s)
+✅ read_file offset 5000, length 5 on a 10.5 MB file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_file offset -5 on a 2000-line file returns the lines it asked for, got 5 lines from "line 1996."
+✅ read_file offset -5 on a 2000-line file: the read opened 1 file stream(s)
+✅ read_file offset -5 on a 2000-line file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_file offset -5 on a 10.5 MB file returns the lines it asked for, got 5 lines from "line 11009"
+✅ read_file offset -5 on a 10.5 MB file: the read opened 1 file stream(s)
+✅ read_file offset -5 on a 10.5 MB file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_file offset 0, length 5 on a 2000-line UTF-16 file returns the lines it asked for, got 5 lines from "line 1...."
+✅ read_file offset 0, length 5 on a 2000-line UTF-16 file: the read opened 1 file stream(s)
+✅ read_file offset 0, length 5 on a 2000-line UTF-16 file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_file offset -5 on a 2000-line UTF-16 file returns the lines it asked for, got 5 lines from "line 1996."
+✅ read_file offset -5 on a 2000-line UTF-16 file: the read opened 1 file stream(s)
+✅ read_file offset -5 on a 2000-line UTF-16 file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ read_multiple_files on two 2000-line files returns the first 1000 lines of both, got 2 of them
+✅ read_multiple_files on two 2000-line files: the read opened 2 file stream(s)
+✅ read_multiple_files on two 2000-line files: every file it opened is closed when it returns, got 0 of 2 still open
+✅ read_file offset 0, length 1500 with a read error 64 KB into the file fails with the read error, got EIO
+✅ read_file offset 0, length 1500 with a read error 64 KB into the file: the read opened 1 file stream(s)
+✅ read_file offset 0, length 1500 with a read error 64 KB into the file: every file it opened is closed when it returns, got 0 of 1 still open
+✅ the text read under read_file, offset -5, aborted 64 KB into the file fails as aborted, got AbortError
+✅ the text read under read_file, offset -5, aborted 64 KB into the file: the read opened 1 file stream(s)
+✅ the text read under read_file, offset -5, aborted 64 KB into the file: every file it opened is closed when it returns, got 0 of 1 still open
+✓ Test passed: ./test-read-file-stream-close.js (307ms)
+
+Running test module: ./test-read-multiple-files.js
+
+--- images and PDF pages come with their file's path ---
+error catch Error: ENOENT: no such file or directory, stat '<HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/dc-read-multiple-2YqP3n/missing.png'
+ok
+
+✅ read_multiple_files tests passed
+✓ Test passed: ./test-read-multiple-files.js (357ms)
+
+Running test module: ./test-svg-text.js
+✓ readFileAnswersTheText
+✓ readMultipleFilesAnswersTheText
+✓ writeFileWritesTheText
+✓ editBlockWritesTheText
+✓ previewWidgetStillGetsTheImage
+✓ readUrlAnswersTheText
+✓ previewWidgetStillGetsTheUrlImage
+✓ pngUrlStaysAnImage
+✓ Test passed: ./test-svg-text.js (1229ms)
+
+Running test module: ./test-write-file-line-count.js
+✅ 50 lines ending in a newline: "(50 lines)" and no performance note, got "Successfully wrote to <file> (50 lines) "
+✅ 51 lines ending in a newline: "(51 lines)" and the performance note, got "Successfully wrote to <file> (51 lines) ✅ File written successfully! (51 lines)\n          "
+✅ LF, CRLF and lone-CR line breaks: "(4 lines)", got "Successfully wrote to <file> (4 lines) "
+✓ Test passed: ./test-write-file-line-count.js (167ms)
+
+===== TEST SUMMARY =====
+
+Overall Results:
+  Total tests:     12
+  ✓ Passed:        12
+  ✗ Failed:        0
+  ⚠️  Skipped checks: 0
+  Total duration:  7771ms (7.8s)
+
+Performance Summary:
+  Average test duration: 648ms
+  Fastest test: ./test-atomic-write.js (58ms)
+  Slowest test: ./test-move-file.js (3397ms)
+
+🎉 ALL TESTS PASSED! 🎉
+All 12 tests completed successfully.
+
+===== Test run completed =====
+
+Reports: ../../../../../tmp/rel016-upstream-final-results/junit.xml, results.json, results.tap
+Total execution time: 7783ms (7.8s)
