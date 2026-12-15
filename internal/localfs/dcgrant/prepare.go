@@ -20,7 +20,6 @@ type Grant struct {
 	ExecutionEnv  []string
 	dirs          []*os.Root
 	searches      *searchStore
-	ownedHome     string
 }
 
 // Prepare takes the trusted config path, private provider home and the same
@@ -32,28 +31,28 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 	if err != nil {
 		return nil, err
 	}
-	return prepare(cfg, dirs, home, "")
+	return prepare(cfg, dirs, home)
 }
 
-// PrepareDevice owns a private generation home, using the same checked
-// configuration and pinned roots as Prepare. No Node process is started.
+// PrepareDevice uses the launching OS user's home. Only the phase-one
+// Node provider needs a fake home for its private configuration and history.
 func PrepareDevice(configPath string, protected ...string) (*Grant, error) {
 	cfg, dirs, err := dc.LoadWithRoots(configPath, protected...)
 	if err != nil {
 		return nil, err
 	}
-	home, err := os.MkdirTemp(cfg.StateDir, "native-")
+	home, err := os.UserHomeDir()
 	if err != nil {
 		for _, dir := range dirs {
 			err = errors.Join(err, dir.Close())
 		}
 		return nil, err
 	}
-	return prepare(cfg, dirs, home, home)
+	return prepare(cfg, dirs, home)
 }
 
-func prepare(cfg dc.Config, dirs []*os.Root, home, ownedHome string) (*Grant, error) {
-	g := &Grant{Tools: cfg.Tools, dirs: dirs, ownedHome: ownedHome, HostExecution: cfg.AllowHostExecution}
+func prepare(cfg dc.Config, dirs []*os.Root, home string) (*Grant, error) {
+	g := &Grant{Tools: cfg.Tools, dirs: dirs, HostExecution: cfg.AllowHostExecution}
 	if cfg.AllowHostExecution {
 		g.ExecutionDir = cfg.WorkingDirectory
 		g.ExecutionEnv = cfg.ExecutionEnvironment(home)
@@ -85,9 +84,6 @@ func (g *Grant) Close() error {
 	}
 	for _, dir := range g.dirs {
 		err = errors.Join(err, dir.Close())
-	}
-	if g.ownedHome != "" {
-		err = errors.Join(err, os.RemoveAll(g.ownedHome))
 	}
 	return err
 }

@@ -123,6 +123,16 @@ func (op *terminalOperations) read(ctx context.Context, req *mcp.CallToolRequest
 	if a.PID <= 0 || a.Timeout < 0 || a.Length != nil && *a.Length < 0 {
 		return answer("", fs.ErrInvalid)
 	}
+	// MCP progress describes the actual read phase, not an invented
+	// percentage of command execution. It is optional, never an approval.
+	if token := req.Params.GetProgressToken(); token != nil {
+		if _, err := op.sessions.Get(a.PID); err != nil {
+			return answerWithFallback("", err, fmt.Sprintf("No session found for PID %d", a.PID))
+		}
+		if err := req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: token, Progress: 0, Message: "Reading process output"}); err != nil {
+			return nil, err
+		}
+	}
 	r, err := op.sessions.ReadOutput(ctx, a.PID, a.Offset, a.Length, waitDuration(a.Timeout))
 	if err != nil {
 		return answerWithFallback("", err, fmt.Sprintf("No session found or unable to read output for PID %d", a.PID))

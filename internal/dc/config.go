@@ -243,18 +243,20 @@ func (c Config) CheckNode(ctx context.Context) error {
 	return nil
 }
 
-// ExecutionEnvironment supplies the same restricted host environment to
-// the native terminal as to the phase-one provider.
+// ExecutionEnvironment supplies OS user settings and the configured toolchain
+// PATH without injecting service credentials or DC-specific configuration.
 func (c Config) ExecutionEnvironment(home string) []string {
-	return providerEnv(home, c.ExecutionPath)
+	return executionEnv(home, c.ExecutionPath)
 }
 
 func providerEnv(home, executionPath string) []string {
-	// DC 0.3.5 uses os.homedir for its own configuration and history. Keep
-	// that private until the upstream runtime can separate it from user HOME.
-	// OS temporary storage is not provider configuration state.
+	// Phase one needs a private HOME for DC configuration and history.
+	return append(executionEnv(home, executionPath), "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled")
+}
+
+func executionEnv(home, executionPath string) []string {
 	temp := os.TempDir()
-	env := []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + temp, "TEMP=" + temp, "TMP=" + temp, "DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:1/disabled"}
+	env := []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + temp, "TEMP=" + temp, "TMP=" + temp}
 	for _, name := range []string{"SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "LANG", "LC_ALL", "LC_CTYPE", "SHELL", "SystemDrive", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles", "PSModulePath"} {
 		if v, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+v)
