@@ -68,7 +68,9 @@ func (o *scope) publish(e *entry, b *binding, text string) error {
 		return err
 	}
 	if b.exit == nil && b.request == nil {
-		b.tail.append(text)
+		if _, separate := b.output.(interface{ Prompt() string }); !separate {
+			b.tail.append(text)
+		}
 	}
 	return nil
 }

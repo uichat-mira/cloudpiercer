@@ -1,0 +1,268 @@
+[
+  {
+    "name": "node -i answering a literal",
+    "output": "10\n> ",
+    "input": "10",
+    "expected": "10",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i answering a string literal",
+    "output": "'abc'\n> ",
+    "input": "'abc'",
+    "expected": "'abc'",
+    "readAtPrompt": true
+  },
+  {
+    "name": "python -i answering a literal",
+    "output": "10\n>>> ",
+    "input": "10",
+    "expected": "10",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i answering something else",
+    "output": "2\n> ",
+    "input": "1 + 1",
+    "expected": "2",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i answering two literals",
+    "output": "1\n> 2\n> ",
+    "input": "1\n2",
+    "expected": "1\n2",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i answering three literals",
+    "output": "1\n> 2\n> 3\n> ",
+    "input": "1\n2\n3",
+    "expected": "1\n2\n3",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i answering a literal, then something else",
+    "output": "1\n> 5\n> ",
+    "input": "1\nx = 5",
+    "expected": "1\n5",
+    "readAtPrompt": true
+  },
+  {
+    "name": "powershell.exe echoing the input",
+    "output": "echo hi\nhi\r\nPS C:\\Users\\me\\project> ",
+    "input": "echo hi",
+    "expected": "hi\r\nPS C:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "pwsh echoing the input",
+    "output": "echo hi\nhi\r\nPS C:\\Users\\me\\project> ",
+    "input": "echo hi",
+    "expected": "hi\r\nPS C:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "powershell.exe echoing an input without output",
+    "output": "$x = 1\nPS C:\\Users\\me\\project> ",
+    "input": "$x = 1",
+    "expected": "PS C:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "cmd.exe echoing the input",
+    "output": "echo hi\nhi\r\n\r\nC:\\Users\\me\\project>",
+    "input": "echo hi",
+    "expected": "hi\r\n\r\nC:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "powershell.exe echoing two lines",
+    "output": "echo a\na\r\nPS C:\\Users\\me\\project> echo b\nb\r\nPS C:\\Users\\me\\project> ",
+    "input": "echo a\necho b",
+    "expected": "a\r\nb\r\nPS C:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "powershell.exe echoing two lines, the first without output",
+    "output": "$x = 1\nPS C:\\Users\\me\\project> $x\n1\r\nPS C:\\Users\\me\\project> ",
+    "input": "$x = 1\n$x",
+    "expected": "1\r\nPS C:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "cmd.exe echoing two lines",
+    "output": "echo a\na\r\n\r\nC:\\Users\\me\\project>echo b\nb\r\n\r\nC:\\Users\\me\\project>",
+    "input": "echo a\necho b",
+    "expected": "a\r\n\r\nb\r\n\r\nC:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "powershell.exe at the prompt after the first of two lines",
+    "output": "echo a\na\r\nPS C:\\Users\\me\\project> ",
+    "input": "echo a\necho b",
+    "expected": "a\r\nPS C:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "cmd.exe at the prompt after the first of two lines",
+    "output": "echo a\na\r\n\r\nC:\\Users\\me\\project>",
+    "input": "echo a\necho b",
+    "expected": "a\r\n\r\nC:\\Users\\me\\project>",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i at the prompt after the first of two lines",
+    "output": "1\n> ",
+    "input": "1\nx = 5",
+    "expected": "1",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i printing lines that start like prompts",
+    "output": "+ a\n> b\n... c\n>>> d\nundefined\n> ",
+    "input": "console.log('+ a\\n> b\\n... c\\n>>> d')",
+    "expected": "+ a\n> b\n... c\n>>> d\nundefined",
+    "readAtPrompt": true
+  },
+  {
+    "name": "python -i printing lines that start like prompts",
+    "output": "+ a\n> b\n>>> c\n>>> ",
+    "input": "print('+ a\\n> b\\n>>> c')",
+    "expected": "+ a\n> b\n>>> c",
+    "readAtPrompt": true
+  },
+  {
+    "name": "a diff from a shell reading commands without a prompt",
+    "output": "diff --git a/f b/f\n+added\n+ added\n-removed\n",
+    "input": "git diff",
+    "expected": "diff --git a/f b/f\n+added\n+ added\n-removed",
+    "readAtPrompt": false
+  },
+  {
+    "name": "bash -i tracing a command (set -x)",
+    "output": "+ echo hi\nhi\n$ ",
+    "input": "echo hi",
+    "expected": "+ echo hi\nhi\n$",
+    "readAtPrompt": true
+  },
+  {
+    "name": "bash -i printing a later silent command to stderr",
+    "output": "bash-5.2$ a\ntrue\nbash-5.2$ ",
+    "input": "printf 'a\\ntrue\\n' >&2\ntrue",
+    "expected": "bash-5.2$ a\ntrue\nbash-5.2$",
+    "readAtPrompt": true
+  },
+  {
+    "name": "bash -i printing a later command to stderr",
+    "output": "bash-5.2$ echo b\nbash-5.2$ b\nbash-5.2$ ",
+    "input": "printf 'echo b\\n' >&2\necho b",
+    "expected": "bash-5.2$ echo b\nbash-5.2$ b\nbash-5.2$",
+    "readAtPrompt": true
+  },
+  {
+    "name": "python -i, both prompts after the results",
+    "output": "1\n2\n>>> >>> ",
+    "input": "1\n2",
+    "expected": "1\n2",
+    "readAtPrompt": true
+  },
+  {
+    "name": "python -i, the prompts before the result",
+    "output": ">>> >>> 5\n",
+    "input": "x = 5\nx",
+    "expected": "5",
+    "readAtPrompt": true
+  },
+  {
+    "name": "python -i, a block, the prompts before the result",
+    "output": "... ... >>> >>> 1\n",
+    "input": "def f():\n  return 1\n\nf()",
+    "expected": "1",
+    "readAtPrompt": true
+  },
+  {
+    "name": "powershell.exe at its continuation prompt",
+    "output": "if ($true) {\n>> ",
+    "input": "if ($true) {",
+    "expected": "",
+    "readAtPrompt": true
+  },
+  {
+    "name": "pwsh at its continuation prompt",
+    "output": "if ($true) {\n>> ",
+    "input": "if ($true) {",
+    "expected": "",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (Windows 11, Node 24.18.0), exchange 1",
+    "output": "| ",
+    "input": "function f() {",
+    "expected": "",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (Windows 11, Node 24.18.0), exchange 2",
+    "output": "| undefined\n> ",
+    "input": "  return 1;\n}",
+    "expected": "undefined",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (Windows 11, Node 24.18.0), exchange 3",
+    "output": "1\n> ",
+    "input": "f()",
+    "expected": "1",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (Windows 11, Node 24.18.0), exchange 4",
+    "output": "| | undefined\n> 2\n> ",
+    "input": "function g() {\n  return 2;\n}\ng()",
+    "expected": "undefined\n2",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (Windows 11, Node 24.18.0), exchange 5",
+    "output": "| a | b |\n|---|---|\n| 1 | 2 |\nundefined\n> ",
+    "input": "console.log('| a | b |\\n|---|---|\\n| 1 | 2 |')",
+    "expected": "| a | b |\n|---|---|\n| 1 | 2 |\nundefined",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (macOS 26, Node 24.15.0), exchange 1",
+    "output": "| ",
+    "input": "function f() {",
+    "expected": "",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (macOS 26, Node 24.15.0), exchange 2",
+    "output": "| undefined\n> ",
+    "input": "  return 1;\n}",
+    "expected": "undefined",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (macOS 26, Node 24.15.0), exchange 3",
+    "output": "1\n> ",
+    "input": "f()",
+    "expected": "1",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (macOS 26, Node 24.15.0), exchange 4",
+    "output": "| | undefined\n> 2\n> ",
+    "input": "function g() {\n  return 2;\n}\ng()",
+    "expected": "undefined\n2",
+    "readAtPrompt": true
+  },
+  {
+    "name": "node -i (macOS 26, Node 24.15.0), exchange 5",
+    "output": "| a | b |\n|---|---|\n| 1 | 2 |\nundefined\n> ",
+    "input": "console.log('| a | b |\\n|---|---|\\n| 1 | 2 |')",
+    "expected": "| a | b |\n|---|---|\n| 1 | 2 |\nundefined",
+    "readAtPrompt": true
+  }
+]

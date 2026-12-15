@@ -21,8 +21,6 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 	"golang.org/x/sys/unix"
-	"golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/transform"
 )
 
 // ShellOptions are supplied by the authorized host, not an independent
@@ -38,6 +36,7 @@ type Process struct {
 	owner  *localsession.Owner
 	handle localsession.Handle
 	cursor *outputlog.Cursor
+	output *mergedOutput
 	input  *os.File
 	shell  string
 	pid    int
@@ -144,7 +143,14 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 	inR.Close()
 	outW.Close()
 	errW.Close()
-	output := mergeOutput(out, stderr)
+	output, err := mergeOutput(out, stderr)
+	if err != nil {
+		out.Close()
+		stderr.Close()
+		_, stopErr := terminateTree(cmd.Process)
+		_ = cmd.Wait()
+		return nil, errors.Join(err, stopErr)
+	}
 	life := &lifetime{process: cmd.Process, input: inW}
 	if err := owner.Attach(h, output, life); err != nil {
 		// The host still owns everything after a rejected handoff.
@@ -184,7 +190,7 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		_, stopErr := owner.Stop(context.Background(), h, context.Canceled)
 		return nil, errors.Join(err, stopErr)
 	}
-	return &Process{owner: owner, handle: h, cursor: cursor, input: inW, shell: shell, pid: cmd.Process.Pid, send: make(chan struct{}, 1)}, nil
+	return &Process{owner: owner, handle: h, cursor: cursor, output: output, input: inW, shell: shell, pid: cmd.Process.Pid, send: make(chan struct{}, 1)}, nil
 }
 
 // lifetime is the existing Owner's release endpoint. Termination is scoped
@@ -205,49 +211,6 @@ func (l *lifetime) Close() error {
 		return errors.Join(err, l.input.Close())
 	}
 	return l.input.Close()
-}
-
-// mergedOutput keeps the decoder state of stdout and stderr independent.
-// The existing outputlog remains the only retained timeline. io.Pipe
-// serializes writes, naturally applying backpressure to both OS streams.
-type mergedOutput struct {
-	*io.PipeReader
-	stdout, stderr *os.File
-	done           chan struct{}
-}
-
-func mergeOutput(stdout, stderr *os.File) *mergedOutput {
-	r, w := io.Pipe()
-	done := make(chan struct{})
-	var group sync.WaitGroup
-	group.Add(2)
-	for _, source := range []*os.File{stdout, stderr} {
-		go func(f *os.File) {
-			defer group.Done()
-			// A code point split across writes is held per stream, and
-			// invalid UTF-8 is replaced as in Node's stream decoder.
-			decoder := transform.NewWriter(w, unicode.UTF8.NewDecoder())
-			_, err := io.Copy(decoder, f)
-			if err == nil {
-				err = decoder.Close()
-			}
-			if err != nil && !errors.Is(err, os.ErrClosed) && !errors.Is(err, io.ErrClosedPipe) {
-				w.CloseWithError(err)
-			}
-		}(source)
-	}
-	go func() {
-		group.Wait()
-		w.Close()
-		close(done)
-	}()
-	return &mergedOutput{PipeReader: r, stdout: stdout, stderr: stderr, done: done}
-}
-
-func (m *mergedOutput) Close() error {
-	err := errors.Join(m.PipeReader.Close(), m.stdout.Close(), m.stderr.Close())
-	<-m.done
-	return err
 }
 
 func (p *Process) Read(offset int, length *int) (outputlog.Page, error) {

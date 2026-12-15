@@ -17,8 +17,6 @@ func TestInvalidEventsAreAtomic(t *testing.T) {
 	}{
 		{strings.Repeat("x", MaxChunkBytes+1), ErrTooLarge},
 		{"first\n\xff", ErrInvalidText},
-		{"first\n\x00", ErrInvalidText},
-		{"first\n\x1b", ErrInvalidText},
 	} {
 		if err := r.Append(tc.text); err != tc.err {
 			t.Fatalf("chunk error %v, want %v", err, tc.err)
@@ -117,4 +115,13 @@ func TestRecordIsolationAndClose(t *testing.T) {
 	}
 	add(t, b, "still here\n")
 	checkPage(t, other, 0, nil, Page{Lines: []string{"still here"}, ReadFrom: 1, TotalLines: 2})
+}
+
+// Native shell output includes terminal escapes and control bytes. They
+// are data, not an invalid stream that should terminate a live process.
+func TestTerminalControlBytesPreserved(t *testing.T) {
+	r, c := timeline(t)
+	text := "\x1b[31mred\x1b[0m\x00\b"
+	add(t, r, text)
+	checkPage(t, c, 0, nil, Page{Lines: []string{text}, TotalLines: 1})
 }

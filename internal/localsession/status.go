@@ -76,7 +76,11 @@ func (b *binding) status(now time.Time) Status {
 	if b.request != nil {
 		s.Phase = Stopping
 	} else {
-		s.Prompt = b.tail.prompt()
+		if source, ok := b.output.(interface{ Prompt() string }); ok {
+			s.Prompt = source.Prompt()
+		} else {
+			s.Prompt = b.tail.prompt()
+		}
 	}
 	return s
 }

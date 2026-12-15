@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -30,7 +29,7 @@ const (
 var (
 	ErrClosed        = errors.New("output record closed")
 	ErrTooLarge      = errors.New("output chunk exceeds local limit")
-	ErrInvalidText   = errors.New("expected plain UTF-8 text")
+	ErrInvalidText   = errors.New("expected valid UTF-8 text")
 	ErrInvalidExit   = errors.New("exit already recorded or precedes start")
 	ErrInvalidLength = errors.New("negative output page length")
 )
@@ -44,16 +43,17 @@ type recordState struct {
 }
 
 type buffer struct {
-	owner       *collection
-	expires     time.Time
-	started     time.Time
-	exit        *Exit
-	changed     chan struct{}            // shared by current waiters, allocated on demand
-	lines       [MaxRetainedLines]string // terminated lines, oldest at head
-	head, count int
-	open        []byte // unfinished last line, omitted from totals when empty
-	size        int
-	evicted     uint64
+	owner        *collection
+	expires      time.Time
+	started      time.Time
+	exit         *Exit
+	changed      chan struct{}            // shared by current waiters, allocated on demand
+	lines        [MaxRetainedLines]string // terminated lines, oldest at head
+	head, count  int
+	open         []byte // unfinished last line, omitted from totals when empty
+	size         int
+	evicted      uint64
+	evictedBytes uint64
 }
 
 // Exit is the supplied numeric or signal completion and elapsed time at that event.
@@ -114,11 +114,6 @@ func (r *Record) Append(text string) error {
 	if !utf8.ValidString(text) {
 		return ErrInvalidText
 	}
-	for _, ch := range text {
-		if unicode.IsControl(ch) && ch != '\n' && ch != '\r' && ch != '\t' {
-			return ErrInvalidText
-		}
-	}
 	for text != "" {
 		part, rest, newline := strings.Cut(text, "\n")
 		for part != "" {
@@ -163,7 +158,9 @@ func (b *buffer) finishLine() {
 }
 
 func (b *buffer) evict() {
-	b.size -= len(b.lines[b.head]) + 1
+	n := len(b.lines[b.head]) + 1
+	b.size -= n
+	b.evictedBytes += uint64(n)
 	b.lines[b.head] = ""
 	b.head = (b.head + 1) % len(b.lines)
 	b.count--
