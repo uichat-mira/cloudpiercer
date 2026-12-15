@@ -1,0 +1,576 @@
+=== /tmp/rel018-upstream.log ===
+===== DESKTOP COMMANDER TEST RUNNER =====
+Starting test execution at 2026-12-15T04:58:03.660Z
+
+
+===== Running tests =====
+
+Found 12 test files:
+  - ./test-search-code-edge-cases.js
+  - ./test-search-code.js
+  - ./test-search-file-pattern.js
+  - ./test-search-files-file-pattern.js
+  - ./test-search-files-literal.js
+  - ./test-search-files.js
+  - ./test-search-hidden.js
+  - ./test-search-long-lines.js
+  - ./test-search-outcome.js
+  - ./test-search-stopped-not-failed.js
+  - ./test-search-timeout.js
+  - ./test-search-utf8-chunks.js
+
+
+Running test module: ./test-search-code-edge-cases.js
+Starting search functionality edge case tests...
+Setting up edge case tests...
+Testing empty and whitespace files...
+✓ Empty files test passed
+Testing very long lines...
+✓ Long lines test passed
+Testing special characters and Unicode...
+✓ Special characters test passed
+Testing binary files handling...
+✓ Binary files test passed
+Testing large file performance...
+✓ Large files test passed (124ms)
+Testing concurrent searches...
+✓ Concurrent searches test passed
+Testing very short timeout...
+✓ Very short timeout test passed
+Testing invalid file patterns...
+✓ Invalid file patterns test passed
+Testing zero max results...
+✓ Zero max results test passed
+Testing large context lines...
+✓ Large context lines test passed
+Testing path traversal security...
+✓ Path traversal security test passed
+Testing many small files...
+✓ Many small files test passed
+Testing filePattern with multiple values...
+✓ FilePattern with multiple values test passed
+✅ All search functionality edge case tests passed!
+✓ Test passed: ./test-search-code-edge-cases.js (2162ms)
+
+Running test module: ./test-search-code.js
+Starting search functionality tests...
+Setting up search code tests...
+✓ Setup complete: Test files created
+Testing basic search functionality...
+✓ Basic search test passed
+Testing case-sensitive search...
+✓ Case-sensitive search test passed
+Testing case-insensitive search...
+✓ Case-insensitive search test passed
+Testing file pattern filtering...
+✓ File pattern filtering test passed
+Testing maximum results limiting...
+✓ Max results limiting test passed
+Testing context lines functionality...
+✓ Context lines test passed
+Testing hidden files inclusion...
+✓ Include hidden files test passed
+Testing timeout functionality...
+✓ Timeout test passed
+Testing no matches found scenario...
+✓ No matches test passed
+Testing invalid path handling...
+✓ Invalid path test passed
+Testing invalid arguments handling...
+✓ Invalid arguments test passed
+Testing file search functionality...
+✓ File search test passed
+✅ All search functionality tests passed!
+Cleaning up search code tests...
+✓ Teardown complete: Test files removed and config restored
+✓ Test passed: ./test-search-code.js (1616ms)
+
+Running test module: ./test-search-file-pattern.js
+Testing which text, Excel and DOCX files a filePattern selects...
+✓ "!" leaves files out ("*.txt|*.xlsx|*.docx|!secret*"): text files notes, sub/deep; Excel/DOCX files notes, Shout, sub/deep
+✓ upper-case globs ("*.TXT|*.XLSX|*.DOCX"): text files Shout; Excel/DOCX files notes, secret, Shout, sub/deep
+✓ a glob with "/" matches the path below the search root ("sub/*.txt|sub/*.xlsx|sub/*.docx"): text files sub/deep; Excel/DOCX files sub/deep
+✓ a "!" glob with "/" leaves a directory's files out ("*.txt|*.xlsx|*.docx|!sub/*"): text files notes, secret; Excel/DOCX files notes, secret, Shout
+✓ a "!" glob that matches a directory leaves its files out ("*.txt|*.xlsx|*.docx|!sub"): text files notes, secret; Excel/DOCX files notes, secret, Shout
+✓ "[...]" and "?" ("[ns]????.txt|[ns]????.xlsx|[ns]????.docx"): text files notes; Excel/DOCX files notes, Shout
+✓ "{a,b}" ("{notes,Shout}.txt|{notes,Shout}.xlsx|{notes,Shout}.docx"): text files notes; Excel/DOCX files notes, Shout
+✓ exact file names ("notes.xlsx|notes.docx|notes.txt"): text files notes; Excel/DOCX files notes
+Testing a file given as the search path...
+✓ notes.txt, notes.xlsx and notes.docx, each given as the search path, are searched with "!*.tmp", "*.ts" and "!notes*"
+Testing a filePattern of only "!" alternatives...
+✓ "!secret*": the Excel search keeps notes.xlsx and leaves secret.xlsx out
+✅ filePattern tests passed
+✓ Test passed: ./test-search-file-pattern.js (3514ms)
+
+Running test module: ./test-search-files-file-pattern.js
+✓ file search "auth", filePattern "*.ts", ignoreCase true: auth.ts, sub/auth.ts
+✓ file search "auth", filePattern "!*.md", ignoreCase true: auth.ts, sub/auth.ts
+✓ file search "auth", filePattern "sub/*", ignoreCase true: sub/auth.md, sub/auth.ts
+✓ file search "auth", filePattern "*.md|*.txt", ignoreCase true: auth.md, sub/auth.md
+✓ file search "auth", filePattern "*.{md,txt}", ignoreCase true: auth.md, sub/auth.md
+✓ file search "*.ts", filePattern "sub/*", ignoreCase true: sub/auth.ts, sub/login.ts
+✓ file search "auth", filePattern "*.TS", ignoreCase true: auth.ts, sub/auth.ts
+✓ file search "auth", filePattern "*.TS", ignoreCase false: nothing
+✓ file search "auth", filePattern undefined, ignoreCase true: auth.md, auth.ts, sub/auth.md, sub/auth.ts
+✅ A file search keeps to its filePattern
+✓ Test passed: ./test-search-files-file-pattern.js (1590ms)
+
+Running test module: ./test-search-files-literal.js
+✓ file search "report[1].txt", literalSearch true: report[1].txt, sub/report[1].txt
+✓ file search "rt[1]", literalSearch true: report[1].txt, sub/report[1].txt
+✓ file search "{a}", literalSearch true: notes{a}.md
+✓ file search "report[1].txt", literalSearch false: report1.txt
+✓ file search "notes{a,b}.md", literalSearch false: notesa.md
+✅ literalSearch makes a file search's pattern an exact string
+✓ Test passed: ./test-search-files-literal.js (1043ms)
+
+Running test module: ./test-search-files.js
+Testing that searchFiles returns every matching file exactly once...
+✓ 250 matching files returned, no duplicates
+✅ searchFiles tests passed
+✓ Test passed: ./test-search-files.js (335ms)
+
+Running test module: ./test-search-hidden.js
+Testing which hidden files searches find, with and without includeHidden...
+✓ file search, glob pattern "*.txt": 5 results without hidden files, 8 with them
+✓ file search, glob pattern "*": 22 results without hidden files, 22 with them
+✓ file search, substring pattern "hidden": 5 results without hidden files, 5 with them
+✓ file search, exact filename ".hidden.txt": 1 results without hidden files, 1 with them
+✓ file search, exact filename ".env": 2 results without hidden files, 3 with them
+✓ file search, glob pattern ".git*": 2 results without hidden files, 2 with them
+✓ file search, substring pattern ".hidden-": 2 results without hidden files, 2 with them
+✓ file search, exact filename inside a hidden directory "inner.txt": 0 results without hidden files, 1 with them
+✓ content search, no filePattern: 3 results without hidden files, 14 with them
+✓ content search, filePattern "*.txt": 5 results without hidden files, 8 with them
+✓ content search, filePattern ".env": 2 results without hidden files, 3 with them
+✓ content search, filePattern "*.txt|.env": 7 results without hidden files, 11 with them
+✓ content search, filePattern ".*|!.env": 5 results without hidden files, 5 with them
+✓ content search, filePattern "*.xlsx|*.docx": 5 results without hidden files, 8 with them
+✓ content search, filePattern ".*.xlsx|.*.docx": 3 results without hidden files, 4 with them
+✓ file search in a hidden directory, glob pattern "*": 7 results without hidden files, 7 with them
+✓ content search in a hidden directory, filePattern "*.xlsx|*.docx": 3 results without hidden files, 3 with them
+✅ Hidden file search tests passed
+✓ Test passed: ./test-search-hidden.js (4231ms)
+
+Running test module: ./test-search-long-lines.js
+✓ a session keeps only what its answers show of a 1 MB line
+✓ a line over half of V8's longest string is skipped and the answer names its file
+✅ Long-line search tests passed
+✓ Test passed: ./test-search-long-lines.js (2195ms)
+
+Running test module: ./test-search-outcome.js
+✓ 1. time limit, nothing found: the answer says the time limit stopped it
+✓ 1. the 1.5 s default of an exact-filename file search says so too
+✓ 1, 7. a search that found nothing: no "Showing results 0--1"
+✓ 2. stop_search: the answer says the search was stopped on request
+✓ 3. maxResults reached: the answer says there may be more
+✓ 4. ripgrep ended unexpectedly after matches: completed, but some files couldn't be searched
+✓ 4. an Excel file that can't be read: completed, but some files couldn't be searched
+✓ 4. a folder the DOCX search can't list: completed, but some files couldn't be searched
+✓ 4. a folder the DOCX search may not list: the permissions warning, as for ripgrep's
+✓ 5. ripgrep ended unexpectedly, nothing found, nothing said: an error answer
+✓ 6. exit code 2 for a bad glob while the Office search runs: an error answer with ripgrep's message
+✓ 6. exit code 2 that is not about permissions, nothing found: an error answer with ripgrep's message
+✓ 6. exit code 2 that is not about permissions, after a match: completed, but some files couldn't be searched
+✓ 6. exit code 2 for a folder ripgrep may not read: the permissions warning, as before
+✓ 7. an empty page past the end: no "Showing results 5-4"
+✓ 8, 11. pages of a running search: what is there so far, and whether more is coming
+✓ 9, 10. get_more_search_results: context rows unlike matches, matches counted with their rows
+✓ 9, 10. start_search: context rows unlike matches, matches counted with their rows
+✓ 12. inputs that aren't whole numbers in range are rejected, with what is expected
+✓ 13. a finished search's runtime stops at its end
+✓ 13. a tail read (negative offset) keeps a finished session, as other reads do
+✓ 14. start_search answers a search that failed before it answered with the failure
+✅ Each search answers with its one outcome
+✓ Test passed: ./test-search-outcome.js (12118ms)
+
+Running test module: ./test-search-stopped-not-failed.js
+✓ a search stopped by its time limit, after ripgrep reported a folder it may not read: completed, not an error
+✅ A search stopped by its time limit is not a failed one
+✓ Test passed: ./test-search-stopped-not-failed.js (1354ms)
+
+Running test module: ./test-search-timeout.js
+Testing that a content search for "report.json" is not stopped at 1500ms...
+✓ Content search kept running past the exact-filename default
+Testing that a file search for "report.json" stops at 1500ms and reports it...
+✓ File search stopped after 1523ms, outcome timed_out
+Testing that a search stopped by timeout_ms reports it timed out...
+✓ Timed-out search reports outcome timed_out
+Testing that searches that finish in time report they completed...
+✓ Finished searches report outcome completed
+✅ Search time limit tests passed
+✓ Test passed: ./test-search-timeout.js (5321ms)
+
+Running test module: ./test-search-utf8-chunks.js
+✓ 12000 matches of multi-byte text, and their file's path, came out whole
+✓ Test passed: ./test-search-utf8-chunks.js (341ms)
+
+===== TEST SUMMARY =====
+
+Overall Results:
+  Total tests:     12
+  ✓ Passed:        12
+  ✗ Failed:        0
+  ⚠️  Skipped checks: 0
+  Total duration:  35820ms (35.8s)
+
+Performance Summary:
+  Average test duration: 2985ms
+  Fastest test: ./test-search-files.js (335ms)
+  Slowest test: ./test-search-outcome.js (12118ms)
+
+🎉 ALL TESTS PASSED! 🎉
+All 12 tests completed successfully.
+
+===== Test run completed =====
+
+Reports: ../../../../../tmp/rel018-upstream-results/junit.xml, results.json, results.tap
+Total execution time: 35838ms (35.8s)
+
+=== /tmp/rel018-options-live.log ===
+=== RUN   TestREL018ContentDifferential
+=== RUN   TestREL018ContentDifferential/native
+=== RUN   TestREL018ContentDifferential/native/regex
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_BLOSN743UJA3AJWDUUBBEQV4KG\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📄 scope/sub/a.txt:1 - Needle1\n📄 scope/sub/a.txt:2 - needle2\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_BLOSN743UJA3AJWDUUBBEQV4KG\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 scope/sub/a.txt:1 - Needle1\n📄 scope/sub/a.txt:2 - needle2\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 2 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_BLOSN743UJA3AJWDUUBBEQV4KG terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/native/case-sensitive
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_KUQBGX2WWMVMWJFRD7DYZ6XGVP\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📄 scope/sub/a.txt:1 - Needle1\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_KUQBGX2WWMVMWJFRD7DYZ6XGVP\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 scope/sub/a.txt:1 - Needle1\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_KUQBGX2WWMVMWJFRD7DYZ6XGVP terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/native/literal
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_KSDIMRRVLUI62W36OS2O3X2HPR\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📄 scope/sub/a.txt:3 - a.b\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_KSDIMRRVLUI62W36OS2O3X2HPR\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 scope/sub/a.txt:3 - a.b\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_KSDIMRRVLUI62W36OS2O3X2HPR terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/native/alternatives
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_RFH2LMKIHLP4UU3RX5QT4ERJX3\nStatus: COMPLETED\nTotal results: 3 matches\n\nInitial results:\n📄 scope/sub/a.txt:1 - Needle1\n📄 scope/sub/a.txt:2 - needle2\n📄 scope/sub/keep.md:1 - Needle3\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_RFH2LMKIHLP4UU3RX5QT4ERJX3\nStatus: COMPLETED\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📄 scope/sub/a.txt:1 - Needle1\n📄 scope/sub/a.txt:2 - needle2\n📄 scope/sub/keep.md:1 - Needle3\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 3 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_RFH2LMKIHLP4UU3RX5QT4ERJX3 terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/native/recursive-glob
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_EKAKC5ZTW4YE6DUJWBHBZKLOFM\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📄 scope/sub/keep.md:1 - Needle3\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_EKAKC5ZTW4YE6DUJWBHBZKLOFM\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 scope/sub/keep.md:1 - Needle3\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_EKAKC5ZTW4YE6DUJWBHBZKLOFM terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/native/single-file
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_FR37TQHCZ6SWRO7NHAT3HRT5HZ\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📄 scope/sub/a.txt:1 - Needle\n📄 scope/sub/a.txt:2 - needle\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_FR37TQHCZ6SWRO7NHAT3HRT5HZ\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 scope/sub/a.txt:1 - Needle\n📄 scope/sub/a.txt:2 - needle\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 2 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_FR37TQHCZ6SWRO7NHAT3HRT5HZ terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/native/long-line-and-binary
+    search_content_test.go:57: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_TW4U4HNGBFREEBJI343FCKO4T2\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📄 scope/long.txt:1 - LONGTOKEN\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:66: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_TW4U4HNGBFREEBJI343FCKO4T2\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 scope/long.txt:1 - LONGTOKEN\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_TW4U4HNGBFREEBJI343FCKO4T2 terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018ContentDifferential/upstream
+    search_content_test.go:28: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestREL018ContentDifferential/upstream/regex
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_1_1797310902676\nPattern: \"needle[12]\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub\nStatus: RUNNING\nRuntime: 155ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797310902676\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:2 - needle2\n\nStill running: more may come."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797310902676\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:2 - needle2\n\n✅ Search completed."}]}
+    search_content_test.go:79: 2 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_1_1797310902676 terminated successfully."}]}
+=== RUN   TestREL018ContentDifferential/upstream/case-sensitive
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_2_1797310903137\nPattern: \"Needle[12]\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub\nStatus: RUNNING\nRuntime: 4ms\nTotal results: 1 match\n\nInitial results:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_2_1797310903137\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n\nStill running: more may come."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_2_1797310903137\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n\n✅ Search completed."}]}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_2_1797310903137 terminated successfully."}]}
+=== RUN   TestREL018ContentDifferential/upstream/literal
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_3_1797310903195\nPattern: \"a.b\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub\nStatus: RUNNING\nRuntime: 3ms\nTotal results: 1 match\n\nInitial results:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:3 - a.b\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_3_1797310903195\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:3 - a.b\n\nStill running: more may come."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_3_1797310903195\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:3 - a.b\n\n✅ Search completed."}]}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_3_1797310903195 terminated successfully."}]}
+=== RUN   TestREL018ContentDifferential/upstream/alternatives
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_4_1797310903253\nPattern: \"Needle[0-9]\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub\nStatus: RUNNING\nRuntime: 5ms\nTotal results: 1 match\n\nInitial results:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/keep.md:1 - Needle3\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_4_1797310903253\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/keep.md:1 - Needle3\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:2 - needle2\n\nStill running: more may come."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_4_1797310903253\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/keep.md:1 - Needle3\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle1\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:2 - needle2\n\n✅ Search completed."}]}
+    search_content_test.go:79: 3 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_4_1797310903253 terminated successfully."}]}
+=== RUN   TestREL018ContentDifferential/upstream/recursive-glob
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_5_1797310903311\nPattern: \"Needle[0-9]\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope\nStatus: RUNNING\nRuntime: 5ms\nTotal results: 1 match\n\nInitial results:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/keep.md:1 - Needle3\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_5_1797310903311\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/keep.md:1 - Needle3\n\nStill running: more may come."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_5_1797310903311\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/keep.md:1 - Needle3\n\n✅ Search completed."}]}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_5_1797310903311 terminated successfully."}]}
+=== RUN   TestREL018ContentDifferential/upstream/single-file
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_6_1797310903371\nPattern: \"needle\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt\nStatus: RUNNING\nRuntime: 3ms\nTotal results: 2 matches\n\nInitial results:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:2 - needle\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_6_1797310903371\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:1 - Needle\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/sub/a.txt:2 - needle\n\n✅ Search completed."}]}
+    search_content_test.go:79: 2 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_6_1797310903371 terminated successfully."}]}
+=== RUN   TestREL018ContentDifferential/upstream/long-line-and-binary
+    search_content_test.go:57: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_7_1797310903378\nPattern: \"LONGTOKEN\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope\nStatus: RUNNING\nRuntime: 3ms\nTotal results: 1 match\n\nInitial results:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/long.txt:1 - LONGTOKEN\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_7_1797310903378\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/long.txt:1 - LONGTOKEN\n\nStill running: more may come."}]}
+    search_content_test.go:66: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_7_1797310903378\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018ContentDifferentialupstream761498150/001/work/scope/long.txt:1 - LONGTOKEN\n\n✅ Search completed."}]}
+    search_content_test.go:79: 1 matching rows
+    search_content_test.go:80: stop_search raw result: {"content":[{"type":"text","text":"Search session search_7_1797310903378 terminated successfully."}]}
+=== NAME  TestREL018ContentDifferential/upstream
+    differential_test.go:129: upstream stderr:
+--- PASS: TestREL018ContentDifferential (1.36s)
+    --- PASS: TestREL018ContentDifferential/native (0.01s)
+        --- PASS: TestREL018ContentDifferential/native/regex (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/case-sensitive (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/literal (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/alternatives (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/recursive-glob (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/single-file (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/long-line-and-binary (0.00s)
+    --- PASS: TestREL018ContentDifferential/upstream (1.35s)
+        --- PASS: TestREL018ContentDifferential/upstream/regex (0.47s)
+        --- PASS: TestREL018ContentDifferential/upstream/case-sensitive (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/literal (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/alternatives (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/recursive-glob (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/single-file (0.01s)
+        --- PASS: TestREL018ContentDifferential/upstream/long-line-and-binary (0.06s)
+=== RUN   TestREL018FileDifferential
+=== RUN   TestREL018FileDifferential/native
+=== RUN   TestREL018FileDifferential/native/literal-exact
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_Z2IBK2P2RC2HR6BFLJXRT3AN5X\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📁 report[1].txt\n📁 sub/report[1].txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_Z2IBK2P2RC2HR6BFLJXRT3AN5X\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 report[1].txt\n📁 sub/report[1].txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_Z2IBK2P2RC2HR6BFLJXRT3AN5X terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/literal-substring
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_ITPLZHJDITWSHDPYCX7PJTGK7K\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📁 report[1].txt\n📁 sub/report[1].txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_ITPLZHJDITWSHDPYCX7PJTGK7K\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 report[1].txt\n📁 sub/report[1].txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_ITPLZHJDITWSHDPYCX7PJTGK7K terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/literal-braces
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_3OLLO4KORIHBXPRUCUNOBG22HZ\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📁 notes{a}.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_3OLLO4KORIHBXPRUCUNOBG22HZ\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 notes{a}.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_3OLLO4KORIHBXPRUCUNOBG22HZ terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/glob-class
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_5CALBE2GBBY3TMTFKQU6MMOSUD\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📁 report1.txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_5CALBE2GBBY3TMTFKQU6MMOSUD\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 report1.txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_5CALBE2GBBY3TMTFKQU6MMOSUD terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/glob-braces
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_OWHW5F54D3CYS4A32B4T5KFE6D\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📁 notesa.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_OWHW5F54D3CYS4A32B4T5KFE6D\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 notesa.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_OWHW5F54D3CYS4A32B4T5KFE6D terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/include
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_WMR44FLPLB5TWGT7LWNV64WJAH\nStatus: COMPLETED\nTotal results: 3 matches\n\nInitial results:\n📁 .hidden-auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_WMR44FLPLB5TWGT7LWNV64WJAH\nStatus: COMPLETED\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 .hidden-auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 3 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_WMR44FLPLB5TWGT7LWNV64WJAH terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/exclude
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_MDN6XZBPFK323NUP5SQT6WEQ6A\nStatus: COMPLETED\nTotal results: 3 matches\n\nInitial results:\n📁 .hidden-auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_MDN6XZBPFK323NUP5SQT6WEQ6A\nStatus: COMPLETED\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 .hidden-auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 3 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_MDN6XZBPFK323NUP5SQT6WEQ6A terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/subpath-filter
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_VHFB6LUTPUB5ASZIPCFMBWKFUF\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📁 sub/auth.md\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_VHFB6LUTPUB5ASZIPCFMBWKFUF\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 sub/auth.md\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_VHFB6LUTPUB5ASZIPCFMBWKFUF terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/alternatives
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_PPKYKMQFVQ76N2NQ6MBZGTEEUT\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📁 auth.md\n📁 sub/auth.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_PPKYKMQFVQ76N2NQ6MBZGTEEUT\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 auth.md\n📁 sub/auth.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_PPKYKMQFVQ76N2NQ6MBZGTEEUT terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/brace-filter
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_YITCIA4SVDVVHQZ7T2GTICCM6T\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📁 auth.md\n📁 sub/auth.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_YITCIA4SVDVVHQZ7T2GTICCM6T\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 auth.md\n📁 sub/auth.md\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_YITCIA4SVDVVHQZ7T2GTICCM6T terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/glob-and-filter
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_WDW24MTXAUEPYJYRUMQ2QGYTLC\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📁 sub/auth.ts\n📁 sub/login.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_WDW24MTXAUEPYJYRUMQ2QGYTLC\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 sub/auth.ts\n📁 sub/login.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_WDW24MTXAUEPYJYRUMQ2QGYTLC terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/case-insensitive
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_7MA4NXLX5A5YH7JE4FPMGFTLVE\nStatus: COMPLETED\nTotal results: 3 matches\n\nInitial results:\n📁 .hidden-auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_7MA4NXLX5A5YH7JE4FPMGFTLVE\nStatus: COMPLETED\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 .hidden-auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 3 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_7MA4NXLX5A5YH7JE4FPMGFTLVE terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/case-sensitive
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_AMQBI5MDB2OCAZRE2JY2UVOXQP\nStatus: COMPLETED\nTotal results: 0 matches\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_AMQBI5MDB2OCAZRE2JY2UVOXQP\nStatus: COMPLETED\nTotal results: 0 matches\n\nNo matches found.\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 0 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_AMQBI5MDB2OCAZRE2JY2UVOXQP terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/no-filter
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_2PPZHOJG4P4MMCAP5NCRZN5ED5\nStatus: COMPLETED\nTotal results: 5 matches\n\nInitial results:\n📁 .hidden-auth.ts\n📁 auth.md\n📁 auth.ts\n📁 sub/auth.md\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_2PPZHOJG4P4MMCAP5NCRZN5ED5\nStatus: COMPLETED\nTotal results: 5 matches\nShowing results 0-4\n\nResults:\n📁 .hidden-auth.ts\n📁 auth.md\n📁 auth.ts\n📁 sub/auth.md\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 5 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_2PPZHOJG4P4MMCAP5NCRZN5ED5 terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/hidden
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_Q6C72BGWYUQCUXDCFGAOJN4VFA\nStatus: COMPLETED\nTotal results: 4 matches\n\nInitial results:\n📁 .hidden-auth.ts\n📁 .hidden-dir/auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_Q6C72BGWYUQCUXDCFGAOJN4VFA\nStatus: COMPLETED\nTotal results: 4 matches\nShowing results 0-3\n\nResults:\n📁 .hidden-auth.ts\n📁 .hidden-dir/auth.ts\n📁 auth.ts\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 4 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_Q6C72BGWYUQCUXDCFGAOJN4VFA terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/subdir
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_K6M3FLOVDY3KBCAOGL2SJ4322X\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_K6M3FLOVDY3KBCAOGL2SJ4322X\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 sub/auth.ts\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_K6M3FLOVDY3KBCAOGL2SJ4322X terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/native/unicode
+    search_file_test.go:63: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started file search session: search_2A74X4IHSN2PYD3DNECOJEKLFA\nStatus: COMPLETED\nTotal results: 1 match\n\nInitial results:\n📁 sub/文字.txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:72: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_2A74X4IHSN2PYD3DNECOJEKLFA\nStatus: COMPLETED\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 sub/文字.txt\n\n✅ Search completed."}],"resultType":"complete"}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session search_2A74X4IHSN2PYD3DNECOJEKLFA terminated successfully."}],"resultType":"complete"}
+=== RUN   TestREL018FileDifferential/upstream
+    search_file_test.go:30: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestREL018FileDifferential/upstream/literal-exact
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_1_1797310903699\nPattern: \"report[1].txt\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 60ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797310903699\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report[1].txt\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/report[1].txt\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797310903699\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report[1].txt\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/report[1].txt\n\n✅ Search completed."}]}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_1_1797310903699 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/literal-substring
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_2_1797310903952\nPattern: \"rt[1]\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 6ms\nTotal results: 2 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report[1].txt\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/report[1].txt\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_2_1797310903952\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report[1].txt\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/report[1].txt\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_2_1797310903952\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report[1].txt\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/report[1].txt\n\n✅ Search completed."}]}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_2_1797310903952 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/literal-braces
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_3_1797310904011\nPattern: \"{a}\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 5ms\nTotal results: 1 match\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/notes{a}.md\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_3_1797310904011\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/notes{a}.md\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_3_1797310904011\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/notes{a}.md\n\n✅ Search completed."}]}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_3_1797310904011 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/glob-class
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_4_1797310904071\nPattern: \"report[1].txt\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 8ms\nTotal results: 1 match\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report1.txt\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_4_1797310904071\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report1.txt\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_4_1797310904071\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/report1.txt\n\n✅ Search completed."}]}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_4_1797310904071 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/glob-braces
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_5_1797310904134\nPattern: \"notes{a,b}.md\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 9ms\nTotal results: 1 match\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/notesa.md\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_5_1797310904134\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/notesa.md\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_5_1797310904134\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/notesa.md\n\n✅ Search completed."}]}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_5_1797310904134 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/include
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_6_1797310904201\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 10ms\nTotal results: 3 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_6_1797310904201\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 3 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_6_1797310904201 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/exclude
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_7_1797310904216\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 7ms\nTotal results: 3 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_7_1797310904216\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_7_1797310904216\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 3 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_7_1797310904216 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/subpath-filter
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_8_1797310904283\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 9ms\nTotal results: 2 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_8_1797310904283\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\n✅ Search completed."}]}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_8_1797310904283 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/alternatives
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_9_1797310904296\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 6ms\nTotal results: 2 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_9_1797310904296\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_9_1797310904296\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\n✅ Search completed."}]}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_9_1797310904296 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/brace-filter
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_10_1797310904357\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 7ms\nTotal results: 2 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_10_1797310904357\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n\n✅ Search completed."}]}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_10_1797310904357 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/glob-and-filter
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_11_1797310904367\nPattern: \"*.ts\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 8ms\nTotal results: 2 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/login.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_11_1797310904367\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/login.ts\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_11_1797310904367\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/login.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 2 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_11_1797310904367 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/case-insensitive
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_12_1797310904429\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 7ms\nTotal results: 3 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_12_1797310904429\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_12_1797310904429\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 3 matches\nShowing results 0-2\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 3 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_12_1797310904429 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/case-sensitive
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_13_1797310904494\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 8ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_13_1797310904494\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 0 matches\n\nNo matches found.\n✅ Search completed."}]}
+    search_file_test.go:89: 0 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_13_1797310904494 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/no-filter
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_14_1797310904506\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 7ms\nTotal results: 5 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_14_1797310904506\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 5 matches\nShowing results 0-4\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_14_1797310904506\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 5 matches\nShowing results 0-4\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.md\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 5 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_14_1797310904506 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/hidden
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_15_1797310904568\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work\nStatus: RUNNING\nRuntime: 8ms\nTotal results: 4 matches\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-dir/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_15_1797310904568\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 4 matches\nShowing results 0-3\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-dir/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_15_1797310904568\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 4 matches\nShowing results 0-3\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-dir/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/.hidden-auth.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 4 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_15_1797310904568 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/subdir
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_16_1797310904634\nPattern: \"auth\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub\nStatus: RUNNING\nRuntime: 9ms\nTotal results: 1 match\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_16_1797310904634\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_16_1797310904634\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/auth.ts\n\n✅ Search completed."}]}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_16_1797310904634 terminated successfully."}]}
+=== RUN   TestREL018FileDifferential/upstream/unicode
+    search_file_test.go:63: start_search raw result: {"content":[{"type":"text","text":"Started file search session: search_17_1797310904700\nPattern: \"文字\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub\nStatus: RUNNING\nRuntime: 8ms\nTotal results: 1 match\n\nInitial results:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/文字.txt\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_17_1797310904700\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/文字.txt\n\nStill running: more may come."}]}
+    search_file_test.go:72: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_17_1797310904700\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📁 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018FileDifferentialupstream1829960707/001/work/sub/文字.txt\n\n✅ Search completed."}]}
+    search_file_test.go:89: 1 matching files
+    search_file_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_17_1797310904700 terminated successfully."}]}
+=== NAME  TestREL018FileDifferential/upstream
+    differential_test.go:129: upstream stderr:
+--- PASS: TestREL018FileDifferential (1.33s)
+    --- PASS: TestREL018FileDifferential/native (0.02s)
+        --- PASS: TestREL018FileDifferential/native/literal-exact (0.00s)
+        --- PASS: TestREL018FileDifferential/native/literal-substring (0.00s)
+        --- PASS: TestREL018FileDifferential/native/literal-braces (0.00s)
+        --- PASS: TestREL018FileDifferential/native/glob-class (0.00s)
+        --- PASS: TestREL018FileDifferential/native/glob-braces (0.00s)
+        --- PASS: TestREL018FileDifferential/native/include (0.00s)
+        --- PASS: TestREL018FileDifferential/native/exclude (0.00s)
+        --- PASS: TestREL018FileDifferential/native/subpath-filter (0.00s)
+        --- PASS: TestREL018FileDifferential/native/alternatives (0.00s)
+        --- PASS: TestREL018FileDifferential/native/brace-filter (0.00s)
+        --- PASS: TestREL018FileDifferential/native/glob-and-filter (0.00s)
+        --- PASS: TestREL018FileDifferential/native/case-insensitive (0.00s)
+        --- PASS: TestREL018FileDifferential/native/case-sensitive (0.00s)
+        --- PASS: TestREL018FileDifferential/native/no-filter (0.00s)
+        --- PASS: TestREL018FileDifferential/native/hidden (0.00s)
+        --- PASS: TestREL018FileDifferential/native/subdir (0.00s)
+        --- PASS: TestREL018FileDifferential/native/unicode (0.00s)
+    --- PASS: TestREL018FileDifferential/upstream (1.32s)
+        --- PASS: TestREL018FileDifferential/upstream/literal-exact (0.26s)
+        --- PASS: TestREL018FileDifferential/upstream/literal-substring (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/literal-braces (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/glob-class (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/glob-braces (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/include (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/exclude (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/subpath-filter (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/alternatives (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/brace-filter (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/glob-and-filter (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/case-insensitive (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/case-sensitive (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/no-filter (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/hidden (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/subdir (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/unicode (0.07s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	3.293s
+
+=== /tmp/rel018-options-verify.log ===
+d4889c755a18d75d5e4554d2a9abcaf2a9c5d09e
+go version go1.27.5 darwin/arm64
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	12.950s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	2.779s
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	2.213s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	3.170s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	12.438s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	9.709s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	3.307s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	4.457s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	3.622s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	15.052s
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	3.573s
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	10.820s
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	2.604s
