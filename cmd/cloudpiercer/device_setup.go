@@ -42,24 +42,28 @@ func deviceSetup(ctx context.Context, args []string) error {
 	if _, err := os.Lstat(*root); !os.IsNotExist(err) {
 		return fmt.Errorf("installation path already exists or cannot be checked: %s; preserve existing identity and use the documented service commands", *root)
 	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		return errors.New("install Node.js >=22.12 with npm from https://nodejs.org/ and reopen your terminal")
-	}
-	node, err = filepath.EvalSymlinks(node)
-	if err != nil {
-		return err
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	if err := (dc.Config{Node: node, StateDir: home, ExecutionPath: os.Getenv("PATH")}).CheckNode(ctx); err != nil {
-		return err
-	}
-	npm, err := setupNPM(node)
-	if err != nil {
-		return err
+	var node, npm string
+	var err error
+	if !nativeDeviceCandidate() {
+		node, err = exec.LookPath("node")
+		if err != nil {
+			return errors.New("install Node.js >=22.12 with npm from https://nodejs.org/ and reopen your terminal")
+		}
+		node, err = filepath.EvalSymlinks(node)
+		if err != nil {
+			return err
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		if err := (dc.Config{Node: node, StateDir: home, ExecutionPath: os.Getenv("PATH")}).CheckNode(ctx); err != nil {
+			return err
+		}
+		npm, err = setupNPM(node)
+		if err != nil {
+			return err
+		}
 	}
 	in := bufio.NewReader(os.Stdin)
 	origin, err := setupPrompt(in, "Server HTTPS origin [https://cloud-piercer.tomzlab.cn]: ")
@@ -80,8 +84,14 @@ func deviceSetup(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("File tools can read and modify the chosen directory. Host tools (shell, processes, provider configuration/history and PDF) run with your OS user's access, not a directory sandbox.")
-	answer, err := setupPrompt(in, "Grant all 24 non-reporting tools including host execution? [y/N]: ")
+	prompt := "Grant all 24 non-reporting tools including host execution? [y/N]: "
+	if nativeDeviceCandidate() {
+		fmt.Println("File tools can read and modify the chosen directory. Shell and process tools run with your OS user's access, not a directory sandbox.")
+		prompt = "Grant all 18 native tools including host execution? [y/N]: "
+	} else {
+		fmt.Println("File tools can read and modify the chosen directory. Host tools (shell, processes, provider configuration/history and PDF) run with your OS user's access, not a directory sandbox.")
+	}
+	answer, err := setupPrompt(in, prompt)
 	if err != nil {
 		return err
 	}
@@ -102,7 +112,11 @@ func deviceSetup(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("Installation files: %s (retained on failure; do not delete a paired identity)\n", *root)
 	provider, state, pair := filepath.Join(*root, "provider"), filepath.Join(*root, "state"), filepath.Join(*root, "pair")
-	for _, dir := range []string{provider, state} {
+	dirs := []string{state}
+	if !nativeDeviceCandidate() {
+		dirs = append(dirs, provider)
+	}
+	for _, dir := range dirs {
 		if err = createPrivateDir(dir); err != nil {
 			return err
 		}
@@ -119,23 +133,28 @@ func deviceSetup(ctx context.Context, args []string) error {
 	if err = copyExecutable(binary, portable); err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(provider, "package.json"), []byte("{\"name\":\"cloudpiercer-provider\",\"private\":true}\n"), 0600); err != nil {
-		return err
+	entry := ""
+	tools := dc.NativeGrantTools(host)
+	if !nativeDeviceCandidate() {
+		tools = dc.GrantTools(host)
+		if err = os.WriteFile(filepath.Join(provider, "package.json"), []byte("{\"name\":\"cloudpiercer-provider\",\"private\":true}\n"), 0600); err != nil {
+			return err
+		}
+		installCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(installCtx, node, npm, "install", "--save-exact", "--no-audit", "--no-fund", "@wonderwhy-er/desktop-commander@"+dc.Version)
+		cmd.Dir, cmd.Stdout, cmd.Stderr = provider, os.Stdout, os.Stderr
+		// Match the existing dedicated provider installation: do not fetch browsers during npm install.
+		cmd.Env = append(os.Environ(), "PUPPETEER_SKIP_DOWNLOAD=true", "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1")
+		if err = cmd.Run(); err != nil {
+			return fmt.Errorf("install pinned DC: %w", err)
+		}
+		entry = filepath.Join(provider, "node_modules", "@wonderwhy-er", "desktop-commander", "dist", "index.js")
+		if err = dc.PrepareEntry(entry); err != nil {
+			return err
+		}
 	}
-	installCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(installCtx, node, npm, "install", "--save-exact", "--no-audit", "--no-fund", "@wonderwhy-er/desktop-commander@"+dc.Version)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = provider, os.Stdout, os.Stderr
-	// Match the existing dedicated provider installation: do not fetch browsers during npm install.
-	cmd.Env = append(os.Environ(), "PUPPETEER_SKIP_DOWNLOAD=true", "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1")
-	if err = cmd.Run(); err != nil {
-		return fmt.Errorf("install pinned DC: %w", err)
-	}
-	entry := filepath.Join(provider, "node_modules", "@wonderwhy-er", "desktop-commander", "dist", "index.js")
-	if err = dc.PrepareEntry(entry); err != nil {
-		return err
-	}
-	cfg := dc.Config{Entry: entry, Node: node, StateDir: state, AllowedDirectories: []string{workspace}, Tools: dc.GrantTools(host), AllowHostExecution: host, WorkingDirectory: workspace, ExecutionPath: os.Getenv("PATH")}
+	cfg := dc.Config{Entry: entry, Node: node, StateDir: state, AllowedDirectories: []string{workspace}, Tools: tools, AllowHostExecution: host, WorkingDirectory: workspace, ExecutionPath: os.Getenv("PATH")}
 	body, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err

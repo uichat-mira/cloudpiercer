@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/dc"
+	"github.com/uichat-mira/cloudpiercer/internal/localprovider"
 )
 
 var errDeviceLockBusy = errors.New("paired device already running")
@@ -176,6 +177,12 @@ func validateService(ctx context.Context, s serviceSpec, source string) error {
 	}
 	if strings.ContainsAny(s.Config+source, "\r\n") {
 		return errors.New("invalid service path")
+	}
+	if nativeDeviceCandidate() {
+		if err := deviceCheck(ctx, []string{"-dc-config", s.Config, "-paired-dir", s.Pair}); err != nil {
+			return err
+		}
+		return localprovider.CheckDevice(s.Config, source, s.Pair)
 	}
 	// The login service does not inherit the interactive version manager.
 	var raw struct{ Node string }

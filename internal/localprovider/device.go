@@ -17,6 +17,21 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
+// CheckDevice prepares the same grant and catalog as RunDevice without connecting.
+func CheckDevice(configPath string, protected ...string) (err error) {
+	g, err := dcgrant.PrepareDevice(configPath, protected...)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, g.Close()) }()
+	var terminal *terminalOperations
+	if g.HostExecution {
+		terminal = &terminalOperations{sessions: localprocess.NewSessions(), dir: g.ExecutionDir, env: g.ExecutionEnv}
+	}
+	_, err = newServerWithTerminal(g, terminal)
+	return err
+}
+
 // RunDevice connects the existing Device to a single in-process provider
 // generation. This is an explicit beta candidate, never a fallback from DC.
 // A transport reconnect preserves the provider; a failed SDK session ends

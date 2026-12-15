@@ -53,7 +53,7 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 		return checkedDirectory(root, expected)
 	}
 	var configured []string
-	cfg, err := load(path, pin, &configured, protected...)
+	cfg, err := load(path, pin, &configured, true, protected...)
 	if err == nil && hasJunction {
 		err = validateTargets(cfg, roots, append(protected, path)...)
 	}

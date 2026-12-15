@@ -75,8 +75,9 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	if os.Getenv("CLOUDPIERCER_NATIVE_SERVICE_TEST") != "1" {
 		t.Skip("opt-in native user service test")
 	}
+	standalone := os.Getenv("CP_NATIVE_STANDALONE") == "1"
 	entry := os.Getenv("CLOUDPIERCER_DC_ENTRY")
-	if entry == "" {
+	if !standalone && entry == "" {
 		t.Fatal("prepared real DC entry required")
 	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -123,13 +124,18 @@ func TestNativeServiceLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Fatal(err)
-	}
-	node, err = filepath.EvalSymlinks(node)
-	if err != nil {
-		t.Fatal(err)
+	var node string
+	if !standalone {
+		node, err = exec.LookPath("node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		node, err = filepath.EvalSymlinks(node)
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		entry = ""
 	}
 	cfg, _ := json.Marshal(dc.Config{Entry: entry, Node: node, StateDir: state, AllowedDirectories: []string{grant}, Tools: []string{"read_file"}})
 	config := filepath.Join(root, "dc.json")
@@ -145,7 +151,11 @@ func TestNativeServiceLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	} else {
-		cmd := exec.Command("go", "build", "-o", binary, ".")
+		args := []string{"build", "-o", binary}
+		if standalone {
+			args = append(args, "-ldflags", "-X main.deviceProvider=native")
+		}
+		cmd := exec.Command("go", append(args, ".")...)
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("build: %v %s", err, b)
 		}

@@ -30,7 +30,7 @@ func device(ctx context.Context, args []string) error {
 	home := f.String("home", "", "isolated absolute trial home")
 	fixture := f.String("fixture", "", "absolute disposable fixture path")
 	dcConfig := f.String("dc-config", "", "absolute managed DC grant configuration")
-	nativeProvider := f.Bool("native-provider", false, "explicit beta native operation provider candidate (requires dc-config)")
+	nativeProvider := f.Bool("native-provider", nativeDeviceCandidate(), "explicit beta native operation provider candidate (requires dc-config)")
 	pairedDir := f.String("paired-dir", "", "absolute directory from the pair command")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -83,7 +83,7 @@ func device(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			return localprovider.RunDevice(ctx, d, *dcConfig, *cert, *key, *ca, exe)
+			return localprovider.RunDevice(ctx, d, *dcConfig, *cert, *key, *ca, exe, *pairedDir)
 		}
 		c, err := dc.Load(*dcConfig, *cert, *key, *ca)
 		if err != nil {

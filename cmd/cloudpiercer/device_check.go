@@ -5,12 +5,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 
 	"github.com/uichat-mira/cloudpiercer/internal/dc"
+	"github.com/uichat-mira/cloudpiercer/internal/localprovider"
 )
+
+// Set by the explicit beta package build only. The normal Server and legacy
+// Device builds retain their existing defaults.
+var deviceProvider = "dc"
+
+func nativeDeviceCandidate() bool { return deviceProvider == "native" }
 
 // Validate the existing grant and prepared provider without starting DC or pairing.
 func deviceCheck(ctx context.Context, args []string) error {
@@ -34,6 +42,17 @@ func deviceCheck(ctx context.Context, args []string) error {
 		if _, err := loadTLS(protected[0], protected[1], protected[2], false); err != nil {
 			return fmt.Errorf("pairing credentials: %w", err)
 		}
+	}
+	if nativeDeviceCandidate() {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		if err := localprovider.CheckDevice(*config, append(protected, exe, *paired)...); err != nil {
+			return err
+		}
+		fmt.Printf("DEVICE_CHECK_OK platform=%s/%s provider=native paired=%t\n", runtime.GOOS, runtime.GOARCH, *paired != "")
+		return nil
 	}
 	c, err := dc.Load(*config, protected...)
 	if err != nil {
@@ -70,6 +89,6 @@ func version(args []string) error {
 		return errors.New("version takes no arguments")
 	}
 	revision, modified := buildIdentity()
-	fmt.Printf("cloudpiercer revision=%s modified=%s platform=%s/%s dc=%s\n", revision, modified, runtime.GOOS, runtime.GOARCH, dc.Version)
+	fmt.Printf("cloudpiercer revision=%s modified=%s platform=%s/%s dc=%s provider=%s\n", revision, modified, runtime.GOOS, runtime.GOARCH, dc.Version, deviceProvider)
 	return nil
 }

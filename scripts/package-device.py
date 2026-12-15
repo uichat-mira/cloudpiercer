@@ -12,7 +12,9 @@ TARGETS = {("darwin", "arm64"), ("darwin", "amd64"),
            ("linux", "amd64"), ("linux", "arm64"), ("windows", "amd64")}
 
 
-def main(os_name, arch, output):
+def main(os_name, arch, output, mode="legacy"):
+    if mode not in ("legacy", "native"):
+        raise SystemExit("expected legacy or native provider mode")
     if (os_name, arch) not in TARGETS:
         raise SystemExit("unsupported device candidate target")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -24,12 +26,23 @@ def main(os_name, arch, output):
     executable = "cloudpiercer.exe" if os_name == "windows" else "cloudpiercer"
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / executable
-        subprocess.run(["go", "build", "-trimpath", "-buildvcs=true", "-o", str(binary),
+        flags = ["-ldflags", "-X main.deviceProvider=native"] if mode == "native" else []
+        subprocess.run(["go", "build", "-trimpath", "-buildvcs=true", *flags, "-o", str(binary),
                         "./cmd/cloudpiercer"], cwd=ROOT, check=True,
                        env=dict(os.environ, CGO_ENABLED="0", GOOS=os_name, GOARCH=arch))
+        license_data = (ROOT / "LICENSE").read_bytes()
+        guide = "device-install.md"
+        if mode == "native":
+            guide = "device-install-native.md"
+            notices = sorted(p for d in ("rel016", "rel017", "rel018", "rel019", "rel020")
+                             for p in (ROOT / "docs/evidence" / d).iterdir()
+                             if p.name == "LICENSE" or p.suffix in (".LICENSE", ".NOTICE"))
+            notices += sorted(p for p in (ROOT / "internal/ripgrep/assets").iterdir() if "LICENSE" in p.name)
+            for notice in notices:
+                license_data += b"\n\n--- " + str(notice.relative_to(ROOT)).encode() + b" ---\n" + notice.read_bytes()
         files = [(executable, binary.read_bytes(), 0o755),
-                 ("LICENSE", (ROOT / "LICENSE").read_bytes(), 0o644),
-                 ("DEVICE.md", (ROOT / "docs/device-install.md").read_bytes(), 0o644),
+                 ("LICENSE", license_data, 0o644),
+                 ("DEVICE.md", (ROOT / "docs" / guide).read_bytes(), 0o644),
                  ("REVISION", (revision + "\n").encode(), 0o644)]
         with zipfile.ZipFile(output / (name + ".zip"), "w", compression=zipfile.ZIP_DEFLATED,
                              compresslevel=9) as z:

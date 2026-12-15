@@ -27,13 +27,24 @@ type Config struct {
 	AllowHostExecution bool     `json:"allow_host_execution"`
 	WorkingDirectory   string   `json:"working_directory,omitempty"`
 	ExecutionPath      string   `json:"execution_path,omitempty"`
+	nativeOnly         bool
 }
 
 var fileTools = []string{"read_file", "read_multiple_files", "write_file", "create_directory", "list_directory", "move_file", "get_file_info", "edit_block", "start_search", "get_more_search_results", "stop_search", "list_searches"}
 
 // The trusted-host grant includes DC's non-reporting host-wide tools.
 // The provider environment independently disables outbound telemetry.
-var hostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes", "kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf"}
+var nativeHostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes"}
+var hostTools = append(slices.Clone(nativeHostTools), "kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf")
+
+// NativeGrantTools is the REL-014 native catalog, not the legacy 24-tool grant.
+func NativeGrantTools(host bool) []string {
+	tools := slices.Clone(fileTools)
+	if host {
+		tools = append(tools, nativeHostTools...)
+	}
+	return tools
+}
 
 // GrantTools returns the existing explicit tool catalog for a new operator-selected grant.
 func GrantTools(host bool) []string {
@@ -76,7 +87,7 @@ func within(root, path string) bool {
 }
 
 func Load(path string, protected ...string) (Config, error) {
-	cfg, err := load(path, os.Stat, nil, protected...)
+	cfg, err := load(path, os.Stat, nil, false, protected...)
 	if err != nil {
 		return Config{}, err
 	}
@@ -86,7 +97,7 @@ func Load(path string, protected ...string) (Config, error) {
 	return cfg, nil
 }
 
-func load(path string, statAllowed func(string) (os.FileInfo, error), configured *[]string, protected ...string) (Config, error) {
+func load(path string, statAllowed func(string) (os.FileInfo, error), configured *[]string, allowNative bool, protected ...string) (Config, error) {
 	var cfg Config
 	if !filepath.IsAbs(path) {
 		return cfg, errors.New("absolute dc-config required")
@@ -111,6 +122,7 @@ func load(path string, statAllowed func(string) (os.FileInfo, error), configured
 	if err := d.Decode(new(any)); err != io.EOF {
 		return cfg, errors.New("unexpected trailing DC config")
 	}
+	cfg.nativeOnly = allowNative && cfg.Entry == "" && cfg.Node == ""
 	if configured != nil {
 		*configured = slices.Clone(cfg.AllowedDirectories)
 	}
@@ -128,24 +140,29 @@ func (c *Config) validate(protected ...string) error {
 
 func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, error), protected ...string) error {
 	var err error
-	c.Entry, err = installedEntry(c.Entry)
-	if err != nil {
-		return err
+	var root string
+	if !c.nativeOnly {
+		c.Entry, err = installedEntry(c.Entry)
+		if err != nil {
+			return err
+		}
+		root = filepath.Dir(filepath.Dir(c.Entry))
 	}
-	root := filepath.Dir(filepath.Dir(c.Entry))
 	c.StateDir, err = canonical(c.StateDir, true)
 	if err != nil {
 		return fmt.Errorf("state directory: %w", err)
 	}
-	if c.Node == "" {
-		c.Node, err = exec.LookPath("node")
-		if err != nil {
-			return err
+	if !c.nativeOnly {
+		if c.Node == "" {
+			c.Node, err = exec.LookPath("node")
+			if err != nil {
+				return err
+			}
 		}
-	}
-	c.Node, err = canonical(c.Node, false)
-	if err != nil {
-		return fmt.Errorf("node: %w", err)
+		c.Node, err = canonical(c.Node, false)
+		if err != nil {
+			return fmt.Errorf("node: %w", err)
+		}
 	}
 	if len(c.AllowedDirectories) == 0 || len(c.Tools) == 0 {
 		return errors.New("explicit nonempty directories and tool grants required")
@@ -160,7 +177,7 @@ func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, er
 			return errors.New("duplicate allowed directory")
 		}
 		seen[dir] = true
-		if within(dir, c.StateDir) || within(c.StateDir, dir) || within(dir, root) || within(root, dir) || within(dir, c.Node) {
+		if within(dir, c.StateDir) || within(c.StateDir, dir) || (!c.nativeOnly && (within(dir, root) || within(root, dir) || within(dir, c.Node))) {
 			return errors.New("allowed directory overlaps provider state or executable")
 		}
 		for _, path := range protected {
@@ -213,7 +230,7 @@ func (c *Config) validateWorkingDirectory() error {
 	if err != nil {
 		return fmt.Errorf("working directory: %w", err)
 	}
-	if within(c.StateDir, c.WorkingDirectory) || within(filepath.Dir(filepath.Dir(c.Entry)), c.WorkingDirectory) {
+	if within(c.StateDir, c.WorkingDirectory) || (!c.nativeOnly && within(filepath.Dir(filepath.Dir(c.Entry)), c.WorkingDirectory)) {
 		return errors.New("working directory overlaps private provider state or installation")
 	}
 	if !c.AllowHostExecution && !slices.ContainsFunc(c.AllowedDirectories, func(dir string) bool { return within(dir, c.WorkingDirectory) }) {

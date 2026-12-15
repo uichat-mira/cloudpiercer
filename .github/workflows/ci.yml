@@ -159,7 +159,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build portable native candidate
-        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist"
+        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist" "${{ github.ref == 'refs/heads/beta' && 'native' || 'legacy' }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cloudpiercer-device-${{ matrix.os }}-${{ matrix.arch }}

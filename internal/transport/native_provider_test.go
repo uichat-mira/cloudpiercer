@@ -61,9 +61,7 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 			t.Fatal(err)
 		}
 	}
-	// Inert phase-one install metadata is required by the existing grant
-	// loader in this transition. The candidate must never execute it.
-	seed("package/package.json", "{\"name\":\"@wonderwhy-er/desktop-commander\",\"version\":\"0.3.5\"}")
+	// Standalone native candidate must not require even inert installation metadata.
 	marker := seed("private/marker", "private-canary")
 	names := []string{"read_file", "write_file", "edit_block", "start_search", "get_more_search_results", "list_searches", "stop_search"}
 	if host {
@@ -73,7 +71,7 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 	// Simulate the launching user's HOME inside the disposable grant.
 	t.Setenv("HOME", cwd)
 	t.Setenv("USERPROFILE", cwd)
-	config, err := json.Marshal(dc.Config{Entry: seed("package/dist/index.js", "not executable"), Node: seed("bin/node", "not executable"), StateDir: state, AllowedDirectories: []string{work}, WorkingDirectory: cwd, Tools: names, AllowHostExecution: host})
+	config, err := json.Marshal(dc.Config{StateDir: state, AllowedDirectories: []string{work}, WorkingDirectory: cwd, Tools: names, AllowHostExecution: host})
 	if err != nil {
 		t.Fatal(err)
 	}
