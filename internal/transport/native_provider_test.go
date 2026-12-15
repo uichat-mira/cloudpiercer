@@ -455,8 +455,21 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 		denied(b, "interact_with_process", gen, map[string]any{"pid": pid, "input": "foreign"})
 		denied(b, "force_terminate", gen, key)
 		denied(a, "read_process_output", "", key)
-		if got := txt(good(a, "read_process_output", gen, map[string]any{"pid": pid, "timeout_ms": 1000})); !strings.Contains(got, ">>> ") || !strings.Contains(got, "edited-marker") || strings.Contains(got, "private-env-leaked") {
-			t.Fatal(got)
+		// Startup is asynchronous. Observe the original process (never
+		// replay start), retaining every page for the cwd/secret/prompt checks.
+		var initial strings.Builder
+		for deadline := time.Now().Add(20 * time.Second); ; {
+			got := txt(good(a, "read_process_output", gen, map[string]any{"pid": pid, "timeout_ms": 1000}))
+			initial.WriteString(got)
+			if strings.Contains(initial.String(), "private-env-leaked") {
+				t.Fatal(initial.String())
+			}
+			if strings.Contains(initial.String(), ">>> ") && strings.Contains(initial.String(), "edited-marker") {
+				break
+			}
+			if time.Now().After(deadline) || strings.Contains(got, "Process has finished") || strings.Contains(got, "exit code ") {
+				t.Fatalf("native process %d did not publish cwd and prompt: %s", pid, initial.String())
+			}
 		}
 		for _, input := range []string{"turn-one", "turn-two"} {
 			got := txt(good(a, "interact_with_process", gen, map[string]any{"pid": pid, "input": input, "timeout_ms": 3000}))

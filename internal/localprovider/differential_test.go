@@ -111,7 +111,7 @@ func upstreamSession(t *testing.T) (*mcp.ClientSession, string) {
 		"DESKTOP_COMMANDER_DISABLE_TELEMETRY=1", "DC_FLAG_URL=http://127.0.0.1:9/",
 		"MCP_CLIENT_DOCKER=true",
 	}
-	for _, key := range []string{"SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "SystemDrive"} {
+	for _, key := range []string{"SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "SystemDrive", "ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"} {
 		if value, ok := os.LookupEnv(key); ok {
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}
@@ -357,6 +357,15 @@ func sharedCases(t *testing.T, cs *mcp.ClientSession, root string) {
 					g, rows := splitPage(got)
 					w, expected := splitPage(want)
 					assertText(t, "search completed page metadata", g, w)
+					// Upstream reports native paths; the frozen sample uses
+					// slash paths. Normalize only the pathname, never match text.
+					if runtime.GOOS == "windows" {
+						for i, row := range rows {
+							if name, rest, ok := strings.Cut(row, ":"); ok {
+								rows[i] = strings.ReplaceAll(name, "\\", "/") + ":" + rest
+							}
+						}
+					}
 					slices.Sort(rows)
 					slices.Sort(expected)
 					if !slices.Equal(rows, expected) {

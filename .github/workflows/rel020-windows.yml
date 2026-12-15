@@ -6,6 +6,10 @@ on:
       - '.github/workflows/rel020-windows.yml'
       - 'scripts/test-rel020-windows.ps1'
       - 'scripts/test-rel020-windows.cjs'
+      - 'internal/localprocess/conpty_windows_test.go'
+      - 'internal/localprocess/process_windows_test.go'
+      - 'internal/localprovider/differential_test.go'
+      - 'internal/transport/native_provider_test.go'
   workflow_dispatch:
 permissions:
   contents: read

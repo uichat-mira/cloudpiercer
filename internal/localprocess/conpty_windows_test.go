@@ -24,24 +24,34 @@ func launchConPTY(t *testing.T, s *Sessions, script string) (*Process, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupFailedWindowsProcess(t, p)
 	return p, start.Output
 }
+
+// ConPTY can render a trailing blank as CUF rather than a literal space.
+// Check the existing published VT prompt, not a byte substring of the
+// terminal transport. Keep raw output for the independent content checks.
 func conPTYWaitText(t *testing.T, p *Process, initial, want string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-	defer cancel()
-	text := initial
-	for !strings.Contains(text, want) {
-		page, err := p.ReadNext(ctx, nil)
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		status, err := p.Status()
 		if err != nil {
-			t.Fatalf("wait for %q: %q: %v", want, text, err)
+			t.Fatal(err)
 		}
-		text += strings.Join(page.Lines, "\n")
-		if page.Exit != nil && !strings.Contains(text, want) {
-			t.Fatalf("exited before %q: %q", want, text)
+		page, err := p.Read(-40, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
+		text := initial + strings.Join(page.Lines, "\n")
+		if status.Prompt == want && strings.Contains(text, strings.TrimSpace(want)) {
+			return text
+		}
+		if page.Exit != nil || time.Now().After(deadline) {
+			t.Fatalf("wait for visible %q: status=%+v raw=%q exit=%+v", want, status, text, page.Exit)
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
-	return text
 }
 
 // Windows 10 19043 PowerShell 5.1 ReadLine with UTF-8 input encoding

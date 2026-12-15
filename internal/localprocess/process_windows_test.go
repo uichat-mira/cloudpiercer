@@ -30,18 +30,43 @@ func windowsShell(t *testing.T, script string) ShellOptions {
 	t.Helper()
 	return ShellOptions{Command: consoleUTF8 + script, Dir: t.TempDir(), Env: os.Environ()}
 }
+
+// On failure close the started process before TempDir's cleanup runs.
+// The owner cleanup remains the final backstop, and an unsuccessful stop
+// is still a test failure.
+func cleanupFailedWindowsProcess(t *testing.T, p *Process) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if _, err := p.Stop(ctx); err != nil {
+			t.Errorf("failed fixture process cleanup: %v", err)
+		}
+	})
+}
+
 func launchWindows(t *testing.T, s *Sessions, script string) *Process {
 	t.Helper()
-	started, err := s.Launch(t.Context(), windowsShell(t, script), 5*time.Second)
+	return launchWindowsWithin(t, s, script, 5*time.Second)
+}
+
+func launchWindowsWithin(t *testing.T, s *Sessions, script string, observation time.Duration) *Process {
+	t.Helper()
+	started, err := s.Launch(t.Context(), windowsShell(t, script), observation)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if started.Status.Prompt != ">>> " || !strings.Contains(started.Output, ">>> ") {
-		t.Fatalf("initial: %+v", started)
 	}
 	p, err := s.Get(started.PID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	cleanupFailedWindowsProcess(t, p)
+	if started.Status.Prompt != ">>> " || !strings.Contains(started.Output, ">>> ") {
+		page, readErr := p.Read(-20, nil)
+		t.Fatalf("initial: %+v; retained=%+v; read=%v", started, page, readErr)
 	}
 	return p
 }
@@ -113,7 +138,9 @@ func TestWindowsNativeCancelAndTerminate(t *testing.T) {
 
 func TestWindowsNativeProcessTree(t *testing.T) {
 	s := windowsSessions(t)
-	p := launchWindows(t, s, "$child=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; [Console]::WriteLine($child.Id); [Console]::Write('>>> '); Start-Sleep -Seconds 60")
+	// A fresh Windows profile may initialize PowerShell management cmdlets.
+	// Observe the same child and assert its actual OS termination, not a 5s startup SLA.
+	p := launchWindowsWithin(t, s, "$child=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; [Console]::WriteLine($child.Id); [Console]::Write('>>> '); Start-Sleep -Seconds 60", 20*time.Second)
 	page, err := p.Read(-4, nil)
 	if err != nil || len(page.Lines) < 2 {
 		t.Fatal(page, err)
