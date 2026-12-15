@@ -1,0 +1,406 @@
+Candidate ca29878d1340f9eb0f0d8189e3fd5bd81cc959af
+=== cp-rel018-final-candidate.log ===
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.719s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	10.084s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	12.551s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	(cached)
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	(cached)
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/native
+=== RUN   TestSharedDifferential/native/file-page
+=== RUN   TestSharedDifferential/native/edit
+=== RUN   TestSharedDifferential/native/edit/exact
+=== RUN   TestSharedDifferential/native/edit/ambiguous-refusal
+=== RUN   TestSharedDifferential/native/ordinary0644
+=== RUN   TestSharedDifferential/native/fuzzy
+=== RUN   TestSharedDifferential/native/fuzzy/threshold
+=== RUN   TestSharedDifferential/native/fuzzy/below
+=== RUN   TestSharedDifferential/native/fuzzy/rounded
+=== RUN   TestSharedDifferential/native/fuzzy/non-BMP
+=== RUN   TestSharedDifferential/native/fuzzy/combining
+=== RUN   TestSharedDifferential/native/fuzzy/two-candidates
+=== RUN   TestSharedDifferential/native/fuzzy/trim
+=== RUN   TestSharedDifferential/native/fuzzy/CRLF
+=== RUN   TestSharedDifferential/native/fuzzy/medium-source
+=== RUN   TestSharedDifferential/native/search
+=== RUN   TestSharedDifferential/upstream
+=== RUN   TestSharedDifferential/upstream/file-page
+=== RUN   TestSharedDifferential/upstream/edit
+=== RUN   TestSharedDifferential/upstream/edit/exact
+=== RUN   TestSharedDifferential/upstream/edit/ambiguous-refusal
+=== RUN   TestSharedDifferential/upstream/ordinary0644
+=== RUN   TestSharedDifferential/upstream/fuzzy
+=== RUN   TestSharedDifferential/upstream/fuzzy/threshold
+=== RUN   TestSharedDifferential/upstream/fuzzy/below
+=== RUN   TestSharedDifferential/upstream/fuzzy/rounded
+=== RUN   TestSharedDifferential/upstream/fuzzy/non-BMP
+=== RUN   TestSharedDifferential/upstream/fuzzy/combining
+=== RUN   TestSharedDifferential/upstream/fuzzy/two-candidates
+=== RUN   TestSharedDifferential/upstream/fuzzy/trim
+=== RUN   TestSharedDifferential/upstream/fuzzy/CRLF
+=== RUN   TestSharedDifferential/upstream/fuzzy/medium-source
+=== RUN   TestSharedDifferential/upstream/search
+=== NAME  TestSharedDifferential/upstream
+--- PASS: TestSharedDifferential (1.26s)
+    --- PASS: TestSharedDifferential/native (0.11s)
+        --- PASS: TestSharedDifferential/native/file-page (0.00s)
+        --- PASS: TestSharedDifferential/native/edit (0.02s)
+            --- PASS: TestSharedDifferential/native/edit/exact (0.02s)
+            --- PASS: TestSharedDifferential/native/edit/ambiguous-refusal (0.00s)
+        --- PASS: TestSharedDifferential/native/ordinary0644 (0.00s)
+        --- PASS: TestSharedDifferential/native/fuzzy (0.02s)
+            --- PASS: TestSharedDifferential/native/fuzzy/threshold (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/below (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/rounded (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/non-BMP (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/combining (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/two-candidates (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/trim (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/CRLF (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/medium-source (0.02s)
+        --- PASS: TestSharedDifferential/native/search (0.06s)
+    --- PASS: TestSharedDifferential/upstream (1.15s)
+        --- PASS: TestSharedDifferential/upstream/file-page (0.39s)
+        --- PASS: TestSharedDifferential/upstream/edit (0.01s)
+            --- PASS: TestSharedDifferential/upstream/edit/exact (0.00s)
+            --- PASS: TestSharedDifferential/upstream/edit/ambiguous-refusal (0.00s)
+        --- PASS: TestSharedDifferential/upstream/ordinary0644 (0.00s)
+        --- PASS: TestSharedDifferential/upstream/fuzzy (0.10s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/threshold (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/below (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/rounded (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/non-BMP (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/combining (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/two-candidates (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/trim (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/CRLF (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/medium-source (0.03s)
+        --- PASS: TestSharedDifferential/upstream/search (0.10s)
+=== RUN   TestREL018ContentDifferential
+=== RUN   TestREL018ContentDifferential/native
+=== RUN   TestREL018ContentDifferential/native/regex
+=== RUN   TestREL018ContentDifferential/native/case-sensitive
+=== RUN   TestREL018ContentDifferential/native/literal
+=== RUN   TestREL018ContentDifferential/native/alternatives
+=== RUN   TestREL018ContentDifferential/native/recursive-glob
+=== RUN   TestREL018ContentDifferential/native/single-file
+=== RUN   TestREL018ContentDifferential/native/utf8-bom
+=== RUN   TestREL018ContentDifferential/native/utf16-le-bom
+=== RUN   TestREL018ContentDifferential/native/utf16-be-bom
+=== RUN   TestREL018ContentDifferential/native/invalid-utf8
+=== RUN   TestREL018ContentDifferential/native/long-line-and-binary
+=== RUN   TestREL018ContentDifferential/upstream
+=== RUN   TestREL018ContentDifferential/upstream/regex
+=== RUN   TestREL018ContentDifferential/upstream/case-sensitive
+=== RUN   TestREL018ContentDifferential/upstream/literal
+=== RUN   TestREL018ContentDifferential/upstream/alternatives
+=== RUN   TestREL018ContentDifferential/upstream/recursive-glob
+=== RUN   TestREL018ContentDifferential/upstream/single-file
+=== RUN   TestREL018ContentDifferential/upstream/utf8-bom
+=== RUN   TestREL018ContentDifferential/upstream/utf16-le-bom
+=== RUN   TestREL018ContentDifferential/upstream/utf16-be-bom
+=== RUN   TestREL018ContentDifferential/upstream/invalid-utf8
+=== RUN   TestREL018ContentDifferential/upstream/long-line-and-binary
+=== NAME  TestREL018ContentDifferential/upstream
+--- PASS: TestREL018ContentDifferential (1.36s)
+    --- PASS: TestREL018ContentDifferential/native (0.30s)
+        --- PASS: TestREL018ContentDifferential/native/regex (0.05s)
+        --- PASS: TestREL018ContentDifferential/native/case-sensitive (0.05s)
+        --- PASS: TestREL018ContentDifferential/native/literal (0.06s)
+        --- PASS: TestREL018ContentDifferential/native/alternatives (0.06s)
+        --- PASS: TestREL018ContentDifferential/native/recursive-glob (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/single-file (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/utf8-bom (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/utf16-le-bom (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/utf16-be-bom (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/invalid-utf8 (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/long-line-and-binary (0.06s)
+    --- PASS: TestREL018ContentDifferential/upstream (1.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/regex (0.23s)
+        --- PASS: TestREL018ContentDifferential/upstream/case-sensitive (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/literal (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/alternatives (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/recursive-glob (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/single-file (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/utf8-bom (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/utf16-le-bom (0.01s)
+        --- PASS: TestREL018ContentDifferential/upstream/utf16-be-bom (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/invalid-utf8 (0.07s)
+        --- PASS: TestREL018ContentDifferential/upstream/long-line-and-binary (0.07s)
+=== RUN   TestREL018ExtremesDifferential
+=== RUN   TestREL018ExtremesDifferential/native
+=== RUN   TestREL018ExtremesDifferential/native/exact-filename-default
+=== NAME  TestREL018ExtremesDifferential/native
+=== RUN   TestREL018ExtremesDifferential/native/long-pattern
+=== NAME  TestREL018ExtremesDifferential/native
+=== RUN   TestREL018ExtremesDifferential/native/long-timeout
+=== NAME  TestREL018ExtremesDifferential/native
+=== RUN   TestREL018ExtremesDifferential/native/huge-line
+=== NAME  TestREL018ExtremesDifferential/native
+=== RUN   TestREL018ExtremesDifferential/upstream
+=== RUN   TestREL018ExtremesDifferential/upstream/exact-filename-default
+=== NAME  TestREL018ExtremesDifferential/upstream
+=== RUN   TestREL018ExtremesDifferential/upstream/long-pattern
+=== NAME  TestREL018ExtremesDifferential/upstream
+=== RUN   TestREL018ExtremesDifferential/upstream/long-timeout
+=== NAME  TestREL018ExtremesDifferential/upstream
+=== RUN   TestREL018ExtremesDifferential/upstream/huge-line
+=== NAME  TestREL018ExtremesDifferential/upstream
+--- PASS: TestREL018ExtremesDifferential (1.82s)
+    --- PASS: TestREL018ExtremesDifferential/native (0.49s)
+        --- PASS: TestREL018ExtremesDifferential/native/exact-filename-default (0.00s)
+        --- PASS: TestREL018ExtremesDifferential/native/long-pattern (0.00s)
+        --- PASS: TestREL018ExtremesDifferential/native/long-timeout (0.06s)
+        --- PASS: TestREL018ExtremesDifferential/native/huge-line (0.41s)
+    --- PASS: TestREL018ExtremesDifferential/upstream (1.33s)
+        --- PASS: TestREL018ExtremesDifferential/upstream/exact-filename-default (0.21s)
+        --- PASS: TestREL018ExtremesDifferential/upstream/long-pattern (0.05s)
+        --- PASS: TestREL018ExtremesDifferential/upstream/long-timeout (0.08s)
+        --- PASS: TestREL018ExtremesDifferential/upstream/huge-line (0.72s)
+=== RUN   TestREL018FileDifferential
+=== RUN   TestREL018FileDifferential/native
+=== RUN   TestREL018FileDifferential/native/literal-exact
+=== RUN   TestREL018FileDifferential/native/literal-substring
+=== RUN   TestREL018FileDifferential/native/literal-braces
+=== RUN   TestREL018FileDifferential/native/glob-class
+=== RUN   TestREL018FileDifferential/native/glob-braces
+=== RUN   TestREL018FileDifferential/native/include
+=== RUN   TestREL018FileDifferential/native/exclude
+=== RUN   TestREL018FileDifferential/native/subpath-filter
+=== RUN   TestREL018FileDifferential/native/alternatives
+=== RUN   TestREL018FileDifferential/native/brace-filter
+=== RUN   TestREL018FileDifferential/native/glob-and-filter
+=== RUN   TestREL018FileDifferential/native/case-insensitive
+=== RUN   TestREL018FileDifferential/native/case-sensitive
+=== RUN   TestREL018FileDifferential/native/no-filter
+=== RUN   TestREL018FileDifferential/native/hidden
+=== RUN   TestREL018FileDifferential/native/subdir
+=== RUN   TestREL018FileDifferential/native/unicode
+=== RUN   TestREL018FileDifferential/upstream
+=== RUN   TestREL018FileDifferential/upstream/literal-exact
+=== RUN   TestREL018FileDifferential/upstream/literal-substring
+=== RUN   TestREL018FileDifferential/upstream/literal-braces
+=== RUN   TestREL018FileDifferential/upstream/glob-class
+=== RUN   TestREL018FileDifferential/upstream/glob-braces
+=== RUN   TestREL018FileDifferential/upstream/include
+=== RUN   TestREL018FileDifferential/upstream/exclude
+=== RUN   TestREL018FileDifferential/upstream/subpath-filter
+=== RUN   TestREL018FileDifferential/upstream/alternatives
+=== RUN   TestREL018FileDifferential/upstream/brace-filter
+=== RUN   TestREL018FileDifferential/upstream/glob-and-filter
+=== RUN   TestREL018FileDifferential/upstream/case-insensitive
+=== RUN   TestREL018FileDifferential/upstream/case-sensitive
+=== RUN   TestREL018FileDifferential/upstream/no-filter
+=== RUN   TestREL018FileDifferential/upstream/hidden
+=== RUN   TestREL018FileDifferential/upstream/subdir
+=== RUN   TestREL018FileDifferential/upstream/unicode
+=== NAME  TestREL018FileDifferential/upstream
+--- PASS: TestREL018FileDifferential (2.08s)
+    --- PASS: TestREL018FileDifferential/native (0.68s)
+        --- PASS: TestREL018FileDifferential/native/literal-exact (0.05s)
+        --- PASS: TestREL018FileDifferential/native/literal-substring (0.05s)
+        --- PASS: TestREL018FileDifferential/native/literal-braces (0.05s)
+        --- PASS: TestREL018FileDifferential/native/glob-class (0.05s)
+        --- PASS: TestREL018FileDifferential/native/glob-braces (0.06s)
+        --- PASS: TestREL018FileDifferential/native/include (0.05s)
+        --- PASS: TestREL018FileDifferential/native/exclude (0.05s)
+        --- PASS: TestREL018FileDifferential/native/subpath-filter (0.00s)
+        --- PASS: TestREL018FileDifferential/native/alternatives (0.05s)
+        --- PASS: TestREL018FileDifferential/native/brace-filter (0.06s)
+        --- PASS: TestREL018FileDifferential/native/glob-and-filter (0.00s)
+        --- PASS: TestREL018FileDifferential/native/case-insensitive (0.05s)
+        --- PASS: TestREL018FileDifferential/native/case-sensitive (0.00s)
+        --- PASS: TestREL018FileDifferential/native/no-filter (0.05s)
+        --- PASS: TestREL018FileDifferential/native/hidden (0.06s)
+        --- PASS: TestREL018FileDifferential/native/subdir (0.00s)
+        --- PASS: TestREL018FileDifferential/native/unicode (0.00s)
+    --- PASS: TestREL018FileDifferential/upstream (1.40s)
+        --- PASS: TestREL018FileDifferential/upstream/literal-exact (0.23s)
+        --- PASS: TestREL018FileDifferential/upstream/literal-substring (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/literal-braces (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/glob-class (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/glob-braces (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/include (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/exclude (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/subpath-filter (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/alternatives (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/brace-filter (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/glob-and-filter (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/case-insensitive (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/case-sensitive (0.07s)
+        --- PASS: TestREL018FileDifferential/upstream/no-filter (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/hidden (0.01s)
+        --- PASS: TestREL018FileDifferential/upstream/subdir (0.06s)
+        --- PASS: TestREL018FileDifferential/upstream/unicode (0.07s)
+=== RUN   TestREL018IgnoreDifferential
+=== RUN   TestREL018IgnoreDifferential/native
+=== RUN   TestREL018IgnoreDifferential/native/precedence
+=== RUN   TestREL018IgnoreDifferential/native/explicit-glob
+=== RUN   TestREL018IgnoreDifferential/native/negative-glob
+=== RUN   TestREL018IgnoreDifferential/native/ancestor-rules
+=== RUN   TestREL018IgnoreDifferential/native/no-git
+=== RUN   TestREL018IgnoreDifferential/native/file-glob
+=== RUN   TestREL018IgnoreDifferential/native/ignore-glob-edges
+=== RUN   TestREL018IgnoreDifferential/native/explicit-file
+=== RUN   TestREL018IgnoreDifferential/upstream
+=== RUN   TestREL018IgnoreDifferential/upstream/precedence
+=== RUN   TestREL018IgnoreDifferential/upstream/explicit-glob
+=== RUN   TestREL018IgnoreDifferential/upstream/negative-glob
+=== RUN   TestREL018IgnoreDifferential/upstream/ancestor-rules
+=== RUN   TestREL018IgnoreDifferential/upstream/no-git
+=== RUN   TestREL018IgnoreDifferential/upstream/file-glob
+=== RUN   TestREL018IgnoreDifferential/upstream/ignore-glob-edges
+=== RUN   TestREL018IgnoreDifferential/upstream/explicit-file
+=== NAME  TestREL018IgnoreDifferential/upstream
+--- PASS: TestREL018IgnoreDifferential (1.23s)
+    --- PASS: TestREL018IgnoreDifferential/native (0.31s)
+        --- PASS: TestREL018IgnoreDifferential/native/precedence (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/explicit-glob (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/native/negative-glob (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/native/ancestor-rules (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/native/no-git (0.00s)
+        --- PASS: TestREL018IgnoreDifferential/native/file-glob (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/native/ignore-glob-edges (0.00s)
+        --- PASS: TestREL018IgnoreDifferential/native/explicit-file (0.00s)
+    --- PASS: TestREL018IgnoreDifferential/upstream (0.92s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/precedence (0.23s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/explicit-glob (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/negative-glob (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/ancestor-rules (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/no-git (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/file-glob (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/ignore-glob-edges (0.06s)
+        --- PASS: TestREL018IgnoreDifferential/upstream/explicit-file (0.06s)
+=== RUN   TestREL018LifecycleDifferential
+=== RUN   TestREL018LifecycleDifferential/native
+=== RUN   TestREL018LifecycleDifferential/native/live-stop-retain
+=== NAME  TestREL018LifecycleDifferential/native
+=== NAME  TestREL018LifecycleDifferential/native/live-stop-retain
+=== NAME  TestREL018LifecycleDifferential/native
+=== RUN   TestREL018LifecycleDifferential/native/explicit-timeout
+=== NAME  TestREL018LifecycleDifferential/native
+=== NAME  TestREL018LifecycleDifferential/native/explicit-timeout
+=== NAME  TestREL018LifecycleDifferential/native
+=== RUN   TestREL018LifecycleDifferential/native/large-context-and-pages
+=== NAME  TestREL018LifecycleDifferential/native
+=== NAME  TestREL018LifecycleDifferential/native/large-context-and-pages
+=== RUN   TestREL018LifecycleDifferential/upstream
+=== RUN   TestREL018LifecycleDifferential/upstream/live-stop-retain
+=== NAME  TestREL018LifecycleDifferential/upstream
+=== NAME  TestREL018LifecycleDifferential/upstream/live-stop-retain
+=== NAME  TestREL018LifecycleDifferential/upstream
+=== RUN   TestREL018LifecycleDifferential/upstream/explicit-timeout
+=== NAME  TestREL018LifecycleDifferential/upstream
+=== NAME  TestREL018LifecycleDifferential/upstream/explicit-timeout
+=== NAME  TestREL018LifecycleDifferential/upstream
+=== RUN   TestREL018LifecycleDifferential/upstream/large-context-and-pages
+=== NAME  TestREL018LifecycleDifferential/upstream
+=== NAME  TestREL018LifecycleDifferential/upstream/large-context-and-pages
+=== NAME  TestREL018LifecycleDifferential/upstream
+--- PASS: TestREL018LifecycleDifferential (0.54s)
+    --- PASS: TestREL018LifecycleDifferential/native (0.05s)
+        --- PASS: TestREL018LifecycleDifferential/native/live-stop-retain (0.00s)
+        --- PASS: TestREL018LifecycleDifferential/native/explicit-timeout (0.01s)
+        --- PASS: TestREL018LifecycleDifferential/native/large-context-and-pages (0.02s)
+    --- PASS: TestREL018LifecycleDifferential/upstream (0.49s)
+        --- PASS: TestREL018LifecycleDifferential/upstream/live-stop-retain (0.20s)
+        --- PASS: TestREL018LifecycleDifferential/upstream/explicit-timeout (0.02s)
+        --- PASS: TestREL018LifecycleDifferential/upstream/large-context-and-pages (0.02s)
+=== RUN   TestREL018PartialDifferential
+=== RUN   TestREL018PartialDifferential/native
+=== RUN   TestREL018PartialDifferential/upstream
+--- PASS: TestREL018PartialDifferential (0.45s)
+    --- PASS: TestREL018PartialDifferential/native (0.00s)
+    --- PASS: TestREL018PartialDifferential/upstream (0.45s)
+=== RUN   TestREL018HighHitResources
+=== RUN   TestREL018HighHitResources/native
+    search_resources_test.go:69: backend=native count=200000 elapsed=717.294834ms test_process_heap_before=1005264 after=1168928 delta=163664
+    search_resources_test.go:87: native retained_disk_bytes=19088895 bytes_per_match=95.44
+=== RUN   TestREL018HighHitResources/upstream
+    search_resources_test.go:69: backend=upstream count=200000 elapsed=504.546083ms test_process_heap_before=935864 after=983432 delta=47568
+--- PASS: TestREL018HighHitResources (1.47s)
+    --- PASS: TestREL018HighHitResources/native (0.72s)
+    --- PASS: TestREL018HighHitResources/upstream (0.75s)
+=== RUN   TestREL018ScaleDifferential
+=== RUN   TestREL018ScaleDifferential/native
+=== RUN   TestREL018ScaleDifferential/native/many-files
+    search_scale_test.go:103: matches=1 rows=1 elapsed=171.613916ms end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/native/large-file
+    search_scale_test.go:103: matches=1 rows=1 elapsed=28.732084ms end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/native/utf8-boundary
+    search_scale_test.go:103: matches=1 rows=1 elapsed=623.958µs end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/native/context-seven
+    search_scale_test.go:103: matches=1 rows=11 elapsed=563.917µs end=Stopped at maxResults (1): there may be more.
+=== RUN   TestREL018ScaleDifferential/native/unlimited
+    search_scale_test.go:103: matches=3 rows=3 elapsed=695.875µs end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/native/file-cap
+    search_scale_test.go:103: matches=2 rows=2 elapsed=486.375µs end=Stopped at maxResults (2): there may be more.
+=== RUN   TestREL018ScaleDifferential/native/file-unlimited
+    search_scale_test.go:103: matches=3 rows=3 elapsed=442.167µs end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/upstream
+=== RUN   TestREL018ScaleDifferential/upstream/many-files
+    search_scale_test.go:103: matches=1 rows=1 elapsed=177.525542ms end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/upstream/large-file
+    search_scale_test.go:103: matches=1 rows=1 elapsed=26.584333ms end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/upstream/utf8-boundary
+    search_scale_test.go:103: matches=1 rows=1 elapsed=26.772666ms end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/upstream/context-seven
+    search_scale_test.go:103: matches=1 rows=11 elapsed=4.225334ms end=Stopped at maxResults (1): there may be more.
+=== RUN   TestREL018ScaleDifferential/upstream/unlimited
+    search_scale_test.go:103: matches=3 rows=3 elapsed=25.827292ms end=✅ Search completed.
+=== RUN   TestREL018ScaleDifferential/upstream/file-cap
+    search_scale_test.go:103: matches=2 rows=2 elapsed=26.911959ms end=Stopped at maxResults (2): there may be more.
+=== RUN   TestREL018ScaleDifferential/upstream/file-unlimited
+    search_scale_test.go:103: matches=3 rows=3 elapsed=28.221ms end=✅ Search completed.
+=== NAME  TestREL018ScaleDifferential/upstream
+--- PASS: TestREL018ScaleDifferential (0.85s)
+    --- PASS: TestREL018ScaleDifferential/native (0.24s)
+        --- PASS: TestREL018ScaleDifferential/native/many-files (0.17s)
+        --- PASS: TestREL018ScaleDifferential/native/large-file (0.03s)
+        --- PASS: TestREL018ScaleDifferential/native/utf8-boundary (0.00s)
+        --- PASS: TestREL018ScaleDifferential/native/context-seven (0.00s)
+        --- PASS: TestREL018ScaleDifferential/native/unlimited (0.00s)
+        --- PASS: TestREL018ScaleDifferential/native/file-cap (0.00s)
+        --- PASS: TestREL018ScaleDifferential/native/file-unlimited (0.00s)
+    --- PASS: TestREL018ScaleDifferential/upstream (0.60s)
+        --- PASS: TestREL018ScaleDifferential/upstream/many-files (0.18s)
+        --- PASS: TestREL018ScaleDifferential/upstream/large-file (0.03s)
+        --- PASS: TestREL018ScaleDifferential/upstream/utf8-boundary (0.03s)
+        --- PASS: TestREL018ScaleDifferential/upstream/context-seven (0.00s)
+        --- PASS: TestREL018ScaleDifferential/upstream/unlimited (0.03s)
+        --- PASS: TestREL018ScaleDifferential/upstream/file-cap (0.03s)
+        --- PASS: TestREL018ScaleDifferential/upstream/file-unlimited (0.03s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	11.457s
+REL018_MAC_ALL_OK
+=== cp-rel018-final-rss.log ===
+=== RUN   TestREL018HighHitResources
+=== RUN   TestREL018HighHitResources/native
+    search_resources_test.go:69: backend=native count=200000 elapsed=718.224083ms test_process_heap_before=752384 after=986280 delta=233896
+    search_resources_test.go:87: native retained_disk_bytes=19088895 bytes_per_match=95.44
+--- PASS: TestREL018HighHitResources (0.73s)
+    --- PASS: TestREL018HighHitResources/native (0.73s)
+PASS
+            23019520  maximum resident set size
+            12796504  peak memory footprint
+=== cp-rel018-final-huge-rss.log ===
+=== RUN   TestREL018ExtremesDifferential
+=== RUN   TestREL018ExtremesDifferential/native
+=== RUN   TestREL018ExtremesDifferential/native/huge-line
+=== NAME  TestREL018ExtremesDifferential/native
+--- PASS: TestREL018ExtremesDifferential (0.21s)
+    --- PASS: TestREL018ExtremesDifferential/native (0.21s)
+        --- PASS: TestREL018ExtremesDifferential/native/huge-line (0.20s)
+PASS
+            20430848  maximum resident set size
+            10224216  peak memory footprint

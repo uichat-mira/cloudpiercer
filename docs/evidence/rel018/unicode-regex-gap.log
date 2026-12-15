@@ -1,0 +1,31 @@
+Candidate ca29878d1340f9eb0f0d8189e3fd5bd81cc959af
+=== cp-rel018-unicode-regex-gap.log ===
+=== RUN   TestREL018ContentDifferential
+=== RUN   TestREL018ContentDifferential/native
+=== RUN   TestREL018ContentDifferential/native/unicode-digit-gap
+    search_content_test.go:67: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_EZOEBM2AB6NXI6EBHXREAWFJXV\nStatus: COMPLETED\nTotal results: 0 matches\n\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:76: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_EZOEBM2AB6NXI6EBHXREAWFJXV\nStatus: COMPLETED\nTotal results: 0 matches\n\nNo matches found.\n✅ Search completed."}],"resultType":"complete"}
+    search_content_test.go:87: rows got [] want ["📄 scope/unicode-digit.txt:1 - ٢"]; Search session: search_EZOEBM2AB6NXI6EBHXREAWFJXV
+        Status: COMPLETED
+        Total results: 0 matches
+
+        No matches found.
+        ✅ Search completed.
+=== RUN   TestREL018ContentDifferential/upstream
+    search_content_test.go:28: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestREL018ContentDifferential/upstream/unicode-digit-gap
+    search_content_test.go:67: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_1_1797317225867\nPattern: \"\\d+\"\nPath: <TEMP>/TestREL018ContentDifferentialupstream2183566843/001/work/scope/unicode-digit.txt\nStatus: RUNNING\nRuntime: 123ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_content_test.go:76: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797317225867\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <TEMP>/TestREL018ContentDifferentialupstream2183566843/001/work/scope/unicode-digit.txt:1 - ٢\n\nStill running: more may come."}]}
+    search_content_test.go:76: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797317225867\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <TEMP>/TestREL018ContentDifferentialupstream2183566843/001/work/scope/unicode-digit.txt:1 - ٢\n\n✅ Search completed."}]}
+    search_content_test.go:89: 1 matching rows
+    search_content_test.go:90: stop_search raw result: {"content":[{"type":"text","text":"Search session search_1_1797317225867 terminated successfully."}]}
+=== NAME  TestREL018ContentDifferential/upstream
+    differential_test.go:129: upstream stderr:
+--- FAIL: TestREL018ContentDifferential (0.78s)
+    --- FAIL: TestREL018ContentDifferential/native (0.01s)
+        --- FAIL: TestREL018ContentDifferential/native/unicode-digit-gap (0.00s)
+    --- PASS: TestREL018ContentDifferential/upstream (0.77s)
+        --- PASS: TestREL018ContentDifferential/upstream/unicode-digit-gap (0.42s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.362s
+FAIL
