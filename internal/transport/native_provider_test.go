@@ -7,11 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +29,10 @@ import (
 
 // Actual candidate runtime, SDK, mTLS reverse streams, authenticated
 // gateway and OS files; no Node or mocked local tool implementations.
-func TestNativeDeviceRegistry(t *testing.T) {
+func TestNativeDeviceRegistry(t *testing.T)   { testNativeDeviceRegistry(t, false) }
+func TestNativeTerminalRegistry(t *testing.T) { testNativeDeviceRegistry(t, true) }
+
+func testNativeDeviceRegistry(t *testing.T, host bool) {
 	if os.Geteuid() == 0 {
 		t.Skip("candidate Device requires a normal OS user")
 	}
@@ -57,7 +63,11 @@ func TestNativeDeviceRegistry(t *testing.T) {
 	seed("package/package.json", "{\"name\":\"@wonderwhy-er/desktop-commander\",\"version\":\"0.3.5\"}")
 	marker := seed("private/marker", "private-canary")
 	names := []string{"read_file", "write_file", "edit_block", "start_search", "get_more_search_results", "list_searches", "stop_search"}
-	config, err := json.Marshal(dc.Config{Entry: seed("package/dist/index.js", "not executable"), Node: seed("bin/node", "not executable"), StateDir: state, AllowedDirectories: []string{work}, WorkingDirectory: cwd, Tools: names})
+	if host {
+		names = append(names, "start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes", "read_multiple_files", "create_directory", "move_file", "list_directory", "get_file_info")
+	}
+	t.Setenv("CP_NATIVE_PRIVATE_CANARY", "must-not-be-inherited")
+	config, err := json.Marshal(dc.Config{Entry: seed("package/dist/index.js", "not executable"), Node: seed("bin/node", "not executable"), StateDir: state, AllowedDirectories: []string{work}, WorkingDirectory: cwd, Tools: names, AllowHostExecution: host})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +197,14 @@ func TestNativeDeviceRegistry(t *testing.T) {
 		}
 		return r.Content[0].(*mcp.TextContent).Text
 	}
+	var frozen struct{ Tools []map[string]any }
+	data, err := os.ReadFile("../../docs/evidence/rel014/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &frozen); err != nil {
+		t.Fatal(err)
+	}
 	catalog := func(c *mcp.ClientSession) string {
 		t.Helper()
 		r, e := c.CallTool(ctx, &mcp.CallToolParams{Name: "list_device_tools", Arguments: map[string]any{"device_id": "native"}})
@@ -202,6 +220,31 @@ func TestNativeDeviceRegistry(t *testing.T) {
 			got = append(got, v.Name)
 			if v.InputSchema == nil {
 				t.Fatal("missing schema")
+			}
+			encoded, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var live map[string]any
+			if err := json.Unmarshal(encoded, &live); err != nil {
+				t.Fatal(err)
+			}
+			delete(live, "description")
+			hints := live["annotations"].(map[string]any)
+			if hints["idempotentHint"] != false {
+				t.Fatal("unexpected SDK annotation", v.Name, hints)
+			}
+			delete(hints, "idempotentHint")
+			if v.Name == "read_file" || v.Name == "write_file" {
+				props := live["inputSchema"].(map[string]any)["properties"].(map[string]any)
+				if !reflect.DeepEqual(props["encoding"], map[string]any{"type": "string", "enum": []any{"base64"}, "description": "Explicit complete-file Base64 byte mode; omit for original text behavior."}) {
+					t.Fatal("byte mode schema drift", props)
+				}
+				delete(props, "encoding")
+			}
+			i := slices.IndexFunc(frozen.Tools, func(x map[string]any) bool { return x["name"] == v.Name })
+			if i < 0 || !reflect.DeepEqual(live, frozen.Tools[i]) {
+				t.Fatal("frozen schema drift", v.Name, live)
 			}
 		}
 		want := slices.Clone(names)
@@ -230,7 +273,12 @@ func TestNativeDeviceRegistry(t *testing.T) {
 		t.Fatal(got)
 	}
 	denied(a, "read_file", "", map[string]any{"path": marker})
-	denied(a, "move_file", "", map[string]any{"source": path, "destination": path + ".moved"})
+	if !host {
+		denied(a, "move_file", "", map[string]any{"source": path, "destination": path + ".moved"})
+		denied(a, "start_process", "", map[string]any{"command": "echo ungranted", "timeout_ms": 1000})
+	} else {
+		denied(a, "get_config", "", map[string]any{})
+	}
 	r := good(a, "start_search", "", map[string]any{"path": work, "pattern": "fixture.txt", "searchType": "files", "literalSearch": true})
 	first, _, _ := strings.Cut(txt(r), "\n")
 	id := strings.TrimPrefix(first, "Started file search session: ")
@@ -260,6 +308,81 @@ func TestNativeDeviceRegistry(t *testing.T) {
 	denied(b, "get_more_search_results", gen, page)
 	denied(a, "get_more_search_results", "", page)
 	good(a, "stop_search", gen, map[string]any{"sessionId": id})
+	var pid int
+	if host {
+		shell, command, sleeper := "/bin/sh", "printf '>>> '; IFS= read -r line; printf 'reply:%s\\n>>> ' \"$line\"; IFS= read -r line; printf 'reply:%s\\n' \"$line\"; exit 7", "sleep 30"
+		if runtime.GOOS == "windows" {
+			shell = "powershell.exe"
+			command = "[Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); [Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); exit 7"
+			sleeper = "Start-Sleep -Seconds 30"
+		}
+		startProcess := func(command string, wait int) int {
+			t.Helper()
+			r := good(a, "start_process", "", map[string]any{"shell": shell, "command": command, "timeout_ms": wait})
+			var pid int
+			if _, e := fmt.Sscanf(txt(r), "Process started with PID %d", &pid); e != nil || pid <= 0 {
+				t.Fatal(txt(r), e)
+			}
+			if r.Meta["cloudpiercer/provider_generation"] != gen {
+				t.Fatal("missing process generation")
+			}
+			return pid
+		}
+		// Confirm the real shell cwd and that ambient service credentials
+		// are not inherited. The fixture canary must never reach the child.
+		if runtime.GOOS == "windows" {
+			command = "Get-Content -LiteralPath 'fixture.txt'; if ($env:CP_NATIVE_PRIVATE_CANARY) { [Console]::WriteLine('private-env-leaked') }; " + command
+		} else {
+			command = "cat fixture.txt; printf '\\n'; if [ -n \"$CP_NATIVE_PRIVATE_CANARY\" ]; then printf 'private-env-leaked\\n'; fi; " + command
+		}
+		pid = startProcess(command, 4000)
+		key := map[string]any{"pid": pid}
+		if !strings.Contains(txt(good(a, "list_sessions", "", map[string]any{})), fmt.Sprintf("PID: %d,", pid)) {
+			t.Fatal("active session missing")
+		}
+		if strings.Contains(txt(good(b, "list_sessions", "", map[string]any{})), fmt.Sprintf("PID: %d,", pid)) {
+			t.Fatal("foreign session visible")
+		}
+		if !strings.Contains(txt(good(a, "list_processes", "", map[string]any{})), fmt.Sprintf("PID: %d,", pid)) {
+			t.Fatal("OS process missing")
+		}
+		denied(b, "read_process_output", gen, key)
+		denied(b, "interact_with_process", gen, map[string]any{"pid": pid, "input": "foreign"})
+		denied(b, "force_terminate", gen, key)
+		denied(a, "read_process_output", "", key)
+		if got := txt(good(a, "read_process_output", gen, map[string]any{"pid": pid, "timeout_ms": 1000})); !strings.Contains(got, ">>> ") || !strings.Contains(got, "edited-marker") || strings.Contains(got, "private-env-leaked") {
+			t.Fatal(got)
+		}
+		for _, input := range []string{"turn-one", "turn-two"} {
+			got := txt(good(a, "interact_with_process", gen, map[string]any{"pid": pid, "input": input, "timeout_ms": 3000}))
+			if !strings.Contains(got, "reply:"+input) || strings.Contains(got, "timeout reached") {
+				t.Fatal(got)
+			}
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			got := txt(good(a, "read_process_output", gen, map[string]any{"pid": pid, "offset": -20}))
+			if strings.Contains(got, "exit code 7") {
+				if !strings.Contains(got, "reply:turn-one") || !strings.Contains(got, "reply:turn-two") {
+					t.Fatal(got)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("completed output unavailable", got)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		other := startProcess(sleeper, 100)
+		if got := txt(good(a, "force_terminate", gen, map[string]any{"pid": other})); !strings.Contains(got, "Successfully initiated termination") {
+			t.Fatal(got)
+		}
+		if got := txt(good(a, "list_sessions", "", map[string]any{})); strings.Contains(got, fmt.Sprintf("PID: %d,", other)) {
+			t.Fatal(got)
+		}
+		// Another process remains active when Device generation closes.
+		startProcess(sleeper, 100)
+	}
 	stop()
 	stop = nil
 	entries, e := os.ReadDir(state)
@@ -277,5 +400,8 @@ func TestNativeDeviceRegistry(t *testing.T) {
 		t.Fatal("generation reused")
 	}
 	denied(a, "get_more_search_results", gen, page)
-	t.Log("real candidate Device: write/edit/read, native search and paging, explicit cwd, grant denial, consumer ownership and fresh generation")
+	if host {
+		denied(a, "read_process_output", gen, map[string]any{"pid": pid})
+	}
+	t.Logf("real candidate Device: %d frozen tool schemas, file/edit/search, explicit cwd, grant denial, consumer ownership, fresh generation; host terminal=%t", len(names), host)
 }

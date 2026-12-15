@@ -74,6 +74,7 @@ jobs:
           go vet ./...
           go test -race -count=1 -v ./internal/localfs/... ./internal/localprovider ./internal/ripgrep ./internal/localprocess ./internal/localsession ./internal/outputlog ./internal/dc
           go test -race -tags=rel019fixture -count=1 -v ./internal/outputlog/ptytest
+          go test -race -count=1 -v -timeout=120s ./internal/transport -run '^TestNative(Device|Terminal)Registry$'
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/cloudpiercer" ./cmd/cloudpiercer
           file "$RUNNER_TEMP/cloudpiercer"
   beta-windows:
@@ -90,6 +91,8 @@ jobs:
         run: go test -count=1 -v ./internal/localfs/... ./internal/dc
       - name: Run native Windows process tests
         run: go test -count=1 -v -timeout=120s ./internal/localprocess
+      - name: Run native Device and terminal integration
+        run: go test -count=1 -v -timeout=120s ./internal/transport -run '^TestNative(Device|Terminal)Registry$'
   publish:
     name: Publish verified dev candidate to GHCR
     needs: [check]

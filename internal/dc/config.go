@@ -76,7 +76,14 @@ func within(root, path string) bool {
 }
 
 func Load(path string, protected ...string) (Config, error) {
-	return load(path, os.Stat, nil, protected...)
+	cfg, err := load(path, os.Stat, nil, protected...)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := cfg.validateWorkingDirectory(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
 }
 
 func load(path string, statAllowed func(string) (os.FileInfo, error), configured *[]string, protected ...string) (Config, error) {
@@ -107,16 +114,19 @@ func load(path string, statAllowed func(string) (os.FileInfo, error), configured
 	if configured != nil {
 		*configured = slices.Clone(cfg.AllowedDirectories)
 	}
-	if err := cfg.validateWithStat(statAllowed, append(protected, path)...); err != nil {
+	if err := cfg.validateGrantWithStat(statAllowed, append(protected, path)...); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
 }
 func (c *Config) validate(protected ...string) error {
-	return c.validateWithStat(os.Stat, protected...)
+	if err := c.validateGrantWithStat(os.Stat, protected...); err != nil {
+		return err
+	}
+	return c.validateWorkingDirectory()
 }
 
-func (c *Config) validateWithStat(statAllowed func(string) (os.FileInfo, error), protected ...string) error {
+func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, error), protected ...string) error {
 	var err error
 	c.Entry, err = installedEntry(c.Entry)
 	if err != nil {
@@ -171,22 +181,6 @@ func (c *Config) validateWithStat(statAllowed func(string) (os.FileInfo, error),
 		}
 		c.AllowedDirectories[i] = dir
 	}
-	// The initial working directory is independent of the file grant. For a
-	// file-only device it must be inside that grant; host execution already
-	// runs with the OS user's permissions.
-	if c.WorkingDirectory == "" {
-		c.WorkingDirectory = c.AllowedDirectories[0]
-	}
-	c.WorkingDirectory, err = canonical(c.WorkingDirectory, true)
-	if err != nil {
-		return fmt.Errorf("working directory: %w", err)
-	}
-	if within(c.StateDir, c.WorkingDirectory) || within(root, c.WorkingDirectory) {
-		return errors.New("working directory overlaps private provider state or installation")
-	}
-	if !c.AllowHostExecution && !slices.ContainsFunc(c.AllowedDirectories, func(dir string) bool { return within(dir, c.WorkingDirectory) }) {
-		return errors.New("working directory outside file grant")
-	}
 	if strings.ContainsRune(c.ExecutionPath, 0) {
 		return errors.New("execution_path contains NUL")
 	}
@@ -203,6 +197,27 @@ func (c *Config) validateWithStat(statAllowed func(string) (os.FileInfo, error),
 			continue
 		}
 		return fmt.Errorf("tool %q is not permitted by this local grant", tool)
+	}
+	return nil
+}
+
+func (c *Config) validateWorkingDirectory() error {
+	// The initial working directory is independent of the file grant. For a
+	// file-only device it must be inside that grant; host execution already
+	// runs with the OS user's permissions.
+	if c.WorkingDirectory == "" {
+		c.WorkingDirectory = c.AllowedDirectories[0]
+	}
+	var err error
+	c.WorkingDirectory, err = canonical(c.WorkingDirectory, true)
+	if err != nil {
+		return fmt.Errorf("working directory: %w", err)
+	}
+	if within(c.StateDir, c.WorkingDirectory) || within(filepath.Dir(filepath.Dir(c.Entry)), c.WorkingDirectory) {
+		return errors.New("working directory overlaps private provider state or installation")
+	}
+	if !c.AllowHostExecution && !slices.ContainsFunc(c.AllowedDirectories, func(dir string) bool { return within(dir, c.WorkingDirectory) }) {
+		return errors.New("working directory outside file grant")
 	}
 	return nil
 }
@@ -226,6 +241,12 @@ func (c Config) CheckNode(ctx context.Context) error {
 		return errors.New("Desktop Commander requires Node >=22.12")
 	}
 	return nil
+}
+
+// ExecutionEnvironment supplies the same restricted host environment to
+// the native terminal as to the phase-one provider.
+func (c Config) ExecutionEnvironment(home string) []string {
+	return providerEnv(home, c.ExecutionPath)
 }
 
 func providerEnv(home, executionPath string) []string {

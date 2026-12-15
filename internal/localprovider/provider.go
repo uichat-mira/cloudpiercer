@@ -58,6 +58,10 @@ func connectWithOptions(ctx context.Context, s *mcp.Server, opts *mcp.ClientOpti
 type operations struct{ grant *dcgrant.Grant }
 
 func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
+	return newServerWithTerminal(g, nil)
+}
+
+func newServerWithTerminal(g *dcgrant.Grant, terminal *terminalOperations) (*mcp.Server, error) {
 	if g == nil || g.Files == nil || len(g.Tools) == 0 {
 		return nil, fs.ErrPermission
 	}
@@ -117,7 +121,9 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 			t.Description = "Stop a local search, retaining its results until expiry."
 			s.AddTool(t, op.stop)
 		default:
-			return nil, errors.ErrUnsupported
+			if !g.HostExecution || terminal == nil || !terminal.register(s, t) {
+				return nil, errors.ErrUnsupported
+			}
 		}
 		registered++
 	}

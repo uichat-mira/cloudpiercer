@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant"
+	"github.com/uichat-mira/cloudpiercer/internal/localprocess"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -28,7 +30,16 @@ func RunDevice(ctx context.Context, d *transport.Device, configPath string, prot
 		return err
 	}
 	defer func() { err = errors.Join(err, g.Close()) }()
-	s, err := newServer(g)
+	var terminal *terminalOperations
+	if g.HostExecution {
+		terminal = &terminalOperations{sessions: localprocess.NewSessions(), dir: g.ExecutionDir, env: g.ExecutionEnv}
+		defer func() {
+			cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			err = errors.Join(err, terminal.sessions.Close(cleanup))
+		}()
+	}
+	s, err := newServerWithTerminal(g, terminal)
 	if err != nil {
 		return fmt.Errorf("native catalog: %w", err)
 	}

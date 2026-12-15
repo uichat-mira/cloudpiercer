@@ -13,11 +13,14 @@ import (
 // Grant owns one generation's roots. The caller must still authorize the
 // requested tool against Tools before using Files. A path grants no tool.
 type Grant struct {
-	Files     *localfs.Roots
-	Tools     []string
-	dirs      []*os.Root
-	searches  *searchStore
-	ownedHome string
+	Files         *localfs.Roots
+	Tools         []string
+	HostExecution bool
+	ExecutionDir  string
+	ExecutionEnv  []string
+	dirs          []*os.Root
+	searches      *searchStore
+	ownedHome     string
 }
 
 // Prepare takes the trusted config path, private provider home and the same
@@ -50,7 +53,11 @@ func PrepareDevice(configPath string, protected ...string) (*Grant, error) {
 }
 
 func prepare(cfg dc.Config, dirs []*os.Root, home, ownedHome string) (*Grant, error) {
-	g := &Grant{Tools: cfg.Tools, dirs: dirs, ownedHome: ownedHome}
+	g := &Grant{Tools: cfg.Tools, dirs: dirs, ownedHome: ownedHome, HostExecution: cfg.AllowHostExecution}
+	if cfg.AllowHostExecution {
+		g.ExecutionDir = cfg.WorkingDirectory
+		g.ExecutionEnv = cfg.ExecutionEnvironment(home)
+	}
 	var err error
 	g.searches = &searchStore{
 		owner:     g,

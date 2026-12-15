@@ -67,8 +67,12 @@ func TestValidateTargetsKeepsConfiguredNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.WorkingDirectory = name
-	if err := validateTargets(cfg, []*os.Root{root}); err != nil {
-		t.Fatalf("configured cwd must resolve through its pinned target: %v", err)
+	if err := validatePinnedWorkingDirectory(&cfg, []*os.Root{root}, []string{name}); err != nil || cfg.WorkingDirectory != target {
+		t.Fatalf("configured cwd must resolve through its pinned target: %q %v", cfg.WorkingDirectory, err)
+	}
+	cfg.WorkingDirectory = t.TempDir()
+	if err := validatePinnedWorkingDirectory(&cfg, []*os.Root{root}, []string{name}); err == nil {
+		t.Fatal("working directory outside the pinned grant accepted")
 	}
 	if err := validateTargets(cfg, []*os.Root{root}, fixture); err == nil {
 		t.Fatal("protected target accepted")

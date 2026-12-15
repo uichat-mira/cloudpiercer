@@ -60,6 +60,9 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 	if err == nil {
 		err = recheckRoots(roots)
 	}
+	if err == nil {
+		err = validatePinnedWorkingDirectory(&cfg, roots, configured)
+	}
 	if err != nil {
 		for _, root := range roots {
 			err = errors.Join(err, root.Close())
@@ -112,32 +115,51 @@ func validateTargets(cfg Config, roots []*os.Root, protected ...string) error {
 	}
 	// Validate the target names on a private copy. Retain the configured
 	// junction spelling only if all the same exclusions succeed twice.
-	// The first pass checked cwd against the configured spelling. Translate
-	// that spelling for the second pass over the actual pinned targets.
-	// A relative suffix still undergoes the normal canonical cwd checks.
-	for i, name := range cfg.AllowedDirectories {
-		if within(name, cfg.WorkingDirectory) {
-			rel, err := filepath.Rel(name, cfg.WorkingDirectory)
-			if err != nil {
-				return err
-			}
-			cfg.WorkingDirectory = filepath.Join(roots[i].Name(), rel)
-			break
-		}
-	}
 	cfg.AllowedDirectories = make([]string, len(roots))
 	pinned := make(map[string]*os.Root, len(roots))
 	for i, root := range roots {
 		cfg.AllowedDirectories[i] = root.Name()
 		pinned[root.Name()] = root
 	}
-	return cfg.validateWithStat(func(name string) (os.FileInfo, error) {
+	return cfg.validateGrantWithStat(func(name string) (os.FileInfo, error) {
 		root := pinned[name]
 		if root == nil {
 			return nil, fs.ErrPermission
 		}
 		return root.Stat(".")
 	}, protected...)
+}
+
+// Resolve cwd through the already pinned target before canonicalization.
+// Windows EvalSymlinks can preserve a junction name but fail on its child.
+// The file-only containment and private-state checks use the actual targets.
+func validatePinnedWorkingDirectory(cfg *Config, roots []*os.Root, configured []string) error {
+	checked := *cfg
+	checked.AllowedDirectories = make([]string, len(roots))
+	for i, root := range roots {
+		checked.AllowedDirectories[i] = root.Name()
+	}
+	if checked.WorkingDirectory != "" {
+	outer:
+		for i, name := range cfg.AllowedDirectories {
+			for _, alias := range []string{name, filepath.Clean(configured[i])} {
+				if !within(alias, checked.WorkingDirectory) {
+					continue
+				}
+				rel, err := filepath.Rel(alias, checked.WorkingDirectory)
+				if err != nil {
+					return err
+				}
+				checked.WorkingDirectory = filepath.Join(roots[i].Name(), rel)
+				break outer
+			}
+		}
+	}
+	if err := checked.validateWorkingDirectory(); err != nil {
+		return err
+	}
+	cfg.WorkingDirectory = checked.WorkingDirectory
+	return nil
 }
 
 // Check all names again after validation. A mismatch invalidates the entire
