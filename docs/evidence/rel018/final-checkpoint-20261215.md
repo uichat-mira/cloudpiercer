@@ -12,3 +12,7 @@
 - [真实 MCP 差分失败](unicode-regex-gap.log)：给 scope/unicode-digit.txt 写入 U+0662（٢）及换行，pattern 为 \d+，contextLines=0。原版命中 1，Go 命中 0。该临时探针在候选上执行，执行后恢复源码；不把它计入上面绿灯，也不通过限制用户输入解决。Rust regex 与 Go regexp 的 Unicode 字符类/边界等仍存在差异，需要成熟引擎并保持单 Go Device 分发合同；未擅自引入 rg 外部二进制或 CGO。
 - 嵌套 Git 根、全局 ignore 边界尚未逐项穷举；超长 UTF-16 解码流的 RSS 未测；写失败注入为关闭 index 文件，并非真实磁盘耗尽测试。Termux 本轮离线。CI 和 Windows 最终结果另附。
 - REL-018 保持 open；不把本检查点当作整卡验收或生产交付。
+
+## 同一代码候选的 Windows 和 CI
+- CP Windows AMD64，Go 1.27.5，实际 checkout ca29878d1340f9eb0f0d8189e3fd5bd81cc959af。go mod verify、go vet ./...、CP_REL018_HEAVY=1 go test ./internal/localfs ./internal/localfs/dcgrant ./internal/localprovider、CGO_ENABLED=0 go build ./... 串行退出 0；原生三包分别 0.110s、4.370s、5.825s。未运行 Windows 原版 oracle。首次 PowerShell 将正常依赖下载 stderr 误作异常，改为 cmd 原生命令退出码后复验通过。
+- [候选 CI](https://github.com/uichat-mira/cloudpiercer/actions/runs/49482014895) success。
