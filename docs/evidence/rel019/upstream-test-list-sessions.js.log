@@ -1,0 +1,7 @@
+
+Test: list_sessions and force_terminate
+✓ list_sessions shows both processes (94842, 94846)
+✓ force_terminate ended only 94842: its shell and the processes it started (94842 -> 94843) are gone
+✓ No test sessions left running (shell 94846 and 94846 -> 94847 are gone too)
+
+✅ Session management tests passed!

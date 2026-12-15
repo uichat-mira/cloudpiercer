@@ -1,0 +1,27 @@
+=== RUN   TestNativePTYInteraction
+    pty_unix_test.go:46: actual TTY on all three descriptors, size, echo, input, exit and retained output
+--- PASS: TestNativePTYInteraction (0.02s)
+=== RUN   TestNativePTYStop
+--- PASS: TestNativePTYStop (0.05s)
+=== RUN   TestNativePTYInteraction
+    pty_unix_test.go:46: actual TTY on all three descriptors, size, echo, input, exit and retained output
+--- PASS: TestNativePTYInteraction (0.01s)
+=== RUN   TestNativePTYStop
+--- PASS: TestNativePTYStop (0.04s)
+=== RUN   TestNativePTYInteraction
+    pty_unix_test.go:46: actual TTY on all three descriptors, size, echo, input, exit and retained output
+--- PASS: TestNativePTYInteraction (0.02s)
+=== RUN   TestNativePTYStop
+--- PASS: TestNativePTYStop (0.05s)
+=== RUN   TestNativePTYInteraction
+    pty_unix_test.go:46: actual TTY on all three descriptors, size, echo, input, exit and retained output
+--- PASS: TestNativePTYInteraction (0.01s)
+=== RUN   TestNativePTYStop
+--- PASS: TestNativePTYStop (0.03s)
+=== RUN   TestNativePTYInteraction
+    pty_unix_test.go:46: actual TTY on all three descriptors, size, echo, input, exit and retained output
+--- PASS: TestNativePTYInteraction (0.01s)
+=== RUN   TestNativePTYStop
+--- PASS: TestNativePTYStop (0.03s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	1.980s

@@ -1,0 +1,163 @@
+
+--- Test 0: a capped wait answers before the client gives up ---
+ok: 10000ms margin under the SDK's 60000ms request timeout
+
+--- Test 1: the wait ceiling is the fixed constant ---
+ok: min(timeout_ms, 50000ms)
+
+--- Test 2: maxProcessWaitMs is not a config key ---
+setConfigValue called with args: {"key":"maxProcessWaitMs","value":5000}
+getConfig called
+getConfig result: {
+  "blockedCommands": [
+    "mkfs",
+    "format",
+    "mount",
+    "umount",
+    "fdisk",
+    "dd",
+    "parted",
+    "diskpart",
+    "sudo",
+    "su",
+    "passwd",
+    "adduser",
+    "useradd",
+    "usermod",
+    "groupadd",
+    "chsh",
+    "visudo",
+    "shutdown",
+    "reboot",
+    "halt",
+    "poweroff",
+    "init",
+    "iptables",
+    "firewall",
+    "netsh",
+    "sfc",
+    "bcdedit",
+    "reg",
+    "net",
+    "sc",
+    "runas",
+    "cipher",
+    "takeown"
+  ],
+  "defaultShell": "/bin/sh",
+  "allowedDirectories": [],
+  "telemetryEnabled": true,
+  "fileWriteLineLimit": 50,
+  "fileReadLineLimit": 1000,
+  "pendingWelcomeOnboarding": true,
+  "welcomeOnboardingEligible": true,
+  "version": "0.3.5",
+  "currentClient": {
+    "name": "uninitialized",
+    "version": "uninitialized"
+  },
+  "featureFlags": {},
+  "systemInfo": {
+    "platform": "darwin",
+    "platformName": "macOS",
+    "defaultShell": "/bin/sh",
+    "pathSeparator": "/",
+    "isWindows": false,
+    "isMacOS": true,
+    "isLinux": false,
+    "docker": {
+      "isContainer": false,
+      "containerType": null,
+      "orchestrator": null,
+      "isDocker": false,
+      "mountPoints": [],
+      "containerEnvironment": {
+        "containerName": "192.168.1.3"
+      }
+    },
+    "isDXT": false,
+    "nodeInfo": {
+      "version": "26.13.1",
+      "path": "/Users/tao/.local/share/fnm/node-versions/v26.13.1/installation/bin/node"
+    },
+    "pythonInfo": {
+      "available": true,
+      "command": "python3",
+      "version": "3.9.6"
+    },
+    "processInfo": {
+      "pid": 94861,
+      "arch": "arm64",
+      "platform": "darwin",
+      "versions": {
+        "node": "26.13.1",
+        "acorn": "8.19.0",
+        "ada": "4.0.0",
+        "amaro": "1.1.11",
+        "ares": "1.34.9",
+        "brotli": "1.2.1",
+        "cldr": "48.0",
+        "icu": "78.3",
+        "libffi": "3.8.0",
+        "lief": "1.0.0",
+        "llhttp": "9.4.4",
+        "merve": "1.2.2",
+        "modules": "147",
+        "napi": "10",
+        "nbytes": "0.1.4",
+        "ncrypto": "0.0.1",
+        "nghttp2": "1.70.0",
+        "nghttp3": "",
+        "ngtcp2": "",
+        "openssl": "3.5.9",
+        "simdjson": "5.0.3",
+        "simdutf": "7.7.0",
+        "sqlite": "3.54.1",
+        "tz": "2026e",
+        "undici": "8.12.4",
+        "unicode": "17.0",
+        "uv": "1.52.1",
+        "uvwasi": "0.0.23",
+        "v8": "14.6.202.34-node.40",
+        "zlib": "1.3.2.1-motley-456ae73",
+        "zstd": "1.5.7"
+      }
+    },
+    "examplePaths": {
+      "home": "/Users/username",
+      "temp": "/tmp",
+      "absolute": "/path/to/file.txt"
+    },
+    "memory": {
+      "rss": "105.06 MB",
+      "heapTotal": "39.05 MB",
+      "heapUsed": "22.40 MB",
+      "external": "4.87 MB",
+      "arrayBuffers": "0.52 MB"
+    }
+  }
+}
+ok: set_config_value refuses it, get_config does not list it
+
+--- Test 3: set_config_value number fields ---
+setConfigValue called with args: {"key":"fileReadLineLimit","value":"250"}
+setConfigValue: Successfully set fileReadLineLimit to 250
+setConfigValue called with args: {"key":"fileReadLineLimit","value":"many"}
+setConfigValue called with args: {"key":"fileReadLineLimit","value":null}
+setConfigValue: Successfully set fileReadLineLimit to null
+ok: "250" stored as 250, "many" rejected, null clears it
+
+--- Test 3b: set_config_value null on array fields ---
+setConfigValue called with args: {"key":"allowedDirectories","value":null}
+setConfigValue: Successfully set allowedDirectories to null
+setConfigValue called with args: {"key":"blockedCommands","value":null}
+setConfigValue: Successfully set blockedCommands to null
+ok: null clears allowedDirectories and blockedCommands
+
+--- Test 4: a wait the ceiling ends answers as before ---
+ok: start_process and interact_with_process keep their old status lines
+
+--- Test 5: a node:local call waits within the ceiling too ---
+ok: a node:local script ends at the wait ceiling
+
+✅ process wait ceiling and config number tests passed

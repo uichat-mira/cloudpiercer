@@ -1,0 +1,4 @@
+===== terminal output buffer cap regression test =====
+flood: 576 MB emitted, 49.0 MB retained (cap 50 MB)
+max event-loop stall: 3ms | exit code: 0
+PASS — output buffer stayed bounded, server-side state healthy throughout.

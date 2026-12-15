@@ -1,0 +1,9 @@
+=== RUN   TestDCOutputCapacity
+    output_capacity_unix_test.go:78: real process retained 3,000,000 lines in 164.94975ms; indexed pages exact
+    output_capacity_unix_test.go:93: real 750,000-line streamed interaction returned all lines in 10.418754958s
+--- PASS: TestDCOutputCapacity (10.84s)
+=== RUN   TestDCOutputBufferFlood
+    output_capacity_unix_test.go:161: 576 MiB emitted; 49.00 MiB retained; 527 lines evicted; sampling stall 2.026292ms; end marker and snapshot passed
+--- PASS: TestDCOutputBufferFlood (15.24s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	28.071s

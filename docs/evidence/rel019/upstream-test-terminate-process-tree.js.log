@@ -1,0 +1,32 @@
+
+Test: force_terminate ends the shell, its child and their descendants
+✓ Shell and all 3 levels under it (94893 -> 94895 -> 94896) are gone
+
+Test: force_terminate ends processes that ignore SIGTERM
+✓ Processes ignoring SIGTERM (94900 -> 94901) are gone
+
+Test: force_terminate ends children started while the tree was being terminated
+✓ Tree (94921 -> 94922) and children started during the grace (94926, 94927) are gone
+
+Test: node:local timeout ends the script and the processes it started
+✓ Script 94939 and the processes it started (94940 -> 94941) are gone
+
+Test: node:local timeout answers when part of the tree survives
+✓ Answered with the force_terminate error instead of waiting for the survivors
+Cleanup: killed leftover test processes 94962, 94964
+
+Test: node:local timeout answers when a process that left the tree holds the pipes
+✓ Answered, saying processes may still run, while a process outside the tree held the pipes
+Cleanup: killed leftover test processes 94985
+
+Test: force_terminate reports why it could not end the tree
+✓ Reported as an error, logged "ps -A -o pid=,ppid=: spawn ps ENOENT", and the shell was killed
+Cleanup: killed leftover test processes 95016
+
+Test: a force_terminate that failed is tried again
+✓ The second force_terminate tried again and ended the tree
+
+Test: session processes stay in the server's process group
+✓ Shell and processes under it (95041 -> 95041 -> 95042) are in the server's process group 4645
+
+✅ Process tree termination tests passed!

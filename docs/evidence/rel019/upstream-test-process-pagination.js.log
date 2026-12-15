@@ -1,0 +1,30 @@
+🚀 Starting process pagination tests...
+
+
+📋 Test 1: Basic new output behavior (offset=0) for running process...
+  First read got 2 tick lines
+  Second read got 2 tick lines
+✅ Test 1 passed: New output behavior works correctly
+
+📋 Test 2: Absolute position (positive offset)...
+✅ Test 2 passed: Absolute position works correctly
+
+📋 Test 3: Tail behavior (negative offset)...
+✅ Test 3 passed: Tail behavior works correctly
+
+📋 Test 4: Length limit enforcement...
+✅ Test 4 passed: Length limit works correctly
+
+📋 Test 5: Runtime info for completed processes...
+✅ Test 5 passed: Runtime info works correctly
+
+📋 Test 6: interact_with_process output truncation...
+✅ Test 6 passed: 1500 lines truncated to 1000 with a read_process_output hint
+
+📋 Test 7: Re-reading output with absolute offset...
+✅ Test 7 passed: Re-reading with absolute offset works
+
+📋 Test 8: Line counts for output ending in a newline...
+✅ Test 8 passed: counts leave out the empty line after a trailing newline
+
+🎉 All pagination tests passed!
