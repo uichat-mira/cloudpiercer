@@ -66,11 +66,11 @@ func TestSearchActiveBegin(t *testing.T) {
 	if r, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{}); !errors.Is(err, fs.ErrInvalid) || r.ID != "" {
 		t.Fatalf("invalid query: %q %v", r.ID, err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "bad.txt"), []byte{0}, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "bad.txt"), make([]byte, (1<<20)+1), 0600); err != nil {
 		t.Fatal(err)
 	}
 	failed, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{Pattern: "hit"})
-	if err != nil || !errors.Is(failed.Wait(), errors.ErrUnsupported) {
+	if err != nil || !errors.Is(failed.Wait(), localfs.ErrFileLimit) {
 		t.Fatalf("scan failure: begin=%v wait=%v", err, failed.Wait())
 	}
 	checkGone(t, g, failed.ID)

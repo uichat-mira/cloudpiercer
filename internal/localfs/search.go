@@ -94,6 +94,11 @@ type searchVisibility struct{ dirs, files bool }
 // Directory visibility is separate from each search's file selection.
 // Keep the same grant and whole-tree listing budget across all visits.
 func walkSearchFiles(ctx context.Context, root *os.Root, includeHidden searchVisibility, visit func(child, name string) error) error {
+	return walkSearchTarget(ctx, root, ".", includeHidden, visit)
+}
+
+// Walk a validated directory or explicit file under the existing pinned root.
+func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, visit func(child, name string) error) error {
 	l := listing{root: root, remaining: maxEntries}
 	var walk func(string, int) error
 	walk = func(parent string, depth int) error {
@@ -135,5 +140,18 @@ func walkSearchFiles(ctx context.Context, root *os.Root, includeHidden searchVis
 		}
 		return nil
 	}
-	return walk(".", 1)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	info, err := root.Lstat(start)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return walk(start, 1)
+	}
+	if !info.Mode().IsRegular() {
+		return errors.ErrUnsupported
+	}
+	return visit(start, filepath.Base(start))
 }

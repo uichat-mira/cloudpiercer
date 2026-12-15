@@ -102,7 +102,7 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 			t.Description = "Exact replacement in an existing local text file; an exact miss returns read-only fuzzy advice. Supply old_string and new_string."
 			s.AddTool(t, op.edit)
 		case "start_search":
-			t.Description = "Search one granted root for simple filenames or plain text, ignoring case. Returns a bounded snapshot."
+			t.Description = "Search a granted directory for filenames or a granted directory/file for content using regex or literal matching. Returns a bounded snapshot."
 			s.AddTool(t, op.start)
 		case "get_more_search_results":
 			t.Description = "Read a page from a local search snapshot. Paths are relative to the search root."

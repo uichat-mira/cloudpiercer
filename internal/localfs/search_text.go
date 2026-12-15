@@ -17,13 +17,14 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 const (
 	maxSearchFiles   = 256
 	maxSearchFile    = 1 << 20
 	maxSearchScan    = 4 << 20
-	maxSearchLine    = 16 << 10
 	maxSearchContext = 5
 	maxSearchRows    = 1024
 	maxSearchOutput  = 256 << 10
@@ -31,11 +32,14 @@ const (
 
 var ErrSearchLimit = errors.New("text search exceeds local limit")
 
-// TextQuery accepts plain terms only. Nil ContextLines uses DC's default of five.
+// TextQuery follows DC defaults. Literal disables regex syntax; CaseSensitive
+// overrides default insensitive matching. Nil ContextLines defaults to five.
 type TextQuery struct {
 	Pattern       string
 	FilePattern   string
 	IncludeHidden bool
+	CaseSensitive bool
+	Literal       bool
 	ContextLines  *int
 }
 
@@ -52,51 +56,111 @@ type TextResults struct {
 }
 
 // CheckTextSearch validates the grant and options without reading files.
+// CheckTextSearch validates a search target and compiles the same query
+// used by the scan, before assigning a session.
 func (r *Roots) CheckTextSearch(dir string, q TextQuery) error {
-	_, _, err := r.textSearchRoot(dir, q)
+	_, _, _, err := r.textSearchPlan(dir, q)
 	return err
 }
 
-func (r *Roots) textSearchRoot(dir string, q TextQuery) (*os.Root, int, error) {
-	if len(dir) > 4096 {
-		return nil, 0, fs.ErrInvalid
-	}
-	root, err := r.searchRoot(dir)
-	if err != nil {
-		return nil, 0, err
-	}
-	window := 5
-	if q.ContextLines != nil {
-		window = *q.ContextLines
-	}
-	if window < 0 || window > maxSearchContext || len(q.Pattern) == 0 || len(q.Pattern) > 256 ||
-		!utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
-		return nil, 0, fs.ErrInvalid
-	}
-	if regexp.QuoteMeta(q.Pattern) != q.Pattern || (q.FilePattern != "" && q.FilePattern != "*.txt") {
-		return nil, 0, errors.ErrUnsupported
-	}
-	return root, window, nil
+type textPlan struct {
+	term     *regexp.Regexp
+	window   int
+	filters  []string
+	positive bool
 }
 
-// SearchText scans regular UTF-8 files on one grant. The caller must authorize
-// start_search. Any read, cancellation or budget error discards all results.
+func (r *Roots) textSearchPlan(dir string, q TextQuery) (*os.Root, string, textPlan, error) {
+	var plan textPlan
+	if len(dir) > 4096 {
+		return nil, "", plan, fs.ErrInvalid
+	}
+	root, rel, err := r.locate(dir)
+	if err != nil {
+		return nil, "", plan, err
+	}
+	plan.window = 5
+	if q.ContextLines != nil {
+		plan.window = *q.ContextLines
+	}
+	if plan.window < 0 || plan.window > maxSearchContext || len(q.Pattern) == 0 || len(q.Pattern) > 256 ||
+		!utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
+		return nil, "", plan, fs.ErrInvalid
+	}
+	pattern := q.Pattern
+	if q.Literal {
+		pattern = regexp.QuoteMeta(pattern)
+	}
+	if !q.CaseSensitive {
+		pattern = "(?i)" + pattern
+	}
+	plan.term, err = regexp.Compile(pattern)
+	if err != nil {
+		return nil, "", plan, fs.ErrInvalid
+	}
+	if len(q.FilePattern) > 4096 {
+		return nil, "", plan, fs.ErrInvalid
+	}
+	for _, entry := range strings.Split(q.FilePattern, "|") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		glob := strings.TrimPrefix(entry, "!")
+		if glob == "" || !doublestar.ValidatePattern(glob) {
+			return nil, "", plan, fs.ErrInvalid
+		}
+		plan.filters = append(plan.filters, entry)
+		plan.positive = plan.positive || !strings.HasPrefix(entry, "!")
+	}
+	info, err := root.Lstat(rel)
+	if err != nil {
+		return nil, "", plan, err
+	}
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return nil, "", plan, errors.ErrUnsupported
+	}
+	return root, rel, plan, nil
+}
+
+// Ripgrep's positive and negative -g filters apply in order. Delegate
+// recursive glob matching to doublestar, not a second filesystem walker.
+func (p textPlan) selects(relative, name string) bool {
+	allowed := !p.positive
+	for _, entry := range p.filters {
+		exclude := strings.HasPrefix(entry, "!")
+		glob := strings.TrimPrefix(entry, "!")
+		value := name
+		if strings.Contains(glob, "/") {
+			value = relative
+			glob = strings.TrimPrefix(glob, "/")
+		}
+		if ok, _ := doublestar.Match(glob, value); ok {
+			allowed = !exclude
+		}
+	}
+	return allowed
+}
+
+// SearchText scans regular text files through the existing grant. A binary
+// candidate is not a search failure. Snapshot budgets still bound this slice.
 func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextResults, error) {
-	root, window, err := r.textSearchRoot(dir, q)
+	root, rel, plan, err := r.textSearchPlan(dir, q)
 	if err != nil {
 		return TextResults{}, err
 	}
-	term, err := regexp.Compile("(?i)" + regexp.QuoteMeta(q.Pattern))
-	if err != nil {
-		return TextResults{}, err
-	}
-	scan := textScan{term: term, window: window, remaining: maxSearchOutput}
+	scan := textScan{term: plan.term, window: plan.window, remaining: maxSearchOutput}
 	files, budget := maxSearchFiles, maxSearchScan
-	// A positive -g filter can admit hidden files but does not enter
-	// hidden directories. Windows also has a filesystem hidden attribute.
-	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || q.FilePattern != ""}
-	err = walkSearchFiles(ctx, root, visible, func(child, name string) error {
-		if q.FilePattern != "" && !strings.HasSuffix(name, ".txt") {
+	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || plan.positive}
+	err = walkSearchTarget(ctx, root, rel, visible, func(child, name string) error {
+		relative, err := filepath.Rel(rel, child)
+		if err != nil {
+			return err
+		}
+		if relative == "." {
+			relative = name
+		}
+		if !plan.selects(filepath.ToSlash(relative), name) {
 			return nil
 		}
 		if files == 0 {
@@ -109,7 +173,7 @@ func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextRe
 		}
 		budget -= len(data)
 		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-			return errors.ErrUnsupported
+			return nil
 		}
 		return scan.file(ctx, filepath.ToSlash(child), data)
 	})
@@ -140,10 +204,11 @@ func (s *textScan) file(ctx context.Context, file string, data []byte) error {
 		}
 		line, rest, _ := bytes.Cut(data, []byte{'\n'})
 		data = rest
-		if len(line) > maxSearchLine {
-			return ErrSearchLimit
-		}
-		if match := s.term.Find(line); match != nil {
+		if indices := s.term.FindIndex(line); indices != nil {
+			match := line[indices[0]:indices[1]]
+			if len(match) == 0 {
+				match = line
+			}
 			for i, prev := range pending[:count] {
 				if err := s.add(file, n-count+i, prev, true); err != nil {
 					return err

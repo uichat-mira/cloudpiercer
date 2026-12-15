@@ -148,7 +148,7 @@ func TestLocalBoundaries(t *testing.T) {
 		{"start_search", args{"path": ".", "pattern": "note", "literalSearch": true}},
 		{"start_search", args{"path": ".", "pattern": "note", "searchType": "other"}},
 		{"start_search", args{"path": ".", "pattern": "note", "searchType": "content", "contextLines": 6}},
-		{"start_search", args{"path": ".", "pattern": "note", "searchType": "content", "filePattern": "*.md"}},
+		{"start_search", args{"path": ".", "pattern": "note", "searchType": "content", "filePattern": "["}},
 		{"start_search", args{"path": ".", "pattern": "note", "searchType": "content", "contextLines": -1}},
 		{"list_searches", args{"sessionId": "private"}},
 		{"get_more_search_results", args{}},

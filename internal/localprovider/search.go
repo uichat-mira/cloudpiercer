@@ -43,8 +43,7 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	if a.Pattern == "" || a.Path == "" || a.ContextLines != nil && *a.ContextLines < 0 {
 		return answer("", fs.ErrInvalid)
 	}
-	if !a.IgnoreCase || a.Origin != "llm" || a.MaxResults != nil || a.Timeout != nil ||
-		a.EarlyTermination != nil || a.Literal {
+	if a.Origin != "llm" || a.MaxResults != nil || a.Timeout != nil || a.EarlyTermination != nil {
 		return answer("", errors.ErrUnsupported)
 	}
 
@@ -53,7 +52,7 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	var err error
 	switch a.Type {
 	case "files":
-		if a.IncludeHidden || a.FilePattern != "" {
+		if a.IncludeHidden || a.FilePattern != "" || !a.IgnoreCase || a.Literal {
 			return answer("", errors.ErrUnsupported)
 		}
 		kind = "file"
@@ -63,6 +62,7 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 		id, err = op.grant.StartTextSearch(ctx, a.Path, localfs.TextQuery{
 			Pattern: a.Pattern, FilePattern: a.FilePattern,
 			IncludeHidden: a.IncludeHidden, ContextLines: a.ContextLines,
+			CaseSensitive: !a.IgnoreCase, Literal: a.Literal,
 		})
 	default:
 		return answer("", fs.ErrInvalid)
