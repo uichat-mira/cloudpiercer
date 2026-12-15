@@ -70,6 +70,9 @@ func (o *scope) publish(e *entry, b *binding, text string) error {
 		}
 		return err
 	}
+	if source, ok := b.output.(interface{ Published(int) }); ok {
+		source.Published(len(text))
+	}
 	if b.exit == nil && b.request == nil {
 		if _, separate := b.output.(interface{ Prompt() string }); !separate {
 			b.tail.append(text)

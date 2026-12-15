@@ -118,11 +118,19 @@ func TestPollBothReadyAndLaterOutput(t *testing.T) {
 	if err != nil || string(buf[:n]) != "hello\n" {
 		t.Fatal(string(buf[:n]), err)
 	}
+	m.Published(n)
+	if got := m.PublishedPrompt(); got != "" {
+		t.Fatal("prompt visible before entire batch is retained", got)
+	}
 	n, err = m.Read(buf)
 	if err != nil || string(buf[:n]) != ">>> " {
 		t.Fatal(string(buf[:n]), err)
 	}
-	if got := m.Prompt(); got != ">>> " {
+	if got := m.PublishedPrompt(); got != "" {
+		t.Fatal("pipe read alone exposed prompt", got)
+	}
+	m.Published(n)
+	if got := m.PublishedPrompt(); got != ">>> " {
 		t.Fatal("lost same-poll prompt", got)
 	}
 	if _, err := outW.WriteString("later\n"); err != nil {

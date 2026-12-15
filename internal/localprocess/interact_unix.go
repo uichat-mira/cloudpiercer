@@ -30,7 +30,7 @@ func (p *Process) interact(ctx context.Context, input string, waitForPrompt bool
 		return Interaction{}, err
 	}
 	streams := p.output.hints.Mark()
-	atPrompt := p.output.Prompt() != ""
+	atPrompt := p.output.PublishedPrompt() != ""
 	if err := p.Send(ctx, input); err != nil {
 		return Interaction{}, err
 	}
@@ -51,20 +51,21 @@ func (p *Process) interact(ctx context.Context, input string, waitForPrompt bool
 				return Interaction{}, ctx.Err()
 			}
 		}
-		chunk, end, err := p.cursor.Since(next)
-		if err != nil {
-			return Interaction{}, err
-		}
-		next = end
-		response.Append(chunk, outputlog.MaxRetainedUnits, outputlog.MaxRetainedUnits)
 		status, err := p.Status()
 		if err != nil {
 			return Interaction{}, err
 		}
 		// An old prompt before input cannot complete a new interaction.
 		if status.Phase == localsession.Attached {
-			status.Prompt = p.output.hints.PromptSince(streams)
+			status.Prompt = p.output.PublishedPromptSince(streams)
 		}
+		chunk, end, err := p.cursor.Since(next)
+		if err != nil {
+			return Interaction{}, err
+		}
+		next = end
+		response.Append(chunk, outputlog.MaxRetainedUnits, outputlog.MaxRetainedUnits)
+
 		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
 		if status.Phase == localsession.Finished || status.Phase == localsession.Draining || (end > mark && status.Prompt != "") || timedOut {
 			return Interaction{

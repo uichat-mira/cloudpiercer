@@ -327,6 +327,11 @@ func (p *Process) Send(ctx context.Context, input string) error {
 		<-done
 	}
 	resetErr := p.input.SetWriteDeadline(time.Time{})
+	// A successful write can make the child exit before deadline cleanup.
+	// That does not undo the input or justify a retry.
+	if err == nil && errors.Is(resetErr, os.ErrClosed) {
+		resetErr = nil
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

@@ -74,6 +74,10 @@ func (p *Process) initial(ctx context.Context, timeout, ceiling time.Duration) (
 	var response outputlog.TextTail
 	var next uint64
 	for {
+		status, err := p.Status()
+		if err != nil {
+			return started, err
+		}
 		chunk, end, err := p.cursor.Since(next)
 		if err != nil {
 			return started, err
@@ -82,10 +86,6 @@ func (p *Process) initial(ctx context.Context, timeout, ceiling time.Duration) (
 		// DC wait-phase output resets to a 1 Mi-unit tail whenever
 		// it grows beyond 2 Mi units. The history cap is independent.
 		response.Append(chunk, 2<<20, 1<<20)
-		status, err := p.Status()
-		if err != nil {
-			return started, err
-		}
 		if status.Phase == localsession.Finished || status.Phase == localsession.Draining || status.Prompt != "" || wait.Err() != nil {
 			if ctx.Err() != nil {
 				return started, ctx.Err()
