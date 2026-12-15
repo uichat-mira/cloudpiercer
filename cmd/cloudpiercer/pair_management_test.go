@@ -442,7 +442,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		login(403)
 	}
 	subject.Store("account-owner")
-	if w := request("GET", "/", nil, nil, false); w.Code != 200 || !strings.Contains(w.Body.String(), "使用 Mira ID 登录") {
+	if w := request("GET", "/", nil, nil, false); w.Code != 200 || !strings.Contains(w.Body.String(), "href=\"/pair/verify\">登录</a>") {
 		t.Fatal("anonymous root must offer product login", w.Code)
 	}
 	if w := request("GET", "/", nil, ownerCookie, false); w.Code != 200 {

@@ -25,9 +25,18 @@ status /pair/verify 303
 if [[ "$phase" == candidate ]]; then
   status /pair/connection 303
   status /pair/authorizations 303
+  status /pair/settings 303
   status /download 200
+  status /connect 200
+  status /self-host 200
+  for asset in favicon.svg favicon.ico apple-touch-icon.png mira-organization.png copy.js; do
+    status "/brand/cloudpiercer/$asset" 200
+  done
+  css_url="$(fetch -f "$origin/download" | sed -n 's/.*href="\(\/brand\/cloudpiercer\/theme.css?v=[a-f0-9]*\)".*/\1/p')"
+  test -n "$css_url"
+  status "$css_url" 200
   status /__cloudpiercer_unknown_route 404
-  fetch -f "$origin/download" | grep -F "device-install.md" >/dev/null
+  fetch -f "$origin/download" | grep -F "https://github.com/uichat-mira/cloudpiercer/releases" >/dev/null
   status /auth/login 303
   fetch -D - -o /dev/null "$origin/auth/login" | tr -d '\r' | grep -iFx 'location: /pair/verify' >/dev/null
   fetch -f "$origin/" | grep -F 'href="/pair/verify"' >/dev/null

@@ -134,3 +134,17 @@ a synthetic upstream MID, and fixture device readiness. It covers
 clipboard copying, PAT create/replace/revoke and account isolation.
 PAT result screenshots mask the synthetic credential. Real MID SSO and
 production client interoperability remain separate acceptance evidence.
+
+### Public Web presentation (REL-026)
+
+The public home, download, connection guide and self-hosting pages share
+`pubnav` and `pubfooter` in `layout.html`, the public container and page-heading
+styles in `theme.css`, and a single instance-aware login entry. The authenticated
+console reuses its sidebar and mobile navigation. Static assets are embedded;
+CSS and JS URLs are content-versioned. The public download page presents the
+REL-023 native Device distribution plan, not a claim that the first release
+exists. The exact ingress route migration and candidate smoke checks cover
+the new public routes, settings, icons and versioned assets.
+
+Local fixed-port preview scaffolding is kept outside the repository; opt-in
+browser tests use ephemeral listeners and execute their assertions normally.

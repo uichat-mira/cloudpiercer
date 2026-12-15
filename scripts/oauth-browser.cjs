@@ -18,7 +18,7 @@ const finalCallback = process.argv[4];
     await page.getByRole("button",{name:"批准",exact:true}).waitFor();
     assert.equal(new URL(page.url()).pathname,"/oauth/consent");
     assert.equal(new URL(page.url()).searchParams.has("code"),false);
-    assert.equal(await page.locator(".brand img").evaluate(el=>el.complete && el.naturalWidth===512),true);
+    assert.equal(await page.locator(".brand img:visible").first().evaluate(el=>el.complete && el.naturalWidth===32),true);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const cookies=await context.cookies(origin);
     assert.equal(cookies.some(c=>c.name==="__Host-cloudpiercer-consent-"+new URL(page.url()).searchParams.get("flow") && c.secure && c.httpOnly),true);

@@ -11,7 +11,7 @@ import (
 
 func TestEmbeddedAssets(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux)
+	Register(mux, Page{})
 	request := func(method, path string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -24,7 +24,7 @@ func TestEmbeddedAssets(t *testing.T) {
 		t.Fatal("MID-compatible icon failed", w.Code, err)
 	}
 	w = request("GET", "/brand/cloudpiercer/theme.css")
-	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") || !strings.Contains(w.Body.String(), "--brand-navy: #192b48") {
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") || !strings.Contains(w.Body.String(), "--container-max:1200px") {
 		t.Fatal("brand stylesheet unavailable")
 	}
 	if w := request("GET", "/brand/cloudpiercer/copy.js"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
@@ -38,6 +38,40 @@ func TestEmbeddedAssets(t *testing.T) {
 	}
 	if w := request("GET", "/brand/cloudpiercer/page.html"); w.Code != 404 {
 		t.Fatal("arbitrary asset served")
+	}
+}
+
+func TestVersionedPresentationAssets(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{})
+	page := httptest.NewRecorder()
+	Render(page, 200, Page{View: "home", Title: "穿云"})
+	for _, name := range []string{"theme.css", "copy.js"} {
+		content, err := assets.ReadFile("assets/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := "/brand/cloudpiercer/" + name + "?" + assetVersion(content)
+		if !strings.Contains(page.Body.String(), path) {
+			t.Fatalf("page does not reference current %s", name)
+		}
+		for _, tc := range []struct {
+			url, cache string
+			status     int
+		}{
+			{path, "public, max-age=31536000, immutable", 200},
+			{"/brand/cloudpiercer/" + name, "no-cache", 200},
+			{"/brand/cloudpiercer/" + name + "?v=obsolete", "", 404},
+		} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", tc.url, nil))
+			if w.Code != tc.status || w.Header().Get("Cache-Control") != tc.cache {
+				t.Fatalf("%s: %d %s", tc.url, w.Code, w.Header().Get("Cache-Control"))
+			}
+			if tc.status == 200 && !bytes.Equal(w.Body.Bytes(), content) {
+				t.Fatal("wrong asset body")
+			}
+		}
 	}
 }
 
@@ -70,7 +104,7 @@ func TestProductNavigation(t *testing.T) {
 		return w.Body.String()
 	}
 	home := render(Page{View: "home", Hosted: true, Managed: true, OwnerEnabled: true})
-	for _, want := range []string{"使用 Mira ID 登录", "我的设备", "安装客户端", "下载客户端", "实例管理员入口", "/download"} {
+	for _, want := range []string{"href=\"/pair/verify\">登录</a>", "登录", "安装客户端", "下载客户端", "实例管理员入口", "/download"} {
 		if !strings.Contains(home, want) {
 			t.Fatalf("missing home entry %q", want)
 		}
@@ -93,8 +127,13 @@ func TestProductNavigation(t *testing.T) {
 		}
 	}
 	download := render(Page{View: "download"})
-	if !strings.Contains(download, "device-install.md") || !strings.Contains(download, "actions/workflows/ci.yml") {
-		t.Fatal("download route missing real resources")
+	if !strings.Contains(download, "href=\"/self-host\"") || !strings.Contains(download, "https://github.com/uichat-mira/cloudpiercer/releases") || !strings.Contains(download, "首个正式版本尚未发布") {
+		t.Fatal("download route must show the actual release channel and unpublished state")
+	}
+	for _, old := range []string{"一期候选版", "Node.js 22.12+", "Desktop Commander 0.3.5", "actions/workflows/ci.yml"} {
+		if strings.Contains(download, old) {
+			t.Fatalf("obsolete download presentation: %s", old)
+		}
 	}
 	disabled := render(Page{View: "manage", Section: "connection", Hosted: true, Managed: true, OwnerEnabled: true})
 	if !strings.Contains(disabled, "本实例使用 Mira ID 原生授权") || strings.Contains(disabled, "OAuth 配置") || !strings.Contains(disabled, "实例管理员入口") {
@@ -125,5 +164,105 @@ func TestConsentCallbackPolicy(t *testing.T) {
 		w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" ||
 		strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "href=\"https://chatgpt.com/connector_platform_oauth_redirect?code=fixture&amp;state=fixture\"") {
 		t.Fatal("callback must use a fresh no-form, no-referrer document with link fallback")
+	}
+}
+
+func TestPublicConnectionGuide(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{})
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/connect", nil))
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	for _, want := range []string{"连接方法", "安装并启动客户端", "配对设备", "接入智能体", "href=\"/pair/connection\"", "href=\"/download\""} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/connect", nil))
+	if w.Code != 405 {
+		t.Fatal(w.Code)
+	}
+}
+
+func TestPublicSelfHost(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{})
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/self-host", nil))
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	for _, want := range []string{"私有化部署", "CP_AUTH_FLAG=-registry", "docker compose", "非全新实例初始化器", "href=\"/connect\""} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/self-host", nil))
+	if w.Code != 405 {
+		t.Fatal(w.Code)
+	}
+}
+
+func TestOrganizationCredit(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{})
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "home"})
+	for _, want := range []string{"Mira Organization", "https://github.com/uichat-mira", "/brand/cloudpiercer/mira-organization.png"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/brand/cloudpiercer/mira-organization.png", nil))
+	if _, err := png.Decode(bytes.NewReader(w.Body.Bytes())); w.Code != 200 || err != nil {
+		t.Fatal(w.Code, err)
+	}
+}
+
+func TestPublicHeaderLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		nav  Page
+		href string
+	}{
+		{"hosted-managed", Page{Hosted: true, Managed: true, OwnerEnabled: true}, "/pair/verify"},
+		{"hosted", Page{Hosted: true}, "/auth/login"},
+		{"standalone-managed", Page{Managed: true}, "/pair/verify"},
+		{"owner-only", Page{OwnerEnabled: true}, "/owner"},
+		{"no-login", Page{}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			Register(mux, tc.nav)
+			for _, route := range []string{"/", "/download", "/connect", "/self-host"} {
+				w := httptest.NewRecorder()
+				if route == "/" {
+					data := tc.nav
+					data.View = "home"
+					Render(w, 200, data)
+				} else {
+					mux.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+				}
+				body := w.Body.String()
+				header, _, ok := strings.Cut(body, "</nav>")
+				if !ok || w.Code != 200 {
+					t.Fatal(route, w.Code)
+				}
+				if tc.href == "" {
+					if strings.Contains(header, ">登录</a>") {
+						t.Fatal(route, "unavailable login")
+					}
+					continue
+				}
+				if !strings.Contains(header, "href=\""+tc.href+"\">登录</a>") || strings.Count(body, ">登录</a>") != 1 {
+					t.Fatal(route, "missing or duplicate login entry")
+				}
+			}
+		})
 	}
 }

@@ -5,7 +5,9 @@ package webui
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"fmt"
 	"html/template"
 	"net/http"
 )
@@ -15,7 +17,21 @@ var assets embed.FS
 
 const IconPath = "/brand/cloudpiercer/icon-v1.png"
 
-var page = template.Must(template.ParseFS(assets, "assets/page.html"))
+// CSS and JS are shipped with the HTML that uses them. Content-derived URLs
+// prevent an older cached stylesheet or script from rendering a newer page.
+func assetVersion(content []byte) string {
+	return fmt.Sprintf("v=%x", sha256.Sum256(content))
+}
+
+func versionedAsset(name string) string {
+	content, err := assets.ReadFile("assets/" + name)
+	if err != nil {
+		panic(err)
+	}
+	return "/brand/cloudpiercer/" + name + "?" + assetVersion(content)
+}
+
+var page = template.Must(template.New("page.html").Funcs(template.FuncMap{"assetURL": versionedAsset}).ParseFS(assets, "assets/*.html"))
 
 type Device struct {
 	ID, Pin, State string
@@ -53,7 +69,7 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	csp := "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-	if data.View == "manage" || data.View == "pat-result" {
+	if data.View != "oauth-return" && data.View != "oauth-consent" {
 		csp += "; script-src 'self'"
 	}
 	if data.View == "oauth-return" {
@@ -73,19 +89,47 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	_, _ = w.Write(body.Bytes())
 }
 
-func Register(mux *http.ServeMux) {
+func Register(mux *http.ServeMux, public Page) {
 	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		Render(w, http.StatusOK, Page{View: "download", Title: "下载客户端"})
+		data := public
+		data.View, data.Title = "download", "下载客户端"
+		Render(w, http.StatusOK, data)
+	})
+
+	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		data := public
+		data.View, data.Title = "guide", "连接方法"
+		Render(w, http.StatusOK, data)
+	})
+
+	mux.HandleFunc("/self-host", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		data := public
+		data.View, data.Title = "self-host", "私有化部署"
+		Render(w, http.StatusOK, data)
 	})
 
 	for _, asset := range []struct{ path, file, contentType string }{
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
+		{"/brand/cloudpiercer/mira-organization.png", "mira-organization.png", "image/png"},
 		{"/brand/cloudpiercer/icon-32.png", "cloudpiercer-icon-32.png", "image/png"},
+		{"/brand/cloudpiercer/favicon.svg", "favicon.svg", "image/svg+xml"},
+		{"/brand/cloudpiercer/favicon.ico", "favicon.ico", "image/x-icon"},
+		{"/brand/cloudpiercer/apple-touch-icon.png", "apple-touch-icon.png", "image/png"},
 		{"/brand/cloudpiercer/theme.css", "theme.css", "text/css; charset=utf-8"},
 		{"/brand/cloudpiercer/copy.js", "copy.js", "text/javascript; charset=utf-8"},
 	} {
@@ -99,12 +143,20 @@ func Register(mux *http.ServeMux) {
 				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 				return
 			}
-			if r.URL.RawQuery != "" || r.URL.ForceQuery {
+			versioned := asset.file == "theme.css" || asset.file == "copy.js"
+			matched := versioned && r.URL.RawQuery == assetVersion(content)
+			if (r.URL.RawQuery != "" || r.URL.ForceQuery) && !matched {
 				http.NotFound(w, r)
 				return
 			}
 			w.Header().Set("Content-Type", asset.contentType)
-			w.Header().Set("Cache-Control", "public, max-age=3600")
+			if matched {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else if versioned {
+				w.Header().Set("Cache-Control", "no-cache")
+			} else {
+				w.Header().Set("Cache-Control", "public, max-age=3600")
+			}
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.WriteHeader(http.StatusOK)
 			if r.Method == http.MethodGet {

@@ -1,23 +1,17 @@
 # 穿云 · Cloudpiercer 品牌物料
 
-2026-12-11，维护者确认归档。设计主题：THE PIERCE。以云层的几何负空间及斜向穿透轨迹表达跨网络触及计算的能力。适用于穿云自身，不替代 Mira ID 品牌。
+2026-12-15：采用维护者提供的 CloudPiercer Web 品牌物料 v1.0，黑底、白色 CP 字标、暖白电路云图形。原 SVG 母版及派生文件保留等比缩放，不加阴影或重绘。
 
-## 资产清单
+- `internal/webui/assets/cloudpiercer-icon.svg`：主标 SVG 母版。
+- `cloudpiercer-icon-512.png`：主标 PNG，保留 MID 公共图标路径 `/brand/cloudpiercer/icon-v1.png`（512×512、image/png、无凭据）。
+- `cloudpiercer-icon-32.png`：小尺寸 CP 简化标，用于 Web 导航。
+- `favicon.svg`、`favicon.ico`、`apple-touch-icon.png`：浏览器及移动端书签图标。
+- `cloudpiercer-mark-dark.svg`、`cloudpiercer-mark-light.svg`：深浅底无外框标志，预留品牌组合使用。
 
-| 文件 | 用途 |
-| --- | --- |
-| [cloudpiercer-icon.svg](../../../internal/webui/assets/cloudpiercer-icon.svg) | 512×512 矢量应用图标母版 |
-| [cloudpiercer-icon-512.png](../../../internal/webui/assets/cloudpiercer-icon-512.png) | Mira ID 应用图标及常规位图 |
-| [cloudpiercer-icon-32.png](../../../internal/webui/assets/cloudpiercer-icon-32.png) | 浏览器小图标 |
-| cloudpiercer-mark-white.svg | 深色背景单色图腾 |
-| cloudpiercer-mark-navy.svg | 浅色背景单色图腾 |
-| cloudpiercer-identity.svg | 品牌展示板、字标组合与缩放参考 |
-| cloudpiercer-identity.png | 品牌展示板位图预览 |
+主标建议 ≥64px，小尺寸使用简化标。色值：黑 `#080808`，白 `#FFFFFF`，深底电路 `#FEF5E7`，浅底电路 `#635A4C`。物料色不是 UI 主题；OD 的 theme.css 保持独立。浅底、单色及简化版是物料包补充方案。未引入 PWA manifest，不新增安装能力。
 
-以 SVG 为几何母版。仓库 PNG 由同一母版经 Chrome 无界面渲染导出（32px 为缩放版），与设计阶段的位图编码可能不同。保持图形比例及负空间，勿拉伸、加光效或重绘。主图标午夜蓝场色为 #192B48 / #101C30 / #090F1E，银白图形为 #F5F8FF / #BACBE2 / #7891B5；单色版使用 #151F32 或 #FFFFFF。展示板文案及字号是应用参考，不构成新增产品功能或强制 UI 色板。
+来源：用户交付 cloudpiercer-web-kit(1).zip，SHA256 `317ad7a04f7271bdab828684d170ff4d9f7133665c62a262f6aec54e44fe0102`。此前 THE PIERCE 品牌设计板留作历史参考，不再是当前应用图标母版。MID 登记图标 URL 不变；生产更新后是否需要重新登记刷新，另行验证，不改 MID 授权。
 
-## Mira ID 接入
+公共页脚组织署名采用 Mira 官网 `uichat-mira-docs/public/mira-logo.png`（来源提交 `991c9887353bf52d73facb9f5dad0b1704de93c7`）的等比缩小版本 `internal/webui/assets/mira-organization.png`，保留原色，链接 GitHub Organization。
 
-后续官方部署接入时，以本目录中的 512×512 PNG 作为应用品牌图标；建议由穿云自身同源 HTTPS 静态路径（例如 /brand/cloudpiercer/icon-v1.png）公开提供，manifest 顶层 iconUrl 指向该完整 HTTPS URL。响应应为 200 image/png，无重定向、无凭据，且符合 MID 体积限制（当前 256 KiB）。纯图标更新可通过原实例可信重新登记刷新；按 [MID V1 协议 §3.3](https://github.com/uichat-mira/cloud-auth/blob/dev/docs/open-platform-protocol-v1.md) 执行，避免把品牌更新与授权变化混在一起。
-
-REL-011 将三份正式图标迁至 Go 嵌入资产目录，仍为唯一母版及派生文件。公开同源图标路径为 /brand/cloudpiercer/icon-v1.png，manifest 声明 iconUrl。应用专属语义 Token 位于同目录 theme.css，以 THE PIERCE 品牌色为基础；参考狐邮和观澜的移动优先结构，不复制其品牌配色。
+下载页 Apple、Linux 单色 SVG 来自 Simple Icons v14.0.0（https://github.com/simple-icons/simple-icons/tree/14.0.0/icons），仅用于识别对应系统；相关品牌商标归各自权利人。

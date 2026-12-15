@@ -9,12 +9,22 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       const page=await context.newPage();
       const checkLayout=async()=>{
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"horizontal overflow");
-        assert.equal(await page.locator(".brand img").evaluate(el=>el.complete && el.naturalWidth===512),true);
+        assert.equal(await page.locator(".brand img:visible").first().evaluate(el=>el.complete && el.naturalWidth===32),true);
       };
+      for(const [route,heading] of [["/download","下载穿云客户端"],["/connect","连接方法"],["/self-host","私有化部署"]]) {
+        await page.goto(origin+route);
+        await page.getByRole("heading",{name:heading,exact:true}).waitFor();
+        await checkLayout();
+        assert.equal(await page.locator(".pubnav__actions").getByRole("link",{name:"登录",exact:true}).getAttribute("href"),"/pair/verify");
+        assert.equal(await page.locator(".mira-credit img").evaluate(el=>el.complete&&el.naturalWidth>0),true);
+        const assetURLs=await page.locator('link[rel="stylesheet"],link[rel="icon"],link[rel="apple-touch-icon"],script[src]').evaluateAll(els=>els.map(el=>el.href||el.src));
+        for(const url of assetURLs) assert.equal((await context.request.get(url)).status(),200,url);
+        await page.screenshot({path:out+"/hosted-"+route.slice(1)+"-"+width+".png",fullPage:true});
+      }
       await page.goto(origin);
       await checkLayout();
       await page.screenshot({path:out+"/hosted-home-"+width+".png",fullPage:true});
-      await page.getByRole("link",{name:"使用 Mira ID 登录",exact:true}).click();
+      await page.getByRole("link",{name:"登录",exact:true}).click();
       await page.getByRole("link",{name:account,exact:true}).click();
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       assert.equal(new URL(page.url()).pathname,"/pair/verify");
@@ -120,20 +130,22 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.screenshot({path:out+"/hosted-pairing-"+width+".png",fullPage:true});
       await page.getByRole("link",{name:"实例管理员入口",exact:true}).click();
       await page.getByRole("heading",{name:"初始化实例"}).waitFor();
-      await page.getByRole("link",{name:"我的设备",exact:true}).click();
+      await page.locator(".pubnav__actions").getByRole("link",{name:"登录",exact:true}).click();
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       if(account==="browser-empty"){
         assert.equal((await context.request.post(issuer+"/fixture/revoke-empty")).status(),204);
         // Upstream revocation is not a local browser logout; a new login
         // will still require valid upstream authentication.
         assert.equal((await context.request.get(origin+"/pair/verify")).status(),200);
+        await page.getByRole("link",{name:"设置",exact:true}).first().click();
         await page.getByRole("button",{name:"退出",exact:true}).click();
-        await page.getByRole("link",{name:"使用 Mira ID 登录",exact:true}).waitFor();
+        await page.getByRole("link",{name:"登录",exact:true}).waitFor();
         const rejected=await context.request.post(origin+"/pair/approve",{headers:{Origin:origin},form:{code}});
         assert.equal(rejected.status(),403);
       } else {
+        await page.getByRole("link",{name:"设置",exact:true}).first().click();
         await page.getByRole("button",{name:"退出",exact:true}).click();
-        await page.getByRole("link",{name:"使用 Mira ID 登录",exact:true}).waitFor();
+        await page.getByRole("link",{name:"登录",exact:true}).waitFor();
       }
       console.log("HOSTED_BROWSER_LOGIN_RETURN_ISOLATION_PAIRING_OWNER_LOGOUT_OK",width,scheme,account);
       await context.close();

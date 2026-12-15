@@ -105,7 +105,7 @@ func (a *Application) EnableOwnerUI()            { a.ownerUI = true }
 func (a *Application) AuthOrigin() string        { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
-	webui.Register(mux)
+	webui.Register(mux, webui.Page{Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI})
 	for _, path := range []string{ManifestPath, ProofPath, StartPath, CallbackPath, "/"} {
 		mux.Handle(path, a)
 	}

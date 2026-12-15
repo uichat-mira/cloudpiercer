@@ -209,7 +209,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 }
 
 func (p *pairHTTP) register(mux *http.ServeMux) {
-	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list"} {
+	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/settings", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list"} {
 		mux.Handle(path, p)
 	}
 }
@@ -269,10 +269,9 @@ func (p *pairHTTP) canPair(subject, id string) bool {
 }
 
 func (p *pairHTTP) managementPage(subject string) webui.Page {
-	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp"}
+	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp", Account: subject}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
-		data.Account = subject
 		if p.broker != nil {
 			data.DelegationEnabled = true
 			data.PATEnabled = p.owned && p.broker.PATEnabled()
@@ -423,6 +422,8 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			data.Section, data.Title = "authorizations", "第三方授权"
 		case "/pair/connection":
 			data.Section, data.Title = "connection", "MCP 接入"
+		case "/pair/settings":
+			data.Section, data.Title = "settings", "设置"
 		case "/pair/verify":
 			data.Code = r.URL.Query().Get("code")
 		}
@@ -578,7 +579,7 @@ func managementGET(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/pair/verify":
 		return true
-	case "/pair/authorizations", "/pair/connection":
+	case "/pair/authorizations", "/pair/connection", "/pair/settings":
 		return r.URL.RawQuery == "" && !r.URL.ForceQuery
 	default:
 		return false
