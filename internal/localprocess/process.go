@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -32,16 +34,33 @@ type processInput interface {
 	SetWriteDeadline(time.Time) error
 }
 
+// nativeLaunch holds the actual process and its one OS-specific waiter.
+type nativeLaunch struct {
+	input   processInput
+	output  *mergedOutput
+	process *os.Process
+	wait    func() localsession.Exit
+}
+
+func startStdio(ctx context.Context, cmd *exec.Cmd, size *pty.Winsize) (nativeLaunch, error) {
+	input, output, err := launchShell(ctx, cmd, size)
+	if err != nil {
+		return nativeLaunch{}, err
+	}
+	return nativeLaunch{input: input, output: output, process: cmd.Process, wait: func() localsession.Exit { return waitExit(cmd) }}, nil
+}
+
 type Process struct {
-	owner  *localsession.Owner
-	handle localsession.Handle
-	cursor *outputlog.Cursor
-	output *mergedOutput
-	life   *lifetime
-	input  processInput
-	shell  string
-	pid    int
-	send   chan struct{}
+	owner    *localsession.Owner
+	handle   localsession.Handle
+	cursor   *outputlog.Cursor
+	output   *mergedOutput
+	life     *lifetime
+	input    processInput
+	shell    string
+	pid      int
+	terminal bool
+	send     chan struct{}
 }
 
 func (p *Process) PID() int      { return p.pid }
@@ -68,24 +87,26 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		}
 	}()
 
-	input, output, err := launchShell(ctx, cmd, opt.PTY)
+	native, err := startNative(ctx, cmd, opt.PTY)
 	if err != nil {
 		return nil, err
 	}
-	life := &lifetime{process: cmd.Process, input: input, terminate: terminateTree}
+	input, output := native.input, native.output
+	life := &lifetime{process: native.process, input: input, terminate: terminateTree}
 	if err := owner.Attach(h, output, life); err != nil {
 		// The host still owns everything after a rejected handoff.
-		output.Close()
-		input.Close()
-		_, stopErr := terminateTree(cmd.Process)
-		_ = cmd.Wait()
-		return nil, errors.Join(err, stopErr)
+		// No consumer accepted the stream; release its blocked publication.
+		outputErr := output.Close()
+		_, stopErr := terminateTree(native.process)
+		inputErr := input.Close()
+		exit := native.wait()
+		return nil, errors.Join(err, stopErr, exit.Err, outputErr, inputErr)
 	}
 	attached = true
 	// One waiter reports real OS completion. A read timeout does not cancel
 	// this command. Cancellation before returning the handle is cleaned up.
 	go func() {
-		exit := waitExit(cmd)
+		exit := native.wait()
 		life.mu.Lock()
 		life.exited = true
 		// Each OS decides whether the observed exit acknowledges a stop.
@@ -101,7 +122,7 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		_, stopErr := owner.Stop(context.Background(), h, context.Canceled)
 		return nil, errors.Join(err, stopErr)
 	}
-	return &Process{owner: owner, handle: h, cursor: cursor, output: output, life: life, input: input, shell: shell, pid: cmd.Process.Pid, send: make(chan struct{}, 1)}, nil
+	return &Process{owner: owner, handle: h, cursor: cursor, output: output, life: life, input: input, shell: shell, pid: native.process.Pid, terminal: opt.PTY != nil, send: make(chan struct{}, 1)}, nil
 }
 
 // lifetime is the existing Owner's release endpoint. Termination is scoped
@@ -176,6 +197,10 @@ func (p *Process) Send(ctx context.Context, input string) error {
 	}
 	if !strings.HasSuffix(input, "\n") {
 		input += "\n"
+	}
+	if p.terminal && runtime.GOOS == "windows" {
+		// ConPTY receives console key input: Enter is CR, not a pipe LF.
+		input = strings.ReplaceAll(strings.ReplaceAll(input, "\r\n", "\n"), "\n", "\r")
 	}
 	deadline, _ := ctx.Deadline()
 	if err := p.input.SetWriteDeadline(deadline); err != nil {

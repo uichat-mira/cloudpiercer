@@ -1,0 +1,119 @@
+package localprocess
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+	"github.com/uichat-mira/cloudpiercer/internal/localsession"
+)
+
+func launchConPTY(t *testing.T, s *Sessions, script string) (*Process, string) {
+	t.Helper()
+	opt := windowsShell(t, script)
+	opt.PTY = &pty.Winsize{Rows: 37, Cols: 91}
+	opt.Env = append(opt.Env, "CP_CONPTY_FIXTURE=present")
+	start, err := s.Launch(t.Context(), opt, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Get(start.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, start.Output
+}
+func conPTYWaitText(t *testing.T, p *Process, initial, want string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	text := initial
+	for !strings.Contains(text, want) {
+		page, err := p.ReadNext(ctx, nil)
+		if err != nil {
+			t.Fatalf("wait for %q: %q: %v", want, text, err)
+		}
+		text += strings.Join(page.Lines, "\n")
+		if page.Exit != nil && !strings.Contains(text, want) {
+			t.Fatalf("exited before %q: %q", want, text)
+		}
+	}
+	return text
+}
+
+// Windows 10 19043 PowerShell 5.1 ReadLine with UTF-8 input encoding
+// returns replacement characters for non-ASCII console input. ReadKey
+// verifies actual Unicode console key events rather than redirected bytes.
+func TestWindowsConPTYInteraction(t *testing.T) {
+	s := windowsSessions(t)
+	p, initial := launchConPTY(t, s, "[Console]::WriteLine('size:'+[Console]::WindowWidth+'x'+[Console]::WindowHeight); [Console]::WriteLine('env:'+$env:CP_CONPTY_FIXTURE); [Console]::Write('>>> '); $line=''; while($true){$k=[Console]::ReadKey($false); if($k.Key -eq 'Enter'){break}; $line+=$k.KeyChar}; [Console]::WriteLine(); [Console]::WriteLine('reply:'+$line); [Console]::Error.WriteLine('stderr marker'); [Console]::WriteLine('final marker'); exit 7")
+	initial = conPTYWaitText(t, p, initial, ">>> ")
+	if !strings.Contains(initial, "size:91x37") || !strings.Contains(initial, "env:present") {
+		t.Fatal(initial)
+	}
+	if err := p.Send(t.Context(), "晨光 42"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	r, err := p.Wait(ctx)
+	if err != nil || !r.Reaped || !r.CodeKnown || r.Code != 7 || r.Cause != nil {
+		t.Fatal(r, err)
+	}
+	page, err := p.Read(-40, nil)
+	text := strings.Join(page.Lines, "\n")
+	if err != nil || page.Exit == nil || !strings.Contains(text, "reply:晨光 42") || !strings.Contains(text, "stderr marker") || !strings.Contains(text, "final marker") {
+		t.Fatalf("retained ConPTY: %q exit=%+v err=%v", text, page.Exit, err)
+	}
+	t.Logf("actual 91x37 console, explicit environment, unicode input, merged stderr, final output and exit 7")
+}
+func TestWindowsConPTYStop(t *testing.T) {
+	s := windowsSessions(t)
+	p, initial := launchConPTY(t, s, "[Console]::Write('>>> '); Start-Sleep -Seconds 60")
+	conPTYWaitText(t, p, initial, ">>> ")
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	r, err := p.Stop(ctx)
+	if err != nil || !r.Reaped || !errors.Is(r.Cause, context.Canceled) {
+		t.Fatal(r, err)
+	}
+	status, err := p.Status()
+	if err != nil || status.Phase != localsession.Finished {
+		t.Fatal(status, err)
+	}
+}
+func TestWindowsConPTYBadSize(t *testing.T) {
+	s := windowsSessions(t)
+	opt := windowsShell(t, "exit 0")
+	opt.PTY = &pty.Winsize{Rows: 0, Cols: 80}
+	if _, err := s.Launch(t.Context(), opt, time.Second); err == nil {
+		t.Fatal("invalid ConPTY size accepted")
+	}
+	list, err := s.List()
+	if err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+}
+
+func TestWindowsConPTYReadLineAndDrain(t *testing.T) {
+	s := windowsSessions(t)
+	p, initial := launchConPTY(t, s, "[Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); 1..300 | ForEach-Object { [Console]::WriteLine('line '+$_) }; [Console]::WriteLine('last output marker'); exit 3")
+	conPTYWaitText(t, p, initial, ">>> ")
+	if err := p.Send(t.Context(), "test 42"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	r, err := p.Wait(ctx)
+	if err != nil || !r.CodeKnown || r.Code != 3 {
+		t.Fatal(r, err)
+	}
+	page, err := p.Read(-400, nil)
+	text := strings.Join(page.Lines, "\n")
+	if err != nil || page.Exit == nil || !strings.Contains(text, "reply:test 42") || !strings.Contains(text, "last output marker") {
+		t.Fatalf("drain markers missing: reply=%t final=%t exit=%+v err=%v", strings.Contains(text, "reply:test 42"), strings.Contains(text, "last output marker"), page.Exit, err)
+	}
+}

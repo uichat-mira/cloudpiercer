@@ -158,3 +158,7 @@ func waitExit(cmd *exec.Cmd) localsession.Exit {
 	return exit
 }
 func acknowledgedStop(killed bool, exit localsession.Exit) bool { return killed && exit.Signal != "" }
+
+func startNative(ctx context.Context, cmd *exec.Cmd, size *pty.Winsize) (nativeLaunch, error) {
+	return startStdio(ctx, cmd, size)
+}

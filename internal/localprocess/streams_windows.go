@@ -35,13 +35,16 @@ func mergeWindowsOutput(stdout, stderr io.ReadCloser) *mergedOutput {
 		var readers sync.WaitGroup
 		events := make(chan streamEvent, 2)
 		for i, f := range m.files {
+			if f == nil {
+				continue
+			}
 			readers.Go(func() { m.readStream(i, f, events) })
 		}
 		err := m.collect(w, events)
 		// A failed publication must release blocked readers, too.
 		m.once.Do(func() {
 			close(m.stop)
-			m.closeErr = errors.Join(stdout.Close(), stderr.Close())
+			m.closeErr = m.closeFiles()
 		})
 		readers.Wait()
 		w.CloseWithError(err)
@@ -88,6 +91,10 @@ func (m *mergedOutput) readStream(i int, f io.ReadCloser, events chan<- streamEv
 func (m *mergedOutput) collect(w *io.PipeWriter, events <-chan streamEvent) error {
 	remaining := 2
 	closed := [2]bool{}
+	if m.files[1] == nil {
+		remaining--
+		closed[1] = true
+	}
 	var turn uint64
 	for remaining > 0 {
 		var event streamEvent
@@ -140,7 +147,17 @@ func (m *mergedOutput) collect(w *io.PipeWriter, events <-chan streamEvent) erro
 
 func (m *mergedOutput) Close() error {
 	_ = m.PipeReader.Close()
-	m.once.Do(func() { close(m.stop); m.closeErr = errors.Join(m.files[0].Close(), m.files[1].Close()) })
+	m.once.Do(func() { close(m.stop); m.closeErr = m.closeFiles() })
 	<-m.done
 	return m.closeErr
+}
+
+func (m *mergedOutput) closeFiles() error {
+	var err error
+	for _, f := range m.files {
+		if f != nil {
+			err = errors.Join(err, f.Close())
+		}
+	}
+	return err
 }
