@@ -666,8 +666,10 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
 		t.Fatal("expired session must still allow logout", w.Code)
 	}
-	if w := request("GET", "/", nil, cookie, false); w.Code != 200 {
-		t.Fatal("expired local session survived logout", w.Code)
+	for _, path := range []string{"/", "/download", "/connect", "/self-host"} {
+		if w := request("GET", path, nil, cookie, false); w.Code != 200 || strings.Contains(w.Body.String(), "display-account-owner") || !strings.Contains(w.Body.String(), "href=\"/pair/verify\">登录</a>") {
+			t.Fatal("expired local session remained visible", path, w.Code)
+		}
 	}
 
 	if slot, _ := b.slot("win"); *slot.Pin != "" {

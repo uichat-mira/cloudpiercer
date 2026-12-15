@@ -151,3 +151,18 @@ browser tests use ephemeral listeners and execute their assertions normally.
 ## REL-032 / REL-033
 
 公共产品页复用已验证的本地会话呈现登录状态、账户设置和退出，不改变会话有效期或授权。登录时通过 MID OPS-063 的 application-session/profile 读取权威用户名并校验 subject，随既有本地会话缓存；不保留 MID access token，不显示 UUID。资料读取失败显式提示重试。MID 尚无独立昵称或头像数据。账户中心使用 MID /account。后台四页共享宽版容器，MCP 接入单页提供服务地址、OAuth 配置弹窗和既有令牌/关联服务管理入口。
+
+
+### 真实 MID 跨仓验证（REL-032）
+
+准备已构建 contracts、安装锁定依赖的 cloud-auth checkout（含 OPS-063），
+指定 API 工作目录及 Node 24 的绝对路径，沿用上文 Chrome/Playwright 环境：
+
+    CLOUDPIERCER_REAL_MID_API=/absolute/path/to/cloud-auth/apps/api \
+    CLOUDPIERCER_REAL_MID_NODE=/absolute/path/to/node24 \
+      go test -count=1 -v ./cmd/cloudpiercer -run '^TestRealMIDAccountProfile$'
+
+此 opt-in 测试启动实际 MID Fastify 路由、SQLite、真实应用登记、OAuth PKCE
+及资料 API；两个隔离测试账号经过真实授权与资料读取，在 1280/390 浏览器
+视口验证四个公共入口、后台账号、账户管理链接及退出。使用生产同版本源码，
+不接触生产账号、数据或凭据。不代表穿云生产部署或真实生产账号验收。
