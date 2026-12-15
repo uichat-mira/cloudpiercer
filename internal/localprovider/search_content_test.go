@@ -28,15 +28,16 @@ func TestREL018ContentDifferential(t *testing.T) {
 				cs, root = upstreamSession(t)
 			}
 			for name, data := range map[string]string{
-				"scope/sub/a.txt":        "Needle1\nneedle2\nliteral a.b\nliteral aXb\n",
-				"scope/sub/keep.md":      "Needle3\n",
-				"scope/sub/skip.txt":     "Needle4\n",
-				"scope/long.txt":         strings.Repeat("a", 10000) + "LONGTOKEN" + strings.Repeat("b", 10000) + "\n",
-				"scope/binary.bin":       "\x00LONGTOKEN\xff",
-				"scope/bom8.txt":         "\xef\xbb\xbfNeedle\n",
-				"scope/bom16le.txt":      "\xff\xfeN\x00e\x00e\x00d\x00l\x00e\x00\n\x00",
-				"scope/bom16be.txt":      "\xfe\xff\x00N\x00e\x00e\x00d\x00l\x00e\x00\n",
-				"scope/invalid-utf8.txt": "\xffNeedle\n",
+				"scope/sub/a.txt":         "Needle1\nneedle2\nliteral a.b\nliteral aXb\n",
+				"scope/sub/keep.md":       "Needle3\n",
+				"scope/sub/skip.txt":      "Needle4\n",
+				"scope/long.txt":          strings.Repeat("a", 10000) + "LONGTOKEN" + strings.Repeat("b", 10000) + "\n",
+				"scope/binary.bin":        "\x00LONGTOKEN\xff",
+				"scope/bom8.txt":          "\xef\xbb\xbfNeedle\n",
+				"scope/bom16le.txt":       "\xff\xfeN\x00e\x00e\x00d\x00l\x00e\x00\n\x00",
+				"scope/bom16be.txt":       "\xfe\xff\x00N\x00e\x00e\x00d\x00l\x00e\x00\n",
+				"scope/invalid-utf8.txt":  "\xffNeedle\n",
+				"scope/regex-unicode.txt": "٢\nαβ\néclair\n",
 			} {
 				seed(t, root, name, data)
 			}
@@ -55,6 +56,9 @@ func TestREL018ContentDifferential(t *testing.T) {
 				{"utf16-le-bom", "scope/bom16le.txt", "^Needle", nil, []string{"📄 scope/bom16le.txt:1 - Needle"}},
 				{"utf16-be-bom", "scope/bom16be.txt", "^Needle", nil, []string{"📄 scope/bom16be.txt:1 - Needle"}},
 				{"invalid-utf8", "scope/invalid-utf8.txt", "Needle", nil, []string{"📄 scope/invalid-utf8.txt:1 - Needle"}},
+				{"unicode-digit", "scope/regex-unicode.txt", "\\d+", nil, []string{"📄 scope/regex-unicode.txt:1 - ٢"}},
+				{"unicode-class-intersection", "scope/regex-unicode.txt", "[\\p{Greek}&&\\p{Letter}]+", nil, []string{"📄 scope/regex-unicode.txt:2 - αβ"}},
+				{"unicode-word-boundary", "scope/regex-unicode.txt", "\\béclair\\b", nil, []string{"📄 scope/regex-unicode.txt:3 - éclair"}},
 				{"long-line-and-binary", "scope", "LONGTOKEN", nil, []string{"📄 scope/long.txt:1 - LONGTOKEN"}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {

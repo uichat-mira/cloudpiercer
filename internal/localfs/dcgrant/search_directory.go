@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+	"github.com/uichat-mira/cloudpiercer/internal/ripgrep"
 )
 
 // Each grant leases its own cache directory. OS file locks disappear on
@@ -97,4 +98,21 @@ func (d *searchDirectory) close() error {
 		return err
 	}
 	return os.RemoveAll(d.path)
+}
+
+// Called with the search store locked. Reuse one extracted upstream
+// executable for all searches in this grant's already leased directory.
+func (s *searchStore) openEngine(ctx context.Context) error {
+	if s.engine != nil {
+		return nil
+	}
+	var err error
+	if s.directory == nil {
+		s.directory, err = openSearchDirectory(ctx, s.stateDir)
+		if err != nil {
+			return err
+		}
+	}
+	s.engine, err = ripgrep.Open(s.directory.path)
+	return err
 }

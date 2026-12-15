@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/localfs"
+	"github.com/uichat-mira/cloudpiercer/internal/ripgrep"
 )
 
 const (
@@ -87,6 +88,7 @@ func (g *Grant) beginSearch(ctx context.Context, dir string, fileQuery localfs.F
 type searchWork struct {
 	store     *searchStore
 	files     *localfs.Roots
+	engine    *ripgrep.Engine
 	handle    SearchRun
 	ctx       context.Context
 	dir       string
@@ -114,7 +116,10 @@ func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs
 			return nil, localError(err)
 		}
 	} else {
-		if err := g.Files.CheckTextSearch(dir, *query); err != nil {
+		if err := s.openEngine(ctx); err != nil {
+			return nil, localError(err)
+		}
+		if err := g.Files.CheckTextSearch(ctx, s.engine, dir, *query); err != nil {
 			return nil, localError(err)
 		}
 		// Do not retain caller-owned pointers or large backing strings.
@@ -172,7 +177,7 @@ func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs
 	s.running[id] = scan
 	s.snapshots[id] = snap
 	return &searchWork{
-		store: s, files: g.Files, handle: SearchRun{ID: id, scan: scan}, ctx: ctx,
+		store: s, files: g.Files, engine: s.engine, handle: SearchRun{ID: id, scan: scan}, ctx: ctx,
 		dir: strings.Clone(dir), fileQuery: localfs.FileQuery{Pattern: strings.Clone(fileQuery.Pattern), FilePattern: strings.Clone(fileQuery.FilePattern), IncludeHidden: fileQuery.IncludeHidden, CaseSensitive: fileQuery.CaseSensitive, Literal: fileQuery.Literal, MaxResults: fileQuery.MaxResults}, query: query,
 		signal: signal, early: exact && (opt.EarlyTermination == nil || *opt.EarlyTermination),
 	}, nil
@@ -256,7 +261,7 @@ func (w *searchWork) scanRows() error {
 	if w.query == nil {
 		return w.files.VisitFileNames(w.ctx, w.dir, w.fileQuery, func(file string) error { return emit(SearchRow{Type: "file", File: file}) })
 	}
-	return w.files.VisitText(w.ctx, w.dir, *w.query, func(row localfs.TextRow) error {
+	return w.files.VisitText(w.ctx, w.engine, w.dir, *w.query, func(row localfs.TextRow) error {
 		return emit(SearchRow{Type: "content", File: row.File, Line: row.Line, Match: row.Match, Context: row.Context})
 	}, func(file string) {
 		w.store.mu.Lock()

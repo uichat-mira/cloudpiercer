@@ -22,6 +22,16 @@ func (g *Grant) SearchText(ctx context.Context, dir string, q localfs.TextQuery)
 	if err := g.authorize(ctx, "start_search", dir); err != nil {
 		return localfs.TextResults{}, err
 	}
-	result, err := g.Files.SearchText(ctx, dir, q)
+	s, err := g.lockSearches(ctx, "start_search")
+	if err != nil {
+		return localfs.TextResults{}, err
+	}
+	err = s.openEngine(ctx)
+	engine := s.engine
+	s.mu.Unlock()
+	if err != nil {
+		return localfs.TextResults{}, localError(err)
+	}
+	result, err := g.Files.SearchText(ctx, engine, dir, q)
 	return result, localError(err)
 }

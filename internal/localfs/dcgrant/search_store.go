@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"sync"
 	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/ripgrep"
 )
 
 // SearchRow holds one file, matching line or context line. File is root-relative.
@@ -71,6 +73,7 @@ type searchStore struct {
 	owner     *Grant
 	stateDir  string
 	directory *searchDirectory
+	engine    *ripgrep.Engine
 	mu        sync.Mutex
 	snapshots map[string]*searchSnapshot
 	running   map[string]*runningSearch

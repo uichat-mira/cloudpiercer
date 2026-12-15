@@ -10,18 +10,21 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/bmatcuk/doublestar/v4"
+	"github.com/uichat-mira/cloudpiercer/internal/ripgrep"
 	"golang.org/x/text/encoding"
 	textunicode "golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
@@ -60,13 +63,15 @@ type TextResults struct {
 
 // CheckTextSearch validates a search target and compiles the same query
 // used by the scan, before assigning a session.
-func (r *Roots) CheckTextSearch(dir string, q TextQuery) error {
-	_, _, _, err := r.textSearchPlan(dir, q)
-	return err
+func (r *Roots) CheckTextSearch(ctx context.Context, engine *ripgrep.Engine, dir string, q TextQuery) error {
+	_, _, plan, err := r.textSearchPlan(dir, q)
+	if err != nil {
+		return err
+	}
+	return engine.Validate(ctx, textArgs(q, plan.window, 1)...)
 }
 
 type textPlan struct {
-	term     *regexp.Regexp
 	window   int
 	filters  []string
 	positive bool
@@ -84,17 +89,6 @@ func (r *Roots) textSearchPlan(dir string, q TextQuery) (*os.Root, string, textP
 	}
 	if plan.window < 0 || q.MaxResults < 0 || len(q.Pattern) == 0 ||
 		!utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
-		return nil, "", plan, fs.ErrInvalid
-	}
-	pattern := q.Pattern
-	if q.Literal {
-		pattern = regexp.QuoteMeta(pattern)
-	}
-	if !q.CaseSensitive {
-		pattern = "(?i)" + pattern
-	}
-	plan.term, err = regexp.Compile(pattern)
-	if err != nil {
 		return nil, "", plan, fs.ErrInvalid
 	}
 	plan.filters, plan.positive, err = searchFilters(q.FilePattern)
@@ -143,10 +137,13 @@ func (p textPlan) selects(relative, name string) bool {
 
 // SearchText collects results for direct callers, keeping the existing
 // response budget. The scanner itself visits rows incrementally.
-func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextResults, error) {
+func (r *Roots) SearchText(ctx context.Context, engine *ripgrep.Engine, dir string, q TextQuery) (TextResults, error) {
 	var result TextResults
+	if err := r.CheckTextSearch(ctx, engine, dir, q); err != nil {
+		return result, err
+	}
 	remaining := maxSearchOutput
-	err := r.VisitText(ctx, dir, q, func(row TextRow) error {
+	err := r.VisitText(ctx, engine, dir, q, func(row TextRow) error {
 		remaining -= len(row.File) + len(row.Match)
 		if remaining < 0 || len(result.Rows) == maxSearchRows {
 			return ErrSearchLimit
@@ -163,7 +160,7 @@ func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextRe
 	return result, nil
 }
 
-func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit func(TextRow) error, skipped ...func(string)) error {
+func (r *Roots) VisitText(ctx context.Context, engine *ripgrep.Engine, dir string, q TextQuery, emit func(TextRow) error, skipped ...func(string)) error {
 	root, rel, plan, err := r.textSearchPlan(dir, q)
 	if err != nil {
 		return err
@@ -171,13 +168,14 @@ func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit fun
 	// A failed result publication is not a recoverable file read error:
 	// abort rather than continuing to scan after a broken result store.
 	var publishErr error
-	scan := textScan{term: plan.term, window: plan.window, maxMatches: q.MaxResults, emit: func(row TextRow) error {
+	scan := textScan{engine: engine, query: q, window: plan.window, maxMatches: q.MaxResults, emit: func(row TextRow) error {
 		publishErr = emit(row)
 		return publishErr
 	}}
 	if len(skipped) > 0 {
 		scan.skipped = skipped[0]
 	}
+	defer scan.closePending()
 	var firstReadErr error
 	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || plan.positive}
 	err = walkSearchTarget(ctx, root, rel, visible, func(relative, name string) int {
@@ -202,7 +200,7 @@ func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit fun
 		if !plan.selects(filepath.ToSlash(relative), name) {
 			return nil
 		}
-		err = scan.file(ctx, root, child)
+		err = scan.queue(ctx, root, child)
 		if err == nil || publishErr != nil || ctx.Err() != nil || errors.Is(err, errSearchSatisfied) {
 			return err
 		}
@@ -213,6 +211,12 @@ func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit fun
 		}
 		return nil
 	})
+	if publishErr == nil && ctx.Err() == nil {
+		flushErr := scan.flush(ctx)
+		if !errors.Is(flushErr, errSearchSatisfied) {
+			err = errors.Join(err, flushErr)
+		}
+	}
 	if errors.Is(err, errSearchSatisfied) {
 		err = nil
 	}
@@ -296,9 +300,9 @@ func isSearchText(ctx context.Context, input io.Reader) (bool, error) {
 	}
 }
 
-// DC skips ripgrep output longer than half V8's maximum string length.
-// Use its 64-bit ceiling for raw input lines; JSON expansion and UTF-16
-// accounting differ, so the exact boundary is not byte-for-byte identical.
+// DC skips JSON output lines longer than half V8's maximum string length.
+// Its 64-bit limit is measured in UTF-16 units, not UTF-8 bytes. The same
+// numeric ceiling bounds an individual raw ignore-rule line.
 const maxSearchLineBytes = 268435440
 
 var errSkippedSearchLine = errors.New("search line too long")
@@ -372,113 +376,297 @@ func (r *searchLineReader) read(ctx context.Context) ([]byte, error) {
 	return bytes.TrimSuffix(line, []byte{'\n'}), err
 }
 
+// Only fixed options and the pattern reach rg. Files are inherited handles
+// opened through the grant, never caller-supplied host paths. The existing
+// pinned walker owns directory selection.
+func textArgs(q TextQuery, window, remaining int) []string {
+	args := []string{"--json", "--line-number", "--threads=1", "--line-buffered", "--color=never", "--no-mmap"}
+	if q.Literal {
+		args = append(args, "-F")
+	}
+	if !q.CaseSensitive {
+		args = append(args, "-i")
+	}
+	if window > 0 {
+		args = append(args, "-C", strconv.Itoa(window))
+	}
+	if remaining > 0 {
+		args = append(args, "-m", strconv.Itoa(remaining))
+	}
+	return append(args, "--", q.Pattern, "-")
+}
+
 type textScan struct {
-	term                        *regexp.Regexp
+	engine                      *ripgrep.Engine
+	query                       TextQuery
 	window, maxMatches, matches int
 	emit                        func(TextRow) error
 	skipped                     func(string)
+	pending                     []searchFile
 }
 
-func (s *textScan) file(ctx context.Context, root *os.Root, child string) error {
+type rgText struct {
+	Text  string
+	Bytes []byte
+}
+
+func (t rgText) bytes() []byte {
+	if t.Bytes != nil {
+		return t.Bytes
+	}
+	return []byte(t.Text)
+}
+
+type rgEvent struct {
+	Type string
+	Data struct {
+		LineNumber int `json:"line_number"`
+		Path       rgText
+		Lines      rgText
+		Submatches []struct{ Match rgText }
+	}
+}
+
+// A normal event fits the pipe's buffer. Spool large events into the leased
+// generation rather than building a V8-sized string while deciding whether
+// to skip it. Oversized events are drained; subsequent results remain usable.
+func readRGLine(reader *bufio.Reader, engine *ripgrep.Engine) (data []byte, resultErr error) {
+	part, err := reader.ReadSlice('\n')
+	if err != bufio.ErrBufferFull {
+		return part, err
+	}
+	spool, spoolErr := engine.TempFile()
+	if spoolErr != nil {
+		return nil, spoolErr
+	}
+	defer func() {
+		if err := errors.Join(spool.Close(), os.Remove(spool.Name())); err != nil {
+			data = nil
+			resultErr = err
+		}
+	}()
+	total, units := int64(0), int64(0)
+	for {
+		total += int64(len(part))
+		// rg JSON is valid UTF-8. Count leading bytes, with supplementary
+		// code points consuming two JS UTF-16 units. Continuations do not
+		// count, even across chunks; exclude the record separator.
+		for _, c := range part {
+			if c == '\n' {
+				continue
+			}
+			if c&0xc0 != 0x80 {
+				units++
+				if c&0xf8 == 0xf0 {
+					units++
+				}
+			}
+		}
+		if units <= maxSearchLineBytes {
+			if _, err := spool.Write(part); err != nil {
+				return nil, err
+			}
+		}
+		if err != bufio.ErrBufferFull {
+			break
+		}
+		part, err = reader.ReadSlice('\n')
+	}
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	if units > maxSearchLineBytes {
+		return nil, errSkippedSearchLine
+	}
+	data = make([]byte, int(total))
+	if _, err := spool.ReadAt(data, 0); err != nil {
+		return nil, err
+	}
+	return data, err
+}
+
+type searchFile struct {
+	handle *os.File
+	name   string
+}
+
+func (s *textScan) closePending() {
+	for _, file := range s.pending {
+		file.handle.Close()
+	}
+	s.pending = nil
+}
+
+func (s *textScan) queue(ctx context.Context, root *os.Root, child string) error {
 	f, err := openSearchFile(ctx, root, child)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	// Explicit rg inputs search binary data differently from a directory.
+	// Retain the existing directory-level binary exclusion before passing
+	// only authorized file handles to rg.
 	source, enc, err := searchSource(f)
 	if err != nil {
+		f.Close()
 		return err
 	}
 	text, err := isSearchText(ctx, searchInput(source, enc))
 	if err != nil || !text {
+		f.Close()
 		return err
 	}
-	file := filepath.ToSlash(child)
-	reader := newSearchLineReader(source, enc)
-	// A second cursor replays only previously unreported leading lines.
-	// This permits arbitrary context windows without retaining the window
-	// in memory. ReadAt does not move the primary scanner's file offset.
-	leading := newSearchLineReader(source, enc)
-	nextLeading, reported, trailing := 1, 0, 0
-	for n := 1; ; n++ {
-		line, err := reader.read(ctx)
-		if errors.Is(err, errSkippedSearchLine) {
-			if s.skipped != nil {
-				s.skipped(file)
-			} else {
-				return ErrSearchLimit
-			}
-			if trailing > 0 {
-				trailing--
-				reported = n
-			}
-			continue
-		}
-		if err != nil && err != io.EOF {
-			return err
-		}
-		if err == io.EOF && len(line) == 0 {
-			break
-		}
-		if bytes.IndexByte(line, 0) >= 0 {
-			return fs.ErrInvalid
-		}
-		capped := s.maxMatches > 0 && s.matches >= s.maxMatches
-		if capped && trailing == 0 {
+	s.pending = append(s.pending, searchFile{handle: f, name: filepath.ToSlash(child)})
+	if len(s.pending) >= searchBatchSize {
+		return s.flush(ctx)
+	}
+	return nil
+}
+
+// The only filesystem inputs passed to rg are descriptors inherited from
+// pinned os.Root operations. On Windows, ExtraFiles is unsupported, so
+// stdin remains the native handle-based input for a batch of one.
+func (s *textScan) command(ctx context.Context, remaining int) (*exec.Cmd, map[string]string) {
+	args := textArgs(s.query, s.window, remaining)
+	if len(s.pending) == 1 {
+		cmd := s.engine.Command(ctx, args...)
+		cmd.Stdin = s.pending[0].handle
+		return cmd, map[string]string{"<stdin>": s.pending[0].name}
+	}
+	args = args[:len(args)-1]
+	paths := make(map[string]string, len(s.pending))
+	handles := make([]*os.File, 0, len(s.pending))
+	for i, file := range s.pending {
+		path := descriptorPrefix + strconv.Itoa(i+3)
+		paths[path] = file.name
+		args = append(args, path)
+		handles = append(handles, file.handle)
+	}
+	cmd := s.engine.Command(ctx, args...)
+	cmd.ExtraFiles = handles
+	return cmd, paths
+}
+
+func (s *textScan) flush(ctx context.Context) error {
+	if len(s.pending) == 0 {
+		return nil
+	}
+	defer s.closePending()
+	remaining := 0
+	if s.maxMatches > 0 {
+		remaining = s.maxMatches - s.matches
+		if remaining <= 0 {
 			return errSearchSatisfied
 		}
-		indices := s.term.FindIndex(line)
-		if !capped && indices != nil {
-			if s.window > 0 {
-				start := max(reported+1, n-s.window)
-				for nextLeading < n {
-					prev, err := leading.read(ctx)
-					if errors.Is(err, errSkippedSearchLine) {
-						nextLeading++
-						continue
-					}
-					if err != nil {
-						return err
-					}
-					if nextLeading >= start {
-						if err := s.emit(TextRow{File: file, Line: nextLeading, Match: searchPreview(prev, true), Context: true}); err != nil {
-							return err
-						}
-					}
-					nextLeading++
-				}
-			}
-			match := line[indices[0]:indices[1]]
-			if len(match) == 0 {
-				match = line
-			}
-			if err := s.emit(TextRow{File: file, Line: n, Match: searchPreview(match, false)}); err != nil {
-				return err
-			}
-			s.matches++
-			reported = n
-			trailing = s.window
-			if s.maxMatches > 0 && s.matches >= s.maxMatches && trailing == 0 {
-				return errSearchSatisfied
-			}
-		} else if trailing > 0 {
-			if err := s.emit(TextRow{File: file, Line: n, Match: searchPreview(line, true), Context: true}); err != nil {
-				return err
-			}
-			reported = n
-			trailing--
-			if capped && trailing == 0 {
-				return errSearchSatisfied
-			}
-		}
-		if err == io.EOF {
-			break
-		}
+	}
+	childCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd, paths := s.command(childCtx, remaining)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Always reap the child, even on a failed disk publication or stop.
+	readErr := s.readEvents(ctx, paths, bufio.NewReaderSize(stdout, 64*1024))
+	if readErr != nil {
+		cancel()
+	}
+	waitErr := ripgrep.ExitError(cmd.Wait())
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if readErr != nil {
+		return readErr
+	}
+	if waitErr != nil {
+		return waitErr
 	}
 	if s.maxMatches > 0 && s.matches >= s.maxMatches {
 		return errSearchSatisfied
 	}
 	return nil
+}
+
+func (s *textScan) readEvents(ctx context.Context, paths map[string]string, reader *bufio.Reader) error {
+	trailing := 0
+	file := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		line, err := readRGLine(reader, s.engine)
+		if errors.Is(err, errSkippedSearchLine) {
+			if s.skipped == nil {
+				return ErrSearchLimit
+			}
+			if file == "" {
+				return fs.ErrInvalid
+			}
+			s.skipped(file)
+			continue
+		}
+		if err != nil && err != io.EOF {
+			return err
+		}
+		if len(line) > 0 {
+			var event rgEvent
+			if err := json.Unmarshal(line, &event); err != nil {
+				return err
+			}
+			switch event.Type {
+			case "begin":
+				if s.maxMatches > 0 && s.matches >= s.maxMatches {
+					return errSearchSatisfied
+				}
+				file = paths[event.Data.Path.Text]
+				if file == "" {
+					return fs.ErrInvalid
+				}
+			case "end":
+				if file == "" || file != paths[event.Data.Path.Text] {
+					return fs.ErrInvalid
+				}
+				if s.maxMatches > 0 && s.matches >= s.maxMatches {
+					return errSearchSatisfied
+				}
+				file = ""
+				trailing = 0
+			case "match", "context":
+				if file == "" || file != paths[event.Data.Path.Text] {
+					return fs.ErrInvalid
+				}
+				contextLine := event.Type == "context"
+				value := event.Data.Lines.bytes()
+				if !contextLine && len(event.Data.Submatches) > 0 {
+					if m := event.Data.Submatches[0].Match.bytes(); len(m) > 0 {
+						value = m
+					}
+				}
+				row := TextRow{File: file, Line: event.Data.LineNumber, Match: searchPreview(value, contextLine), Context: contextLine}
+				if s.maxMatches > 0 && s.matches >= s.maxMatches {
+					if row.Line > trailing {
+						return errSearchSatisfied
+					}
+					row.Context = true
+				}
+				if err := s.emit(row); err != nil {
+					return err
+				}
+				if !row.Context {
+					s.matches++
+					trailing = row.Line + s.window
+				}
+				if s.maxMatches > 0 && s.matches >= s.maxMatches && row.Line >= trailing {
+					return errSearchSatisfied
+				}
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+	}
 }
 
 func searchPreview(text []byte, contextLine bool) string {
