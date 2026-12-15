@@ -1,0 +1,43 @@
+a73979317acdd4422e0e846389d08a7b14782bd0
+5961cf6c29d5146496032ecd3d409ddd8c0495f3
+go version go1.27.5 windows/amd64
+all modules verified
+MOD_VERIFY_EXIT=0
+MOD_VERIFY_EXIT=0
+VET_EXIT=0
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.117s
+--- PASS: TestSearchActiveBegin (0.01s)
+--- PASS: TestSearchActiveStopAndIsolation (0.02s)
+--- PASS: TestSearchActiveNoImplicitDeadline (0.01s)
+--- PASS: TestSearchActiveDeadlines (0.03s)
+--- PASS: TestSearchActiveCloseAndCapacity (0.01s)
+--- PASS: TestSearchActiveToolGrants (0.01s)
+--- PASS: TestSearchActiveStopRace (0.02s)
+--- PASS: TestSearchActivePublicationOrder (0.02s)
+--- PASS: TestSearchSessionOracle (0.02s)
+--- PASS: TestSearchSessionOwnership (0.02s)
+--- PASS: TestSearchSessionPermissions (0.03s)
+--- PASS: TestSearchSessionStablePage (0.01s)
+--- PASS: TestSearchSessionExpiry (0.01s)
+--- PASS: TestSearchSessionCapacity (0.01s)
+--- PASS: TestSearchSessionRetentionLimits (0.66s)
+--- PASS: TestSearchFileNamesOracle (0.02s)
+--- PASS: TestSearchFileNamesPatterns (0.02s)
+--- PASS: TestSearchFileNamesBoundaries (0.03s)
+--- PASS: TestSearchTextOracle (0.02s)
+--- PASS: TestSearchTextOverlap (0.02s)
+--- PASS: TestSearchTextDefaultWindow (0.01s)
+--- PASS: TestSearchTextBoundaries (0.03s)
+--- PASS: TestSearchTextLimits (0.03s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	4.142s
+--- PASS: TestREL018ContentDifferential (0.02s)
+--- PASS: TestREL018FileDifferential (0.04s)
+--- PASS: TestREL018ScaleDifferential (0.44s)
+    --- PASS: TestREL018ScaleDifferential/native (0.44s)
+--- PASS: TestSearchPagesThroughSDK (0.02s)
+--- PASS: TestSearchIsolation (0.02s)
+--- PASS: TestSearchLimits (0.03s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	2.363s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.112s
+TEST_EXIT=0
+BUILD_EXIT=0
