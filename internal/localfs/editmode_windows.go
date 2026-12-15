@@ -108,3 +108,16 @@ func setIndexingAttribute(f *os.File, notIndexed bool) error {
 	}
 	return windows.SetFileInformationByHandle(windows.Handle(f.Fd()), windows.FileBasicInfo, (*byte)(unsafe.Pointer(&basic)), uint32(unsafe.Sizeof(basic)))
 }
+
+func sameEditMetadata(old, current fs.FileInfo) bool { return old.Mode() == current.Mode() }
+
+func prepareEditMode(f *os.File, old fs.FileInfo) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Mode() != old.Mode() {
+		return errors.ErrUnsupported
+	}
+	return nil
+}

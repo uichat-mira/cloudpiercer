@@ -1,6 +1,7 @@
 package dcgrant_test
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -80,6 +81,29 @@ func TestEditModeUnsupportedMetadata(t *testing.T) {
 			}
 			checkEditedFile(t, path, []byte("old"), before, true)
 			t.Logf("rejected %s, unchanged: %v", name, err)
+		})
+	}
+}
+
+// These modes remain unsupported by the existing Linux atomic writer.
+func TestEditModeLinuxUnsupportedPermissions(t *testing.T) {
+	for _, mode := range []fs.FileMode{0664, 0700} {
+		t.Run(fmt.Sprintf("%04o", mode), func(t *testing.T) {
+			g, root := directoryGrant(t, "edit_block")
+			seed(t, root, "file.txt", "a")
+			path := filepath.Join(root, "file.txt")
+			if err := os.Chmod(path, mode); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := g.EditBlock(t.Context(), "file.txt", "a", "b", nil)
+			if !errors.Is(err, errors.ErrUnsupported) || got != (dcgrant.EditResult{}) {
+				t.Fatalf("unsupported mode: %+v %v", got, err)
+			}
+			checkEditedFile(t, path, []byte("a"), before, true)
 		})
 	}
 }

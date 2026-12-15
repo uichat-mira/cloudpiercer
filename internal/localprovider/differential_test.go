@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -248,6 +249,22 @@ func sharedCases(t *testing.T, cs *mcp.ClientSession, root string) {
 			})
 		}
 	})
+	// Ordinary POSIX mode regression for the former Darwin 0600-only restriction.
+	if runtime.GOOS != "windows" {
+		t.Run("ordinary0644", func(t *testing.T) {
+			path := seed(t, root, "mode.txt", "before")
+			if err := os.Chmod(path, 0644); err != nil {
+				t.Fatal(err)
+			}
+			got := differentialCall(t, cs, "edit_block", args{"file_path": "mode.txt", "old_string": "before", "new_string": "after"})
+			assertText(t, "ordinary preview", got, "[Reading 1 lines from start (total: 1 lines, 0 remaining)]\n\nafter")
+			assertText(t, "ordinary bytes", contents(t, path), "after")
+			info, err := os.Stat(path)
+			if err != nil || info.Mode() != 0644 {
+				t.Fatalf("ordinary mode changed: %v %v", info, err)
+			}
+		})
+	}
 	t.Run("fuzzy", func(t *testing.T) {
 		var rows []struct {
 			Name, Text, Query, Value string

@@ -14,6 +14,7 @@ import (
 
 // A replacementCheck compares a newly created, still empty staging file
 // against metadata sampled through the original writable handle.
+// The handle stays open until this callback completes.
 type replacementCheck func(*os.File) error
 
 // UpdateRegular builds and publishes one complete file in an existing parent.
@@ -64,11 +65,30 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 		if err != nil {
 			return err
 		}
+		// Darwin's native metadata copy needs the original descriptor.
+		// Close before publication on every platform; also close on any
+		// refusal or failed build that never reaches staging.
+		source := f
+		defer func() {
+			if source != nil {
+				_ = source.Close()
+			}
+		}()
 		current, statErr := f.Stat()
+		var check replacementCheck
 		if statErr == nil {
-			verify, statErr = checkSource(f, old, current, edit)
+			check, statErr = checkSource(f, old, current, edit)
 		}
-		if err := errors.Join(statErr, f.Close()); err != nil {
+		if statErr != nil {
+			return statErr
+		}
+		verify = func(tmp *os.File) error {
+			var err error
+			if check != nil {
+				err = check(tmp)
+			}
+			err = errors.Join(err, source.Close())
+			source = nil
 			return err
 		}
 		if !os.SameFile(old, current) {
