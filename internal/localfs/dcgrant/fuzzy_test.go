@@ -58,7 +58,6 @@ func TestEditFuzzyLimits(t *testing.T) {
 	for _, tc := range []struct{ name, input, query string }{
 		{"text", strings.Repeat("x", 1<<20+1), "xyz"},
 		{"query", "hello", strings.Repeat("z", 4097)},
-		{"work", strings.Repeat("x", 4000), strings.Repeat("y", 2048)},
 	} {
 		seed(t, root, tc.name, tc.input)
 		path := filepath.Join(root, tc.name)

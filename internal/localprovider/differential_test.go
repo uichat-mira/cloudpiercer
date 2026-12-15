@@ -257,6 +257,19 @@ func sharedCases(t *testing.T, cs *mcp.ClientSession, root string) {
 		if err := json.Unmarshal([]byte(contents(t, evidence+"rel017/fuzzy.json")), &rows); err != nil || len(rows) != 8 {
 			t.Fatal("invalid REL-017 fuzzy corpus", err)
 		}
+		// The REL-017 gap probe: 2000 lines of source, eight-line query.
+		// Freeze the previous live DC response's stable diff, not its timing.
+		const line = "func example() { println(\"hello\") }\n"
+		const queryLine = "func exampl() { println(\"hello\") }\n"
+		const prefix = "func exampl"
+		const suffix = "() { println(\"hello\") }\n"
+		query, value := strings.Repeat(queryLine, 8), strings.Repeat(line, 8)
+		diff := prefix + "{-" + query[len(prefix):len(query)-len(suffix)] + "-}{+" + value[len(prefix):len(value)-len(suffix)] + "+}" + suffix
+		rows = append(rows, struct {
+			Name, Text, Query, Value string
+			Similarity               float64
+			Diff                     *string
+		}{"medium-source", strings.Repeat(line, 2000), query, value, 1 - 8.0/float64(len(value)), &diff})
 		// Only remove the upstream timing and retired local log suffix.
 		timing := regexp.MustCompile(` \(found in [0-9.]+ms\):\n\nDifferences:`)
 		missTiming := regexp.MustCompile(` \(Fuzzy search completed in [0-9.]+ms\)$`)

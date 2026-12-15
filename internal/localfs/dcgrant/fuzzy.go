@@ -10,6 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
+	"sync"
+
+	levenshtein "github.com/ka-weihe/fast-levenshtein"
 	"unicode/utf16"
 
 	"github.com/uichat-mira/cloudpiercer/internal/localfs"
@@ -22,7 +26,7 @@ func fuzzyAdvice(ctx context.Context, path string, data []byte, old string) (str
 	}
 	query := utf16.Encode([]rune(old))
 	text := utf16.Encode([]rune(string(data)))
-	search := fuzzySearch{query: query, row: make([]int, len(query)+1), remaining: 8 << 20}
+	search := newFuzzySearch(query)
 	match, dist, err := search.closest(ctx, text)
 	if err != nil {
 		return "", err
@@ -46,10 +50,40 @@ func fuzzyAdvice(ctx context.Context, path string, data []byte, old string) (str
 	return msg, nil
 }
 
+// The upstream Go package uses a package-global mutable scratch table.
+// Serialize only a distance calculation, not the file edit or the search.
+var distanceMu sync.Mutex
+
 type fuzzySearch struct {
-	query     []uint16
-	row       []int
-	remaining int
+	query        []uint16
+	alphabet     map[uint16]rune
+	encodedQuery string
+}
+
+func newFuzzySearch(query []uint16) *fuzzySearch {
+	// JS compares UTF-16 code units; the Go library compares BMP runes.
+	// Give every distinct query unit a unique non-surrogate rune, and
+	// map units absent from the query to zero. Equality against the query
+	// is unchanged. The existing query length limit keeps codes below
+	// the surrogate range. This also handles isolated surrogate units
+	// at candidate slice boundaries without losing their identity.
+	s := &fuzzySearch{query: query, alphabet: make(map[uint16]rune)}
+	for _, unit := range query {
+		if s.alphabet[unit] == 0 {
+			s.alphabet[unit] = rune(len(s.alphabet) + 1)
+		}
+	}
+	s.encodedQuery = s.encode(query)
+	return s
+}
+
+func (s *fuzzySearch) encode(text []uint16) string {
+	var b strings.Builder
+	b.Grow(len(text))
+	for _, unit := range text {
+		b.WriteRune(s.alphabet[unit])
+	}
+	return b.String()
 }
 
 // Follow DC's overlapping halves, preferring the right on ties. Stop when
@@ -102,37 +136,27 @@ func (s *fuzzySearch) closest(ctx context.Context, text []uint16) ([]uint16, int
 	return text, best, nil
 }
 
-// One Levenshtein row shared by all comparisons. Charge every comparison
-// against the same cell budget before starting it.
+// Delegate distance to the original MIT-licensed Go package. The DP-cell
+// budget belonged to the retired quadratic implementation. Keep the
+// existing input bounds and honor cancellation between comparisons.
 func (s *fuzzySearch) distance(ctx context.Context, text []uint16) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	if len(text) > s.remaining/len(s.query) {
-		return 0, localfs.ErrFileLimit
+	if len(text) == 0 {
+		return len(s.query), nil
 	}
-	s.remaining -= len(text) * len(s.query)
-	for j := range s.row {
-		s.row[j] = j
+	if len(s.query) == 0 {
+		return len(text), nil
 	}
-	for i, c := range text {
-		if i%128 == 0 {
-			if err := ctx.Err(); err != nil {
-				return 0, err
-			}
-		}
-		diag := s.row[0]
-		s.row[0] = i + 1
-		for j, q := range s.query {
-			sub := diag
-			if c != q {
-				sub++
-			}
-			diag = s.row[j+1]
-			s.row[j+1] = min(diag+1, s.row[j]+1, sub)
-		}
+	encoded := s.encode(text)
+	distanceMu.Lock()
+	defer distanceMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return 0, err
 	}
-	return s.row[len(s.query)], nil
+	d := levenshtein.Distance(s.encodedQuery, encoded)
+	return d, ctx.Err()
 }
 
 // Keep the prefix/suffix markers on whole Unicode characters in UTF-8.
