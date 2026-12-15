@@ -1,0 +1,93 @@
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	14.423s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	1.656s
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	2.910s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	7.428s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	31.188s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	8.211s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	23.710s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	8.682s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	5.098s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	6.614s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	14.770s
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	1.667s
+ok  	github.com/uichat-mira/cloudpiercer/internal/ripgrep	6.260s
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	10.401s
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	2.919s
+=== RUN   TestNativeInteractionSnapshot
+--- PASS: TestNativeInteractionSnapshot (0.31s)
+=== RUN   TestNativeInteractionOldPromptDoesNotEndWait
+--- PASS: TestNativeInteractionOldPromptDoesNotEndWait (0.34s)
+=== RUN   TestNativeTerminalControlBytes
+--- PASS: TestNativeTerminalControlBytes (0.01s)
+=== RUN   TestPollBothReadyAndLaterOutput
+--- PASS: TestPollBothReadyAndLaterOutput (0.00s)
+=== RUN   TestDCStderrPromptFixture
+=== RUN   TestDCStderrPromptFixture/python
+=== RUN   TestDCStderrPromptFixture/shell
+=== RUN   TestDCStderrPromptFixture/node
+--- PASS: TestDCStderrPromptFixture (2.58s)
+    --- PASS: TestDCStderrPromptFixture/python (0.91s)
+    --- PASS: TestDCStderrPromptFixture/shell (0.84s)
+    --- PASS: TestDCStderrPromptFixture/node (0.83s)
+=== RUN   TestInteractionCanceled
+--- PASS: TestInteractionCanceled (0.03s)
+=== RUN   TestNativeListProcesses
+    list_unix_test.go:33: native ps reports live session PID, command, CPU and memory
+--- PASS: TestNativeListProcesses (0.07s)
+=== RUN   TestListProcessesCanceled
+--- PASS: TestListProcessesCanceled (0.00s)
+=== RUN   TestDCOutputCapacity
+    output_capacity_unix_test.go:78: real process retained 3,000,000 lines in 1.610910459s; indexed pages exact
+    output_capacity_unix_test.go:93: real 750,000-line streamed interaction returned all lines in 21.288549708s
+--- PASS: TestDCOutputCapacity (23.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.05s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.12s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.10s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.02s)
+=== RUN   TestTreePeer
+    tree_unix_test.go:28: subprocess fixture only
+--- SKIP: TestTreePeer (0.00s)
+=== RUN   TestNativeProcessTree
+=== RUN   TestNativeProcessTree/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=33.581166ms, exit signal=SIGTERM
+=== RUN   TestNativeProcessTree/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.06610625s, exit signal=SIGKILL
+=== RUN   TestNativeProcessTree/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.081443375s, exit signal=SIGKILL
+--- PASS: TestNativeProcessTree (2.39s)
+    --- PASS: TestNativeProcessTree/deep-tree (0.11s)
+    --- PASS: TestNativeProcessTree/ignores-term (1.13s)
+    --- PASS: TestNativeProcessTree/spawns-during-grace (1.14s)
+=== RUN   TestDCProcessTreeFixture
+=== RUN   TestDCProcessTreeFixture/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=32.546ms, exit signal=SIGTERM
+=== RUN   TestDCProcessTreeFixture/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.038486958s, exit signal=SIGKILL
+=== RUN   TestDCProcessTreeFixture/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.043890333s, exit signal=SIGKILL
+--- PASS: TestDCProcessTreeFixture (2.74s)
+    --- PASS: TestDCProcessTreeFixture/deep-tree (0.31s)
+    --- PASS: TestDCProcessTreeFixture/ignores-term (1.17s)
+    --- PASS: TestDCProcessTreeFixture/spawns-during-grace (1.19s)
+=== RUN   TestNaturalSignalExit
+--- PASS: TestNaturalSignalExit (0.01s)
+=== RUN   TestStopSignalExit
+--- PASS: TestStopSignalExit (0.04s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	33.313s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog/ptytest	8.998s
