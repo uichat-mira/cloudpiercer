@@ -28,27 +28,13 @@ func (c *Cursor) Since(mark uint64) (string, uint64, error) {
 		return "", end, nil
 	}
 	mark = max(mark, b.evictedBytes)
-	n := int(end - mark)
-	var chunks []string
-	if len(b.open) > 0 {
-		start := max(0, len(b.open)-n)
-		chunks = append(chunks, string(b.open[start:]))
-		n -= len(b.open) - start
-	}
-	for i := b.count - 1; i >= 0 && n > 0; i-- {
-		line := b.lines[(b.head+i)%len(b.lines)]
-		if n <= len(line)+1 {
-			chunks = append(chunks, line[min(len(line), len(line)+1-n):]+"\n")
-			n = 0
-		} else {
-			chunks = append(chunks, line+"\n")
-			n -= len(line) + 1
-		}
-	}
 	var out strings.Builder
 	out.Grow(int(end - mark))
-	for i := len(chunks) - 1; i >= 0; i-- {
-		out.WriteString(chunks[i])
+	b.lines.writeSince(&out, mark)
+	openStart := end - uint64(len(b.open))
+	if mark < end {
+		start := max(mark, openStart) - openStart
+		out.Write(b.open[start:])
 	}
 	return out.String(), end, nil
 }

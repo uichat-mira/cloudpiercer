@@ -76,7 +76,7 @@ func (c *Cursor) readLocked(b *buffer, offset int, length *int) (Page, error) {
 		if line == b.count {
 			page.Lines[i] = string(b.open)
 		} else {
-			page.Lines[i] = b.lines[(b.head+line)%len(b.lines)]
+			page.Lines[i] = string(b.lines.at(b.evicted + uint64(line)))
 		}
 	}
 	if offset == 0 && n != 0 {

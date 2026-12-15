@@ -16,13 +16,12 @@ import (
 	"unicode/utf8"
 )
 
-// Local limits are in UTF-8 bytes. Count separators, including inserted
-// breaks, against the byte budget. Bound empty lines separately.
+// DC counts UTF-16 units, including inserted line breaks. MaxChunkBytes
+// is internal read granularity, not a public output capacity limit.
 const (
 	MaxChunkBytes    = 64 << 10
-	MaxLineBytes     = 16 << 10
-	MaxRetainedBytes = 256 << 10
-	MaxRetainedLines = 4096
+	MaxLineUnits     = 1 << 20
+	MaxRetainedUnits = 50 << 20
 	defaultLength    = 1000
 )
 
@@ -47,11 +46,13 @@ type buffer struct {
 	expires      time.Time
 	started      time.Time
 	exit         *Exit
-	changed      chan struct{}            // shared by current waiters, allocated on demand
-	lines        [MaxRetainedLines]string // terminated lines, oldest at head
-	head, count  int
+	changed      chan struct{} // shared by current waiters, allocated on demand
+	lines        lineBlocks
+	count        int
 	open         []byte // unfinished last line, omitted from totals when empty
-	size         int
+	size         int    // retained UTF-8 bytes, for snapshots
+	units        int    // retained UTF-16 units, for eviction
+	openUnits    int
 	evicted      uint64
 	evictedBytes uint64
 }
@@ -74,7 +75,7 @@ func newRecord(start time.Time, owner *collection) *Record {
 	} else {
 		mu = owner.mu
 	}
-	b := &buffer{owner: owner, started: start, open: make([]byte, 0, MaxLineBytes)}
+	b := &buffer{owner: owner, started: start, open: nil}
 	return &Record{&recordState{mu: mu, data: b}}
 }
 
@@ -117,12 +118,11 @@ func (r *Record) Append(text string) error {
 	for text != "" {
 		part, rest, newline := strings.Cut(text, "\n")
 		for part != "" {
-			n := min(len(part), MaxLineBytes-len(b.open))
-			for n > 0 && n < len(part) && !utf8.RuneStart(part[n]) {
-				n--
-			}
+			n, units := unitPrefix(part, MaxLineUnits-b.openUnits)
 			b.open = append(b.open, part[:n]...)
 			b.size += n
+			b.units += units
+			b.openUnits += units
 			part = part[n:]
 			if part != "" {
 				b.finishLine()
@@ -133,7 +133,7 @@ func (r *Record) Append(text string) error {
 		}
 		text = rest
 	}
-	for b.size > MaxRetainedBytes || b.total() > MaxRetainedLines {
+	for b.units > MaxRetainedUnits && b.count > 0 {
 		b.evict()
 	}
 	b.notify()
@@ -148,23 +148,28 @@ func (b *buffer) total() int {
 }
 
 func (b *buffer) finishLine() {
-	if b.count == len(b.lines) {
-		b.evict()
+	b.lines.push(b.evicted+uint64(b.count), b.evictedBytes+uint64(b.size-len(b.open)), b.open)
+	// Do not pin a multi-megabyte open buffer after completing a long line.
+	if cap(b.open) > blockBytes {
+		b.open = nil
+	} else {
+		b.open = b.open[:0]
 	}
-	b.lines[(b.head+b.count)%len(b.lines)] = string(b.open)
-	b.open = b.open[:0]
+	b.openUnits = 0
 	b.count++
-	b.size++ // LF or a forced break
+	b.size++
+	b.units++
 }
 
 func (b *buffer) evict() {
-	n := len(b.lines[b.head]) + 1
+	line := b.lines.front(b.evicted)
+	n := len(line) + 1
 	b.size -= n
+	b.units -= UTF16Units(string(line)) + 1
 	b.evictedBytes += uint64(n)
-	b.lines[b.head] = ""
-	b.head = (b.head + 1) % len(b.lines)
-	b.count--
 	b.evicted++
+	b.count--
+	b.lines.discardBefore(b.evicted)
 }
 
 // RecordExit fixes completion metadata without changing any cursor or text.

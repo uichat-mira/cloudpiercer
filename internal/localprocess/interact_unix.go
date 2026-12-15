@@ -5,7 +5,6 @@ package localprocess
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/localsession"
@@ -38,8 +37,7 @@ func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool
 	defer cancel()
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
-	var out strings.Builder
-	next := mark
+
 	for {
 		select {
 		case <-tick.C:
@@ -48,22 +46,9 @@ func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool
 				return Interaction{}, ctx.Err()
 			}
 		}
-		chunk, end, err := p.cursor.Since(next)
+		end, err := p.cursor.Snapshot()
 		if err != nil {
 			return Interaction{}, err
-		}
-		next = end
-		out.WriteString(chunk)
-		// Preserve the existing record's bound; the exact upstream larger
-		// retention limit is a separate REL-019 buffer parity task.
-		if out.Len() > outputlog.MaxRetainedBytes {
-			text := out.String()
-			start := len(text) - outputlog.MaxRetainedBytes
-			for start < len(text) && text[start]&0xc0 == 0x80 {
-				start++
-			}
-			out.Reset()
-			out.WriteString(text[start:])
 		}
 		status, err := p.Status()
 		if err != nil {
@@ -74,9 +59,13 @@ func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool
 			status.Prompt = p.output.hints.PromptSince(streams)
 		}
 		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
-		if status.Phase == localsession.Finished || status.Phase == localsession.Draining || (out.Len() > 0 && status.Prompt != "") || timedOut {
+		if status.Phase == localsession.Finished || status.Phase == localsession.Draining || (end > mark && status.Prompt != "") || timedOut {
+			out, _, err := p.cursor.Since(mark)
+			if err != nil {
+				return Interaction{}, err
+			}
 			return Interaction{
-				Output: localsession.CleanProcessOutput(out.String(), input, atPrompt),
+				Output: localsession.CleanProcessOutput(out, input, atPrompt),
 				Status: status, TimedOut: timedOut && status.Prompt == "" && status.Phase == localsession.Attached,
 			}, nil
 		}

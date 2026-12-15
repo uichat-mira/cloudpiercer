@@ -12,8 +12,7 @@ const (
 	// ordered by arrival of the exit notification, without read promotion.
 	MaxCompletedRecords = 100
 
-	// Local policy. Together with MaxRetainedBytes this bounds the retained
-	// text per collection to 27 MiB, independent of the number of cursors.
+	// Existing admission and expiry policy; separate from DC output capacity.
 	MaxActiveRecords = 8
 	ExitRetention    = 5 * time.Minute
 )

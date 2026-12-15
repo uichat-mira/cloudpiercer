@@ -23,10 +23,9 @@ func TestSessionBoundsAndExpiry(t *testing.T) {
 			lines   int
 			evicted uint64
 		}{
-			{strings.Repeat("\n", outputlog.MaxRetainedLines+3) + "end\n", outputlog.MaxRetainedLines, 4},
-			// 17 forced-width lines plus the marker. With LF charged against
-			// the byte budget only 15 full lines and the marker fit.
-			{strings.Repeat("x", outputlog.MaxRetainedBytes+outputlog.MaxLineBytes) + "\nend\n", 16, 2},
+			{strings.Repeat("\n", 10000) + "end\n", 10001, 0},
+			// At the native DC character budget, evict the oldest full lines.
+			{strings.Repeat("x", outputlog.MaxRetainedUnits+outputlog.MaxLineUnits) + "\nend\n", 50, 2},
 		} {
 			p := attach(t, o)
 			if _, err := io.WriteString(p.write, sample.text); err != nil {

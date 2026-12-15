@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestInvalidEventsAreAtomic(t *testing.T) {
@@ -35,40 +36,57 @@ func TestInvalidEventsAreAtomic(t *testing.T) {
 	checkPage(t, c, 0, nil, Page{Lines: []string{"open\tend"}, ReadFrom: 1, TotalLines: 2, Exit: exit})
 }
 
+// Write through the same chunk limit used by the native capture path.
+func appendChunks(t *testing.T, r *Record, text string) {
+	t.Helper()
+	for len(text) > 0 {
+		n := min(len(text), MaxChunkBytes)
+		for n < len(text) && !utf8.RuneStart(text[n]) {
+			n--
+		}
+		add(t, r, text[:n])
+		text = text[n:]
+	}
+}
+
 func TestBoundedLinesAndUTF8(t *testing.T) {
 	r, c := timeline(t)
-	prefix := strings.Repeat("a", MaxLineBytes-1)
-	add(t, r, prefix)
+	prefix := strings.Repeat("a", MaxLineUnits-1)
+	appendChunks(t, r, prefix)
 	add(t, r, "🙂\n")
 	checkPage(t, c, 0, nil, Page{Lines: []string{prefix, "🙂"}, TotalLines: 2})
-	// Exactly one maximum chunk, with no LF anywhere. Its last line is open.
-	full := strings.Repeat("b", MaxLineBytes)
-	add(t, r, strings.Repeat("b", MaxChunkBytes))
-	checkPage(t, c, 0, nil, Page{Lines: []string{full, full, full, full}, ReadFrom: 2, TotalLines: 6})
+	full := strings.Repeat("星", MaxLineUnits)
+	appendChunks(t, r, full)
+	checkPage(t, c, 0, nil, Page{Lines: []string{full}, ReadFrom: 2, TotalLines: 3})
 	add(t, r, "c")
-	checkPage(t, c, 0, nil, Page{Lines: []string{full, "c"}, ReadFrom: 5, TotalLines: 7})
-	if r.data.size != len(prefix)+len("🙂")+2+MaxChunkBytes+4+1 {
-		t.Fatalf("separator accounting: %d", r.data.size)
+	checkPage(t, c, 0, nil, Page{Lines: []string{full, "c"}, ReadFrom: 2, TotalLines: 4})
+	if r.data.units != MaxLineUnits*2+5 {
+		t.Fatalf("UTF-16 units %d", r.data.units)
 	}
 }
 
 func TestByteBudgetAndCursorRebase(t *testing.T) {
 	r, fast := timeline(t)
 	slow := r.Cursor()
-	const count = MaxRetainedBytes / MaxLineBytes
+	const count = MaxRetainedUnits / MaxLineUnits
 	lines := make([]string, count)
 	for i := range lines {
-		lines[i] = strings.Repeat(string(rune('a'+i)), MaxLineBytes-1)
-		add(t, r, lines[i]+"\n")
+		lines[i] = strings.Repeat(string(rune('a'+i)), MaxLineUnits-1)
+		if i == 1 {
+			// Same JS length, more UTF-8 bytes. A byte-counted budget
+			// would evict early.
+			lines[i] = strings.Repeat("星", MaxLineUnits-1)
+		}
+		appendChunks(t, r, lines[i]+"\n")
 	}
-	if r.data.size != MaxRetainedBytes {
-		t.Fatalf("retained bytes at exact boundary: %d", r.data.size)
+	if r.data.units != MaxRetainedUnits || r.data.size <= MaxRetainedUnits {
+		t.Fatal("exact capacity", r.data.units)
 	}
 	checkPage(t, fast, 0, new(3), Page{Lines: lines[:3], TotalLines: count, Remaining: count - 3})
 	exit := exitAt(t, r, 95, 0)
 	add(t, r, "END\n")
-	if r.data.size != MaxRetainedBytes-MaxLineBytes+4 || r.data.lines[0] != "" {
-		t.Fatal("evicted line was retained or miscounted")
+	if r.data.units != MaxRetainedUnits-MaxLineUnits+4 || r.data.lines.q.Front().first != 1 {
+		t.Fatal("old block retained or miscounted")
 	}
 	checkPage(t, fast, -1, nil, Page{Lines: []string{"END"}, ReadFrom: count - 1, TotalLines: count, EvictedLines: 1, Exit: exit})
 	checkPage(t, fast, 1, new(1), Page{Lines: lines[2:3], ReadFrom: 1, TotalLines: count, Remaining: count - 2, EvictedLines: 1, Exit: exit})
@@ -77,18 +95,18 @@ func TestByteBudgetAndCursorRebase(t *testing.T) {
 	checkPage(t, slow, 0, new(math.MaxInt), Page{Lines: retained, TotalLines: count, EvictedLines: 1, Exit: exit})
 }
 
-func TestBlankLineBudgetAndWrap(t *testing.T) {
+func TestBlankLinesNoArbitraryCap(t *testing.T) {
 	r, c := timeline(t)
 	add(t, r, "same")
-	checkPage(t, c, 0, nil, Page{Lines: []string{"same"}, TotalLines: 1})
-	add(t, r, strings.Repeat("\n", MaxRetainedLines)+"same")
-	want := make([]string, MaxRetainedLines)
-	want[len(want)-1] = "same"
-	checkPage(t, c, 0, new(math.MaxInt), Page{Lines: want, TotalLines: MaxRetainedLines, EvictedLines: 1})
-	checkPage(t, c, 0, nil, Page{ReadFrom: MaxRetainedLines - 1, TotalLines: MaxRetainedLines, EvictedLines: 1})
-	add(t, r, strings.Repeat("\n", 2*MaxRetainedLines)+"END\n")
-	want[len(want)-1] = "END"
-	checkPage(t, c, 0, new(math.MaxInt), Page{Lines: want, TotalLines: MaxRetainedLines, EvictedLines: 2*MaxRetainedLines + 1})
+	const lines = 100000
+	appendChunks(t, r, strings.Repeat("\n", lines)+"same")
+	want := make([]string, lines+1)
+	want[0] = "same"
+	want[lines] = "same"
+	checkPage(t, c, 0, new(math.MaxInt), Page{Lines: want, TotalLines: lines + 1})
+	checkPage(t, c, 0, nil, Page{ReadFrom: lines, TotalLines: lines + 1})
+	add(t, r, "\nEND\n")
+	checkPage(t, c, 0, nil, Page{Lines: []string{"same", "END"}, ReadFrom: lines, TotalLines: lines + 2})
 }
 
 func TestRecordIsolationAndClose(t *testing.T) {
