@@ -1,0 +1,9 @@
+ab98165a1b50d099d0e77b602fe5bb0b049a6d39
+d24803c8a2e539faae5e07c0494297af3250fabb
+go version go1.27.5 windows/amd64
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.075s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	3.844s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.867s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.135s
+TEST_EXIT=0
