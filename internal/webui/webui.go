@@ -125,6 +125,9 @@ func Register(mux *http.ServeMux, public Page) {
 
 	for _, asset := range []struct{ path, file, contentType string }{
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
+		{"/install.sh", "install.sh", "text/plain; charset=utf-8"},
+		{"/install.ps1", "install.ps1", "text/plain; charset=utf-8"},
+		{"/install.cjs", "install.cjs", "text/plain; charset=utf-8"},
 		{"/brand/cloudpiercer/mira-organization.png", "mira-organization.png", "image/png"},
 		{"/brand/cloudpiercer/icon-32.png", "cloudpiercer-icon-32.png", "image/png"},
 		{"/brand/cloudpiercer/favicon.svg", "favicon.svg", "image/svg+xml"},
@@ -152,7 +155,7 @@ func Register(mux *http.ServeMux, public Page) {
 			w.Header().Set("Content-Type", asset.contentType)
 			if matched {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else if versioned {
+			} else if versioned || asset.path == "/install.sh" || asset.path == "/install.ps1" || asset.path == "/install.cjs" {
 				w.Header().Set("Cache-Control", "no-cache")
 			} else {
 				w.Header().Set("Cache-Control", "public, max-age=3600")

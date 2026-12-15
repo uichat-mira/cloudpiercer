@@ -142,6 +142,22 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.23.2'
+      - name: First-install bootstrap contracts
+        run: |
+          node --check internal/webui/assets/install.cjs
+          node --test scripts/test-device-bootstrap.cjs
+          go test ./cmd/cloudpiercer -run '^TestSetup' -count=1
+      - name: Unix bootstrap syntax
+        if: runner.os == 'Linux'
+        run: sh -n internal/webui/assets/install.sh
+      - name: PowerShell bootstrap syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'internal/webui/assets/install.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { throw ($errors | Out-String) }
       - name: Linux native lifecycle and real provider
         if: runner.os == 'Linux'
         shell: bash

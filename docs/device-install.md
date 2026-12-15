@@ -6,6 +6,46 @@ matrix. No Docker is needed on a device. Each archive includes the Go
 executable, license, this guide and source revision; the adjacent SHA256
 file verifies the archive. The executable retains independent Server mode.
 
+## One-command first install (DC edition)
+
+Requires Node.js >=22.12 with npm on PATH. If missing, install from
+https://nodejs.org/ and reopen the terminal. No global npm packages or Docker
+are required. Run as the intended device user, not root.
+
+macOS/Linux (Terminal):
+
+    curl -fsSL https://cloud-piercer.tomzlab.cn/install.sh | sh
+
+Windows (PowerShell):
+
+    irm https://cloud-piercer.tomzlab.cn/install.ps1 | iex
+
+The scripts fetch the shared bootstrap, select a published Phase 1
+`device-<SHA>` prerelease from GitHub Releases (optionally pin it with
+`CLOUDPIERCER_DEVICE_TAG`), download the matching platform ZIP and SHA-256,
+verify the checksum and embedded revision, then invoke `device-setup`.
+No matching public candidate means an explicit error, not an unverified
+download or a different Provider. The first install requires a candidate
+that includes `device-setup`; this is not a claim that one has been published.
+
+Setup asks for the HTTPS server origin (official by default; self-hosted is
+supported), one existing absolute workspace and explicit host execution
+permission. It installs the pinned DC package in a dedicated local directory,
+retains the generated npm lockfile, prepares the entry, verifies the grant,
+pairs using the existing short-code flow and registers the existing native
+user service. The 12 file/search tools are the default; selecting all 24
+non-reporting tools grants host execution and shared configuration/history
+access with the OS user's permissions. Never treat this as a directory sandbox.
+
+The private installation defaults to the user's OS config directory /
+Cloudpiercer. An existing path is not overwritten or re-paired. The portable
+binary is retained for lifecycle commands; if an error occurs, the installer
+prints the installation path and recovery command after pairing. Inspect
+device/account state before retrying uncertain pairing. Native service start
+does not prove online status or MCP readiness. Use the device page and
+a real authorized tool invocation to confirm. For a pre-existing installation,
+use the existing update procedure below.
+
 ## Public delivery (separate release authority)
 
 CI Artifacts expire and require a GitHub account; they are not a public

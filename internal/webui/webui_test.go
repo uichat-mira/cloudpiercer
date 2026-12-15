@@ -30,6 +30,17 @@ func TestEmbeddedAssets(t *testing.T) {
 	if w := request("GET", "/brand/cloudpiercer/copy.js"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Fatal("copy asset unavailable")
 	}
+	for _, route := range []string{"/install.sh", "/install.ps1", "/install.cjs"} {
+		if w := request("GET", route); w.Code != 200 || w.Body.Len() == 0 || w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Fatalf("installer unavailable: %s", route)
+		}
+		if w := request("HEAD", route); w.Code != 200 || w.Body.Len() != 0 {
+			t.Fatalf("installer HEAD: %s", route)
+		}
+		if w := request("POST", route); w.Code != 405 {
+			t.Fatalf("installer mutation: %s", route)
+		}
+	}
 	if w := request("HEAD", IconPath); w.Code != 200 || w.Body.Len() != 0 {
 		t.Fatal("HEAD asset contract")
 	}
@@ -130,7 +141,12 @@ func TestProductNavigation(t *testing.T) {
 	if !strings.Contains(download, "href=\"/self-host\"") || !strings.Contains(download, "https://github.com/uichat-mira/cloudpiercer/releases") || !strings.Contains(download, "首个正式版本尚未发布") {
 		t.Fatal("download route must show the actual release channel and unpublished state")
 	}
-	for _, old := range []string{"一期候选版", "Node.js 22.12+", "Desktop Commander 0.3.5", "actions/workflows/ci.yml"} {
+	for _, want := range []string{"Node.js 22.12+", "Desktop Commander 0.3.5", "install.sh | sh", "install.ps1 | iex", "data-copy-target=\"install-unix\""} {
+		if !strings.Contains(download, want) {
+			t.Fatalf("missing installation instruction: %s", want)
+		}
+	}
+	for _, old := range []string{"actions/workflows/ci.yml"} {
 		if strings.Contains(download, old) {
 			t.Fatalf("obsolete download presentation: %s", old)
 		}
