@@ -1,0 +1,31 @@
+=== RUN   TestRoots
+=== RUN   TestRoots/relative_link_inside_workspace
+=== RUN   TestRoots/relative
+=== RUN   TestRoots/absolute
+=== RUN   TestRoots/preserve_existing_file
+=== RUN   TestRoots/create
+=== RUN   TestRoots/ungranted_sibling
+=== RUN   TestRoots/owner_closes_borrowed_handle
+--- PASS: TestRoots (0.00s)
+    --- PASS: TestRoots/relative_link_inside_workspace (0.00s)
+    --- PASS: TestRoots/relative (0.00s)
+    --- PASS: TestRoots/absolute (0.00s)
+    --- PASS: TestRoots/preserve_existing_file (0.00s)
+    --- PASS: TestRoots/create (0.00s)
+    --- PASS: TestRoots/ungranted_sibling (0.00s)
+    --- PASS: TestRoots/owner_closes_borrowed_handle (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.199s
+=== RUN   TestUnixLinksWithinGrant
+--- PASS: TestUnixLinksWithinGrant (0.02s)
+=== RUN   TestPortableGrantRoundTrip
+    portable_test.go:99: darwin/arm64: authorized Unicode path, CRLF edit, bytes, move, search 1 match / 3 rows / pages 2+1, unchanged file
+--- PASS: TestPortableGrantRoundTrip (0.02s)
+=== RUN   TestPortableGrantBoundaries
+--- PASS: TestPortableGrantBoundaries (0.00s)
+=== RUN   TestConfiguredUnixRootAlias
+--- PASS: TestConfiguredUnixRootAlias (0.01s)
+=== RUN   TestUnixLinkEscape
+--- PASS: TestUnixLinkEscape (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	1.316s

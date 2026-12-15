@@ -14,7 +14,7 @@
 
 ## 未完成的行为与环境
 
-- **原版已解决、Go 尚未等价**：上游 test-symlink-security.js 的内部绝对链接与内部 dangling link 校验通过；Go os.Root 明确不跟随绝对符号链接，即使目标在授权根内。临时 Go overlay 在 TestUnixLinkEscape 加入根内绝对文件链接读取断言，真实返回 unsupported operation，退出 1（[证据](macos-absolute-link-gap.log)）。未把失败断言改为通过标准。内部绝对 dangling link 的实际写行为未验，不从 validatePath 的绿灯推断写语义。此差异不适用上游未解决问题的豁免，仍需验证兼容方案，同时保留绑定对象及 TOCTOU 边界。未采用不受 Root 约束的路径重开、未新造通用解析器。
+- **历史兼容差异（后续修复见下节）**：上游 test-symlink-security.js 的内部绝对链接与内部 dangling link 校验通过；Go os.Root 明确不跟随绝对符号链接，即使目标在授权根内。临时 Go overlay 在 TestUnixLinkEscape 加入根内绝对文件链接读取断言，真实返回 unsupported operation，退出 1（[证据](macos-absolute-link-gap.log)）。未把失败断言改为通过标准。内部绝对 dangling link 的实际写行为未验，不从 validatePath 的绿灯推断写语义。此差异不适用上游未解决问题的豁免，仍需验证兼容方案，同时保留绑定对象及 TOCTOU 边界。未采用不受 Root 约束的路径重开、未新造通用解析器。
 - 既有相对链接和已配置的根别名可用，Go 的文件授权始终来自真实显式 grant；原版 unrestricted root、空 allowedDirectories 的语义不替换穿云既定保护路径/显式授权合同；原版 HOME 测试不证明 Go 支持任意宿主 HOME。
 - 首轮 Windows 环境历史记录（后续已解决，见下节）：设备通过穿云在线，Node 22.23.3 和 Git 可用；Go 不在 PATH，检查常见路径未发现。独立 E:\tomz\cloudpiercer-rel015-beta 目录尝试克隆当前 beta，GitHub:443 连接失败，未下载/安装 Go，未修改系统环境。没有实际工作机 Go 测试结果。
 - 为消除 Windows 编译即通过的误判，现有 beta CI 新增 Windows 原生 filesystem/grant 测试 job，仍仅 dev 发布、prod 部署。其实际失败见下节；托管 Windows 不等于 Tomz 的 Windows 真机。Termux 离线，本轮未测。
@@ -37,4 +37,10 @@ go test -count=1 -v ./internal/localfs/... ./internal/dc
 
 [Windows 真机路径日志](windows-path-tests.log)：TestRoots、TestPrepare、TestCheckedDirectory、TestValidateTargetsKeepsConfiguredNames、TestPortableGrantBoundaries、TestWindowsGrantPaths、TestAuthorizedJunction、TestWindowsJunctionBoundaries 八个顶层测试均通过，退出 0。不是全仓 Windows 测试通过。
 
-[此前 beta Windows CI](https://github.com/uichat-mira/cloudpiercer/actions/runs/49440840747/job/152189574802) 实际失败：文件写入、编辑等出现 Invalid access to memory location，并发追加结果不完整；继续按 REL-016/017/020 对应合同处理，不归因于环境。修正此前新增 Windows job 未纳入 Mira Gate 的遗漏；beta 要求该 job success，其他分支要求 skipped。仍保留授权根内部绝对链接的已知兼容差异，不宣称 REL-015 最终验收。
+[此前 beta Windows CI](https://github.com/uichat-mira/cloudpiercer/actions/runs/49440840747/job/152189574802) 实际失败：文件写入、编辑等出现 Invalid access to memory location，并发追加结果不完整；继续按 REL-016/017/020 对应合同处理，不归因于环境。修正此前新增 Windows job 未纳入 Mira Gate 的遗漏；beta 要求该 job success，其他分支要求 skipped。链接差异的后续处理见下节，不以此前结果宣称 REL-015 最终验收。
+
+## 根内链接兼容修复
+
+固定上游 `src/tools/filesystem.ts` 的 resolveRealPath/resolveEntryPath 明确支持内部链接及 dangling target。移植其目标语义：请求仍由既有 grant 选定 os.Root，使用 Root.Lstat/Readlink 解析链接组件，绝对目标只映射到同一已授权根的已知名称；不通过不受约束的宿主路径重开文件。保留原版 40 链接限制，先处理真实链接再处理链接目标内的 ..，新建目标解析既有父目录，Move/CreateNew 保留最后一个 entry。跨根链接、挂载和硬链接边界不改变。当前授权根内部普通绝对/相对链接不再因 os.Root 原生限制而失败。
+
+[修复前](macos-links-before.log)：新增 TestUnixLinksWithinGrant 失败；[修复后](macos-links-after.log)：内部绝对/相对文件链接、目录链接、链接链条与 ..、dangling target 写入、编辑保留链接、循环以及原有外部链接拒绝均通过。[Mac 全仓回归](macos-links-full.log)：go mod verify、vet、race、CGO_ENABLED=0 build、Windows dcgrant 测试交叉构建、REL-031 四项实时对照均退出 0。Windows 新增根内 junction 用例的真实执行另记；非验收或生产操作。

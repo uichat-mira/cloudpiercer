@@ -181,3 +181,37 @@ func TestWindowsJunctionBoundaries(t *testing.T) {
 		t.Fatal(found, err)
 	}
 }
+
+// The same DC in-root directory-link behavior on NTFS, without relying
+// on file symlink privilege.
+func TestWindowsLinksWithinGrant(t *testing.T) {
+	f := newGrantFixture(t)
+	workspace := filepath.Join(f.base, "workspace")
+	f.cfg.Tools = []string{"read_file", "write_file", "create_directory", "get_file_info"}
+	if err := os.Mkdir(filepath.Join(workspace, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, workspace, "sub/note.txt", "sample")
+	f.junction(t, "workspace/reference", "workspace/sub")
+	g, err := f.prepare(t, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	ctx := t.Context()
+	if got, err := g.ReadFile(ctx, "reference/note.txt", 0, nil); err != nil || !strings.HasSuffix(got, "\n\nsample") {
+		t.Fatal(got, err)
+	}
+	if got, err := g.GetFileInfo(ctx, "reference/note.txt"); err != nil || !strings.Contains(got, "isFile: true") {
+		t.Fatal(got, err)
+	}
+	if _, err := g.CreateDirectory(ctx, "reference/child"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.WriteFile(ctx, "reference/new.txt", "new", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(workspace, "sub", "new.txt")); err != nil || string(got) != "new" {
+		t.Fatal(string(got), err)
+	}
+}

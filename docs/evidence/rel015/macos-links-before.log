@@ -1,0 +1,15 @@
+=== RUN   TestUnixLinksWithinGrant
+    links_unix_test.go:46: absolute: "", unsupported operation
+    links_unix_test.go:46: relative: "", unsupported operation
+    links_unix_test.go:46: dir/note.txt: "", path escapes from parent
+    links_unix_test.go:46: chain: "", unsupported operation
+    links_unix_test.go:50: metadata: "", path escapes from parent
+    links_unix_test.go:53: path escapes from parent
+    links_unix_test.go:56: unsupported operation
+    links_unix_test.go:59: dangling target: "", open <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/TestUnixLinksWithinGrant3450239536/001/workspace/sub/new.txt: no such file or directory
+    links_unix_test.go:62: edit: {Text: Replacements:0 NeedsFuzzy:false}, unsupported operation
+    links_unix_test.go:65: edited target: "sample", <nil>
+--- FAIL: TestUnixLinksWithinGrant (0.01s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	1.108s
+FAIL

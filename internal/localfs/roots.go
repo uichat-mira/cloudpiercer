@@ -8,9 +8,8 @@
 // https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b/src/tools/filesystem.ts#L340
 //
 // On Unix and Windows, os.Root resolves components during the operation.
-// Relative symlinks must stay within the selected root. Absolute symlinks
-// are rejected even for in-tree targets. Windows junctions and other name
-// surrogate reparse points are subject to the platform's os.Root handling.
+// Links must stay within the selected root. Absolute in-root targets are
+// translated to relative paths before invoking the pinned Root.
 // This does not isolate mounts, hard links or special files. Grant setup must
 // bind the intended directories before handing their handles to this package.
 package localfs
@@ -94,19 +93,19 @@ func (r *Roots) Open(name string) (*os.File, error) {
 // CreateNew requests mode 0600 under an existing parent. An existing
 // final entry, including a symlink, is never replaced. The caller closes it.
 func (r *Roots) CreateNew(name string) (*os.File, error) {
-	dir, rel, err := r.locate(name)
+	dir, rel, err := r.locateEntry(name)
 	if err != nil {
 		return nil, err
 	}
 	return dir.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 }
 
-// locate only selects a handle. Keep the relative name private so a caller
+// selectRoot only selects a handle. Keep the relative name private so a caller
 // cannot accidentally check a path here and reopen it by name outside Root.
 // DC's validatePath applies path.resolve to the request before realpath.
 // Join and Rel deliberately clean the request in that order. Link targets
-// encountered during the actual open are resolved by os.Root alone.
-func (r *Roots) locate(name string) (*os.Root, string, error) {
+// are handled within that pinned root by resolve.
+func (r *Roots) selectRoot(name string) (*os.Root, string, error) {
 	if name == "" || len(r.dirs) == 0 {
 		return nil, "", fs.ErrInvalid
 	}

@@ -11,11 +11,11 @@ import (
 // MoveRegular renames a regular entry. Resolve both grants before inspecting
 // either path. No copy/delete fallback across volumes.
 func (r *Roots) MoveRegular(ctx context.Context, source, destination string) error {
-	src, from, err := r.locate(source)
+	src, from, err := r.locateEntry(source)
 	if err != nil {
 		return err
 	}
-	dst, to, err := r.locate(destination)
+	dst, to, err := r.locateEntry(destination)
 	if err != nil {
 		return err
 	}
