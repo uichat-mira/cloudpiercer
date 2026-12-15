@@ -354,3 +354,39 @@ func TestPublicHeaderLogin(t *testing.T) {
 		})
 	}
 }
+
+func TestCompactAuthorizationDetails(t *testing.T) {
+	callback := "https://client.example/" + strings.Repeat("callback-", 24)
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Section: "authorizations", Hosted: true, Managed: true, SignedIn: true, Account: "fixture", DelegationEnabled: true, Authorizations: []Authorization{
+		{ID: "oauth-fixture", Client: "Long OAuth client", Kind: "oauth", Status: "reauthorize", Callback: callback, Devices: []string{"device-a", "device-b"}, Expires: "current-expiry", AbsoluteExpires: "absolute-expiry", LastUsed: "last-use"},
+		{ID: "pat-fixture", Client: "PAT fixture", Kind: "pat", Devices: []string{"device-c"}, Expires: "permanent", AbsoluteExpires: "permanent", LastUsed: "never"},
+	}})
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	body := w.Body.String()
+	_, rows, ok := strings.Cut(body, `class="set-card authz-list"`)
+	if !ok {
+		t.Fatal("authorization list missing")
+	}
+	rows, _, ok = strings.Cut(rows, "</section>")
+	if !ok {
+		t.Fatal("authorization list boundary missing")
+	}
+	for _, want := range []string{"Long OAuth client", "PAT fixture", "需重新授权", `data-auth-kind="oauth"`, `data-auth-kind="pat"`, `popovertarget="grant-0"`, `popovertarget="grant-1"`} {
+		if !strings.Contains(rows, want) {
+			t.Fatal("missing row", want)
+		}
+	}
+	for _, detail := range []string{callback, "device-a", "current-expiry", "absolute-expiry", "last-use", "授权详情"} {
+		if strings.Contains(rows, detail) {
+			t.Fatal("details in compact list", detail)
+		}
+	}
+	for _, want := range []string{callback, "device-a、device-b", "current-expiry", "absolute-expiry", "last-use", `action="/pair/pat/replace"`, `action="/pair/authorization/revoke"`} {
+		if !strings.Contains(body, want) {
+			t.Fatal("missing detail", want)
+		}
+	}
+}

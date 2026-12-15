@@ -56,6 +56,7 @@ const [origin, code, fingerprint, out] = process.argv.slice(2);
       await page.getByRole("heading", { name: "我的设备" }).waitFor();
       assert.equal(await page.locator("#devices .status.online").count(), 1);
       assert.equal(await page.getByText("未配对", { exact: true }).count(), 1);
+      assert.equal(await page.locator(".device").filter({hasText:"未配对"}).getByRole("button",{name:"撤销设备",exact:true}).count(),0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "management overflow");
       await page.screenshot({ path: out + "/devices-" + width + ".png", fullPage: true });
       await page.getByRole("button", { name: "添加设备",exact:true }).click();

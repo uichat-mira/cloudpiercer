@@ -2,13 +2,13 @@
 <div class="page-head"><div><h1>MCP 接入</h1></div></div>
 <div id="connection" class="settings">
   <section class="set-card"><div class="set-card__head"><h2>服务地址</h2></div><div class="set-body">
-    <div class="set-row endpoint-row"><span class="mono endpoint-value" id="mcp-endpoint">{{.Endpoint}}</span><button class="btn btn-ghost btn-sm" type="button" data-copy-target="mcp-endpoint">{{template "i-copy"}}复制地址</button></div>
+    <div class="set-row endpoint-row"><span class="mono endpoint-value" id="mcp-endpoint">{{.Endpoint}}</span><button class="icon-btn endpoint-copy" type="button" data-copy-target="mcp-endpoint" aria-label="复制地址" title="复制地址">{{template "i-copy"}}</button></div>
     <p class="muted copy-status" role="status" data-copy-status></p>
   </div></section>
   <section class="set-card"><div class="set-card__head"><h2>接入方式</h2></div><div class="set-body">
-    {{if .OAuthConfig}}<div class="set-row"><div><h3>OAuth</h3><p class="meta">适用于支持远程 MCP OAuth 的客户端。</p></div><button class="btn btn-ghost btn-sm" type="button" popovertarget="oauth-details">查看配置</button></div>{{else if .Hosted}}<div class="set-row"><span class="muted">本实例使用 Mira ID 原生授权</span></div>{{else}}<div class="set-row"><span class="muted">请使用部署者提供的接入凭据。</span></div>{{end}}
-    {{if .PATEnabled}}<div class="set-row"><div><h3>静态令牌</h3><p class="meta">适用于 Bearer 认证；登录过期不影响已签发令牌。</p></div><a class="btn btn-ghost btn-sm" href="/pair/authorizations">管理令牌</a></div>{{end}}
-    {{if .Hosted}}<div class="set-row"><div><h3>Mira 客户端</h3><p class="meta">使用 Mira ID 关联服务。</p></div><a class="btn btn-ghost btn-sm" href="{{.AuthOrigin}}/account/services">查看关联服务</a></div>{{end}}
+    {{if .OAuthConfig}}<button class="action-row" type="button" popovertarget="oauth-details"><span>OAuth</span>{{template "i-chevronRight"}}</button>{{else if .Hosted}}<div class="set-row"><span class="muted">本实例使用 Mira ID 原生授权</span></div>{{else}}<div class="set-row"><span class="muted">请使用部署者提供的接入凭据。</span></div>{{end}}
+    {{if .PATEnabled}}<a class="action-row" href="/pair/authorizations"><span>静态令牌</span>{{template "i-chevronRight"}}</a>{{end}}
+    {{if .Hosted}}<a class="action-row" href="{{.AuthOrigin}}/account/services"><span>Mira 客户端</span>{{template "i-chevronRight"}}</a>{{end}}
   </div></section>
 </div>
 {{if .OAuthConfig}}<div popover id="oauth-details" class="dlg" role="dialog" aria-labelledby="oauth-details-title"><div class="dlg-panel"><div class="dlg-head"><h2 id="oauth-details-title">OAuth 配置</h2><button class="icon-btn" type="button" popovertarget="oauth-details" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div><div class="dlg-body"><p class="muted">将服务地址或完整 MCP 配置填入客户端，按提示授权。</p><div class="code"><div class="code__head"><span class="code__title">mcp.json</span><button class="btn btn-subtle btn-sm" type="button" data-copy-target="oauth-config">复制 MCP 配置</button></div><textarea aria-label="MCP 配置" readonly rows="7" id="oauth-config" spellcheck="false">{{.OAuthConfig}}</textarea></div><p class="muted" role="status" data-copy-status></p></div></div></div>{{end}}
