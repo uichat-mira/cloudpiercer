@@ -14,20 +14,29 @@ import (
 )
 
 // Ownership is scoped to a single provider lifetime, and never derived from
-// caller-supplied identities. Retain tombstones for the lifetime to avoid
-// transferring a recycled upstream handle to an earlier owner.
+// caller-supplied identities. Retain PID tombstones for the lifetime to avoid
+// transferring a recycled upstream PID to an earlier owner. Search IDs are
+// monotonic in the pinned provider and can be reclaimed on confirmed absence.
 type ownership struct {
 	mu               sync.Mutex
 	entries          map[string]string
-	reserved         int
+	reserved         map[string]int
 	processGate      *semaphore.Weighted
+	searchGate       *semaphore.Weighted
 	processUncertain bool
 }
 
 const maxHandles = 4096
 
+func handlePrefix(name string) string {
+	if name == "start_search" || name == "list_searches" {
+		return "search:"
+	}
+	return "pid:"
+}
+
 var processHandle = regexp.MustCompile(`(?m)^(?:Process|Node\.js session) started with PID (-?[0-9]+)(?:[ (\n]|$)`)
-var searchHandle = regexp.MustCompile(`(?m)^Started (?:content|file) search session: ([A-Za-z0-9_-]+)\s*$`)
+var searchHandle = regexp.MustCompile(`(?m)^Started (?:content|file) search session: (search_[0-9]+_[0-9]+)\s*$`)
 
 func creation(name string) bool { return name == "start_process" || name == "start_search" }
 func handleKey(name string, raw json.RawMessage) (string, error) {
@@ -72,16 +81,29 @@ func createdKey(name string, r *mcp.CallToolResult) (string, error) {
 	}
 	return prefix + match[1], nil
 }
-func (o *ownership) reserve() error {
+func (o *ownership) reserve(prefix string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if len(o.entries)+o.reserved >= maxHandles {
-		return errors.New("provider handle capacity reached")
+	count := o.reserved[prefix]
+	for k := range o.entries {
+		if strings.HasPrefix(k, prefix) {
+			count++
+		}
 	}
-	o.reserved++
+	if count >= maxHandles {
+		return errors.New("provider " + prefix + " handle capacity reached")
+	}
+	if o.reserved == nil {
+		o.reserved = make(map[string]int)
+	}
+	o.reserved[prefix]++
 	return nil
 }
-func (o *ownership) release() { o.mu.Lock(); o.reserved--; o.mu.Unlock() }
+func (o *ownership) release(prefix string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.reserved[prefix]--
+}
 func (o *ownership) bind(key, owner string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -104,8 +126,27 @@ func (o *ownership) check(key, owner string) error {
 	return nil
 }
 
-// Global DC session listings contain other consumers' state. Expose only the
-// owned native handles, without inventing their liveness or copying private data.
+// Search IDs contain a generation-local monotonic counter in pinned DC 0.3.5.
+// Unlike OS PIDs they cannot be reissued during that provider lifetime.
+// Reclaim only on authoritative absence, never on elapsed time or completion.
+func (o *ownership) reconcileSearches(present map[string]bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for k := range o.entries {
+		if strings.HasPrefix(k, "search:") && !present[strings.TrimPrefix(k, "search:")] {
+			delete(o.entries, k)
+		}
+	}
+}
+
+func (o *ownership) forgetSearch(key string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if strings.HasPrefix(key, "search:") {
+		delete(o.entries, key)
+	}
+}
+
 func (o *ownership) list(owner, prefix string) []string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -124,19 +165,27 @@ func (o *ownership) list(owner, prefix string) []string {
 func (o *ownership) enter(ctx context.Context, name string) (func(), error) {
 	const capacity = 16
 	var weight int64
+	search := false
 	switch name {
 	case "start_process":
 		weight = capacity
-	case "read_process_output", "interact_with_process", "force_terminate":
+	case "read_process_output", "interact_with_process", "force_terminate", "list_sessions":
 		weight = 1
+	case "start_search", "list_searches":
+		// A search snapshot must not prune a concurrently created handle.
+		weight, search = capacity, true
 	default:
 		return func() {}, nil
 	}
 	o.mu.Lock()
-	if o.processGate == nil {
-		o.processGate = semaphore.NewWeighted(capacity)
+	slot := &o.processGate
+	if search {
+		slot = &o.searchGate
 	}
-	gate := o.processGate
+	if *slot == nil {
+		*slot = semaphore.NewWeighted(capacity)
+	}
+	gate := *slot
 	o.mu.Unlock()
 	if err := gate.Acquire(ctx, weight); err != nil {
 		return nil, err

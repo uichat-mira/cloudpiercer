@@ -2,6 +2,7 @@ package mid
 
 import (
 	"encoding/json"
+	"github.com/uichat-mira/cloudpiercer/internal/secretfile"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,8 +16,8 @@ import (
 func TestDurableDCRRegistration(t *testing.T) {
 	app := &Application{origin: "https://piercer.example", appID: "app-fixture"}
 	policy := DelegationPolicy{Devices: func(string) []string { return nil }, Handler: func(string, []string) http.Handler { return nil }}
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
+	dir := filepath.Join(t.TempDir(), "private-state")
+	if err := secretfile.Mkdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "oauth-clients.json")
@@ -52,8 +53,7 @@ func TestDurableDCRRegistration(t *testing.T) {
 	if strings.Contains(string(raw), secret) {
 		t.Fatal("raw client secret persisted")
 	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err := secretfile.CheckPrivate(path); err != nil {
 		t.Fatal("client store must be private", err)
 	}
 	b.clients[id].lastUsed = time.Now().Add(-24 * time.Hour)

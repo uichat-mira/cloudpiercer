@@ -13,7 +13,7 @@ const fixture = "fixture-owner-browser-password";
     page.on("console", m => { if (m.type()==="error" && /Content Security Policy|stylesheet/.test(m.text())) errors.push(m.text()); });
     const layout = async () => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
-      assert.equal(await page.locator(".brand img").evaluate(el => el.complete && el.naturalWidth===512),true);
+      assert.equal(await page.locator(".brand img:visible").first().evaluate(el => el.complete && el.naturalWidth===32),true);
       assert.deepEqual(errors,[]);
     };
     await page.goto(origin+"/owner?utm_source=chatgpt.com");

@@ -152,3 +152,21 @@ func BenchmarkFrameRead(b *testing.B) {
 		}
 	}
 }
+
+func TestREL030DirectionalFrameBounds(t *testing.T) {
+	payload := bytes.Repeat([]byte{1}, MaxRequestFrameSize+1)
+	var wire bytes.Buffer
+	if err := WriteFrame(&wire, payload, MaxRequestFrameSize); err == nil {
+		t.Fatal("oversized request accepted")
+	}
+	if err := WriteFrame(&wire, payload, MaxFrameSize); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadFrame(bytes.NewReader(wire.Bytes()), MaxRequestFrameSize); err == nil {
+		t.Fatal("oversized inbound request accepted")
+	}
+	got, err := ReadFrame(&wire, MaxFrameSize)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("bounded result rejected: %v", err)
+	}
+}

@@ -82,7 +82,7 @@ func pairClient(ctx context.Context, args []string) error {
 	if f.NArg() != 0 || !pairID.MatchString(*id) || !filepath.IsAbs(*dir) {
 		return errors.New("valid id and new absolute directory required")
 	}
-	if err = os.Mkdir(*dir, 0700); err != nil {
+	if err = createPrivateDir(*dir); err != nil {
 		return err
 	}
 	stage := filepath.Join(*dir, ".pending")

@@ -9,7 +9,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -98,8 +97,8 @@ func (r *Registry) ownedPin(account, id string) (transport.Principal, bool) {
 	return p, validAccount(account) && r.owners[id] == account && p != (transport.Principal{})
 }
 
-// delegatedPins validates the complete consent set and captures its credential
-// generation under one ledger lock. Device ownership and pin retirement remain
+// delegatedPins validates every explicitly selected device and captures its
+// credential generation under one ledger lock. Device ownership and pin retirement remain
 // the authority at invocation time; this snapshot can only restrict access.
 func (r *Registry) delegatedPins(account string, ids []string) (map[string]transport.Principal, bool) {
 	r.pinMu.RLock()
@@ -117,13 +116,6 @@ func (r *Registry) delegatedPins(account string, ids []string) (map[string]trans
 			return nil, false
 		}
 		pins[id] = p
-	}
-	for id, owner := range r.owners {
-		if owner == account && r.devices[id] != (transport.Principal{}) {
-			if _, exists := pins[id]; !exists {
-				return nil, false
-			}
-		}
 	}
 	return pins, true
 }
@@ -264,7 +256,7 @@ func (r *Registry) Handler(lookup lookupFunc, proxy, legacy bool) http.Handler {
 			return
 		}
 		if req.Method == "POST" {
-			req.Body = http.MaxBytesReader(w, req.Body, transport.MaxFrameSize)
+			req.Body = http.MaxBytesReader(w, req.Body, transport.MaxRequestFrameSize)
 		}
 		consumers[match].handler.ServeHTTP(w, req)
 	})
@@ -340,14 +332,14 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 // Resolve authorization and the current pin at invocation time, including on
 // an already established consumer connection. Never cache a device grant.
 func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context) []string, pin func(context.Context, string) (transport.Principal, bool), owner func(context.Context) string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, nil)
 	target := func(ctx context.Context, id string) (*transport.Session, error) {
 		if id == "" {
 			return nil, errors.New("explicit device_id required")
 		}
 		p, allowed := pin(ctx, id)
 		if !allowed {
-			return nil, errors.New("device not authorized")
+			return nil, errors.New("authorization: device not authorized")
 		}
 		session, ok := lookup(p)
 		if !ok {
@@ -392,7 +384,12 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		Online bool   `json:"online"`
 	}
 	stringSchema := map[string]any{"type": "string", "minLength": 1}
-	s.AddTool(&mcp.Tool{Name: "list_devices", Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	// Describe the outer MCP operations, not the tools nested in their results.
+	// Arbitrary granted DC calls cannot inherit a read-only hint.
+	no, yes := false, true
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &no, IdempotentHint: true, OpenWorldHint: &no}
+	execution := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &yes, IdempotentHint: false, OpenWorldHint: &yes}
+	s.AddTool(&mcp.Tool{Name: "list_devices", Annotations: readOnly, Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ids := devices(ctx)
 		list := make([]deviceStatus, 0, len(ids))
 		for _, id := range ids {
@@ -405,7 +402,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		}
 		return jsonResult(list)
 	})
-	s.AddTool(&mcp.Tool{Name: "list_device_tools", Description: "Discover the actual granted DC tool schemas on an explicit device.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema}, "device_id")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(&mcp.Tool{Name: "list_device_tools", Annotations: readOnly, Description: "Discover the actual granted DC tool schemas on an explicit device.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema}, "device_id")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields, err := decodeRouteArgs(req.Params.Arguments, "device_id")
 		if err != nil {
 			return nil, err
@@ -432,7 +429,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		}
 		return result, err
 	})
-	s.AddTool(&mcp.Tool{Name: "call_device_tool", Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. Each credential owns its own DC handles. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(&mcp.Tool{Name: "call_device_tool", Annotations: execution, Description: "Call a granted Desktop Commander tool on an explicit device. Use list_device_tools for its original schema. Each credential owns its own DC handles. For terminal/search handle operations, pass the provider_generation returned with that handle; never reuse old handles after restart.", InputSchema: objectSchema(map[string]any{"device_id": stringSchema, "name": stringSchema, "arguments": map[string]any{"type": "object"}, "provider_generation": stringSchema}, "device_id", "name", "arguments")}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields, err := decodeRouteFields(req.Params.Arguments, []string{"device_id", "name", "arguments"}, []string{"provider_generation"})
 		if err != nil {
 			return nil, err
@@ -470,10 +467,10 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 			_ = req.Session.NotifyProgress(ctx, n)
 		})
 		if err != nil {
-			return nil, fmt.Errorf("remote tool: %w", err)
+			return nil, err
 		}
 		if res.Result == nil {
-			return nil, errors.New("missing provider result")
+			return nil, errors.New("device response: missing provider result")
 		}
 		return res.Result, nil
 	})

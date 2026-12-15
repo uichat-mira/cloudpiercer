@@ -25,6 +25,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
+	"github.com/uichat-mira/cloudpiercer/internal/secretfile"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -69,12 +70,18 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	const appID = "app-delegation-test"
 	const code = "isolated-MID-auth-code"
 	midToken := "mas_v1." + strings.Repeat("a", 22) + "." + strings.Repeat("b", 43)
+	midRefresh := "mar_v1." + strings.Repeat("c", 22) + "." + strings.Repeat("d", 43)
+	midAbsolute := time.Now().Add(365 * 24 * time.Hour).UTC().Truncate(time.Second)
+	midIdle := time.Now().Add(90 * 24 * time.Hour).UTC().Truncate(time.Second)
 	expiry := time.Now().Add(20 * time.Minute).UTC().Truncate(time.Second)
 	var midChallenge atomic.Value
+	var managementLogin atomic.Bool
 	var revoked atomic.Bool
+	var issuerRequests atomic.Int64
 	var subject atomic.Value
 	subject.Store("account-a")
 	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		issuerRequests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		identity := map[string]any{"issuer": mid.Issuer, "subject": subject.Load().(string), "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
 		switch r.URL.Path {
@@ -88,17 +95,30 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				http.Error(w, "wrong upstream PKCE", 400)
 				return
 			}
-			out := map[string]any{"access_token": midToken, "token_type": "Bearer", "expires_in": 1200}
+			out := map[string]any{"access_token": midToken, "token_type": "Bearer", "expires_in": 1200, "scope": "offline_access", "refresh_token": midRefresh, "refreshExpiresAt": midIdle, "refreshAbsoluteExpiresAt": midAbsolute}
+			if managementLogin.Load() {
+				for _, key := range []string{"scope", "refresh_token", "refreshExpiresAt", "refreshAbsoluteExpiresAt"} {
+					delete(out, key)
+				}
+			}
 			for k, v := range identity {
 				out[k] = v
 			}
 			_ = json.NewEncoder(w).Encode(out)
 		case "/v1/oauth/application-session":
 			if revoked.Load() || r.Header.Get("Authorization") != "Bearer "+midToken {
-				http.Error(w, "revoked", 401)
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
 			_ = json.NewEncoder(w).Encode(identity)
+		case "/v1/oauth/application-session/services":
+			if revoked.Load() || r.Header.Get("Authorization") != "Bearer "+midToken {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": mid.ServiceID, "resource": resource, "scopes": []string{mid.Scope}, "revision": 1, "manifestRevision": 1}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -176,8 +196,8 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	if !ok {
 		t.Fatal("delegation not configured")
 	}
-	stateDir := t.TempDir()
-	if err := os.Chmod(stateDir, 0700); err != nil {
+	stateDir := filepath.Join(t.TempDir(), "private-state")
+	if err := secretfile.Mkdir(stateDir); err != nil {
 		t.Fatal(err)
 	}
 	var broker *mid.Broker
@@ -224,6 +244,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if err != nil || start.StatusCode != 303 || loc.Host != strings.TrimPrefix(issuer.URL, "https://") {
 				t.Fatalf("wrong MID login redirect: %v %v", start.StatusCode, err)
 			}
+			if loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("delegated refresh requires MID offline_access")
+			}
 			midChallenge.Store(loc.Query().Get("code_challenge"))
 			cookies := start.Cookies()
 			if len(cookies) != 1 {
@@ -262,7 +285,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 			content, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != 200 || strings.Contains(string(content), "<li>b</li>") {
+			if res.StatusCode != 200 || strings.Contains(string(content), "name=\"device\" value=\"b\"") {
 				t.Fatalf("consent scope: %d %s", res.StatusCode, content)
 			}
 			for _, id := range []string{"a", "c"} {
@@ -270,7 +293,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				for _, allowed := range consentDevices {
 					want = want || id == allowed
 				}
-				if strings.Contains(string(content), "<li>"+id+"</li>") != want {
+				if strings.Contains(string(content), "name=\"device\" value=\""+id+"\"") != want {
 					t.Fatalf("consent scope for %s: %s", id, content)
 				}
 			}
@@ -278,7 +301,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if len(proof) != 2 {
 				t.Fatal("missing rendered consent proof")
 			}
-			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}}.Encode()))
+			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}, "device": consentDevices}.Encode()))
 			if err != nil {
 				return nil, err
 			}
@@ -290,8 +313,8 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				return nil, err
 			}
 			done.Body.Close()
-			final, err := done.Location()
-			if err != nil || done.StatusCode != 303 {
+			final, err := url.Parse(strings.TrimPrefix(done.Header.Get("Refresh"), "0; url="))
+			if err != nil || done.StatusCode != 200 || done.Header.Get("Location") != "" {
 				t.Fatalf("authorization failed: %d %v", done.StatusCode, err)
 			}
 			return &auth.AuthorizationResult{Code: final.Query().Get("code"), State: final.Query().Get("state"), Iss: final.Query().Get("iss")}, nil
@@ -356,6 +379,88 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		if got := broker.Authorizations("account-a"); len(got) != 1 || len(got[0].Devices) != 1 || got[0].Devices[0] != "a" || len(broker.Authorizations("account-b")) != 0 {
 			t.Fatalf("restored authorization directory incorrect: %v", got)
 		}
+		// Simulate an ordinary verified management login once, then issue and
+		// rotate static bearers synchronously, without another consent flow.
+		var login mid.Login
+		start := httptest.NewRecorder()
+		application.BeginManagementLogin(start, httptest.NewRequest("GET", origin+"/pair/verify", nil),
+			func(_ http.ResponseWriter, _ *http.Request, l mid.Login) { login = l })
+		loc, e := url.Parse(start.Header().Get("Location"))
+		if e != nil || start.Code != 303 || loc.Query().Get("scope") != "" {
+			t.Fatal("management login must not ask for offline access")
+		}
+		midChallenge.Store(loc.Query().Get("code_challenge"))
+		managementLogin.Store(true)
+		cb := httptest.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)
+		for _, cookie := range start.Result().Cookies() {
+			cb.AddCookie(cookie)
+		}
+		application.ServeHTTP(httptest.NewRecorder(), cb)
+		managementLogin.Store(false)
+		if login.Subject != "account-a" {
+			t.Fatal("management login failed")
+		}
+		issuePAT := func(replace string) mid.PATResult {
+			t.Helper()
+			result, err := broker.IssuePAT(login.Subject, mid.PATRequest{Name: "Static fixture", Days: 30, Devices: []string{"a"}, ReplaceID: replace})
+			if err != nil || result.Token == "" {
+				t.Fatal("direct PAT issuance failed", err)
+			}
+			return result
+		}
+		// After successful login the identity provider can be unavailable.
+		beforePAT := issuerRequests.Load()
+		revoked.Store(true)
+		pat := issuePAT("")
+		// Use a client with no OAuth handler, just a static HTTP header.
+		patCall := func(token, version string) {
+			t.Helper()
+			httpClient := *public.Client()
+			httpClient.Transport = delegatedBearer{token: token, base: httpClient.Transport}
+			ps, e := mcp.NewClient(&mcp.Implementation{Name: "static bearer fixture", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: resource, HTTPClient: &httpClient, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: version})
+			if e != nil {
+				t.Fatal("static MCP initialization failed", e)
+			}
+			defer ps.Close()
+			tools, e := ps.ListTools(ctx, nil)
+			if e != nil || len(tools.Tools) == 0 {
+				t.Fatal("static MCP discovery failed", e)
+			}
+			r, e := ps.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}}})
+			raw, _ := json.Marshal(r)
+			if e != nil || r == nil || r.IsError || !strings.Contains(string(raw), marker) {
+				t.Fatal("static MCP file read failed", e)
+			}
+			r, e = ps.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": "b", "name": "read_file", "arguments": map[string]any{"path": path}}})
+			if e == nil && r != nil && !r.IsError {
+				t.Fatal("PAT accessed foreign device")
+			}
+		}
+		patCall(pat.Token, "2026-07-28")
+		patCall(pat.Token, "2025-11-25")
+		restart()
+		patCall(pat.Token, "2026-07-28")
+		patCall(pat.Token, "2025-11-25")
+		if got := broker.Authorizations("account-a"); len(got) != 2 || len(broker.Authorizations("account-b")) != 0 {
+			t.Fatal("PAT not in unified owner ledger")
+		}
+		if err := broker.RevokeAuthorization("account-b", pat.ID); err == nil {
+			t.Fatal("foreign PAT revoke accepted")
+		}
+		replacement := issuePAT(pat.ID)
+		check(pat.Token, 401)
+		patCall(replacement.Token, "2026-07-28")
+		patCall(replacement.Token, "2025-11-25")
+		if err := broker.RevokeAuthorization("account-a", replacement.ID); err != nil {
+			t.Fatal(err)
+		}
+		restart()
+		check(replacement.Token, 401)
+		if issuerRequests.Load() != beforePAT {
+			t.Fatal("PAT traffic depended on MID")
+		}
+		revoked.Store(false)
+		t.Log("PAT static MCP discovery/read, restart, replace and independent revoke verified without MID calls")
 		// The same SDK session must continue to invoke its approved device.
 		r := call("call_device_tool", map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}})
 		raw, _ := json.Marshal(r)
@@ -560,6 +665,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if err != nil || start.StatusCode != 303 || len(start.Cookies()) != 1 {
 				t.Fatalf("denial flow start %d %v", start.StatusCode, err)
 			}
+			if loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("delegated refresh requires MID offline_access")
+			}
 			midChallenge.Store(loc.Query().Get("code_challenge"))
 			req, err := http.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)
 			if err != nil {
@@ -600,8 +708,17 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		denied := func(res *http.Response) {
 			t.Helper()
 			defer res.Body.Close()
-			loc, err := res.Location()
-			if err != nil || res.StatusCode != 303 || loc.Host != "127.0.0.1:12345" || loc.Query().Get("error") != "access_denied" || loc.Query().Get("state") != "denial-state" || loc.Query().Has("code") {
+			var loc *url.URL
+			var err error
+			switch res.StatusCode {
+			case 200:
+				loc, err = url.Parse(strings.TrimPrefix(res.Header.Get("Refresh"), "0; url="))
+			case 303: // no-device rejection before the consent page
+				loc, err = res.Location()
+			default:
+				t.Fatalf("unexpected denial status: %d", res.StatusCode)
+			}
+			if err != nil || loc.Host != "127.0.0.1:12345" || loc.Query().Get("error") != "access_denied" || loc.Query().Get("state") != "denial-state" || loc.Query().Has("code") {
 				t.Fatalf("expected OAuth access_denied redirect: %d %v", res.StatusCode, err)
 			}
 		}
@@ -637,6 +754,9 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		res, err = browser.Do(req)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if res.StatusCode != 200 {
+			t.Fatal("explicit denial did not use return document", res.StatusCode)
 		}
 		denied(res)
 		subject.Store("account-without-devices")

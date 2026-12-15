@@ -175,11 +175,12 @@ func server(ctx context.Context, args []string) error {
 	}
 	if pairingAPI != nil {
 		pairingAPI.online = func(pin transport.Principal) bool { _, ok := srv.Lookup(pin); return ok }
+		pairingAPI.ownerUI = instanceOwner != nil
 		pairingAPI.register(mux)
 		if application != nil {
-			application.EnableManagementUI()
+			application.EnableManagementUI(pairingAPI.hasManagementSession)
 		} else {
-			webui.Register(mux)
+			webui.Register(mux, webui.Page{Managed: true, OwnerEnabled: instanceOwner != nil})
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/" {
 					http.NotFound(w, r)
@@ -194,7 +195,7 @@ func server(ctx context.Context, args []string) error {
 		}
 	}
 	if instanceOwner != nil && application == nil && pairingAPI == nil {
-		webui.Register(mux)
+		webui.Register(mux, webui.Page{OwnerEnabled: true})
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/" {
 				http.NotFound(w, r)
@@ -238,7 +239,7 @@ func server(ctx context.Context, args []string) error {
 	if *proxy {
 		ingress = publicHostHandler(*publicHost, ingress)
 	}
-	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(ingress), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
+	h := &http.Server{Handler: http.NewCrossOriginProtection().Handler(ingress), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 35 * time.Second, WriteTimeout: gateway.MaxRequestDuration + 10*time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
 	httpDone := make(chan error, 1)
 	if *wan {
 		h.TLSConfig = config.Clone()

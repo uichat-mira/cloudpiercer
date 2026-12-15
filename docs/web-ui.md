@@ -1,6 +1,12 @@
 # REL-011 · 穿云 Web 界面
 
-首个切片沿用 Go 单体、现有 MID PKCE 管理会话与独立部署管理认证。
+REL-011-B 沿用 Go 单体、现有 MID PKCE 管理会话与独立部署管理认证。
+普通用户从首页进入同一管理登录流程；已有本地管理会话时重新打开根地址
+会进入工作台，管理请求仅校验穿云自身会话和资源归属。MID 仅在登录时验证身份；
+保留既有会话到期上限，穿云不保存管理登录的 MID 凭据。本地退出独立执行，
+不会撤销独立的 MID 服务授权或第三方客户端授权。Owner 保留独立身份，
+工作台底部仅显示次级入口。第三方 OAuth 仅在实际 Broker 启用时展示。
+客户端公开分发及单独发布授权见 [设备安装指南](device-install.md)。
 公共首页和品牌资产不包含设备数据或秘密。设备页 /pair/verify 仅在原有管理鉴权后
 读取绑定台账与实时已就绪连接；设备短码、指纹核对、配对批准和撤销继续调用原接口。
 配对并非访问授权；原配置控制本地设备授权范围，Mira ID 管理账号授权。
@@ -10,7 +16,7 @@
 参考狐邮的语义 Token 层和观澜的轻量响应式导航、卡片及账号入口。
 穿云使用独立 THE PIERCE 色板与已批准图标（internal/webui/assets），不复制兄弟产品配色。
 Go embed 同源提供样式和图标，manifest iconUrl 指向 512 PNG；无客户端框架或脚本。
-原 Origin 校验、会话重验、退役台账和无脚本 CSP 保留；仅允许同源样式与图片。
+原 Origin 校验、本地会话有效性、退役台账和无脚本 CSP 保留；仅允许同源样式与图片。
 
 ## 本地浏览器验证
 
@@ -62,3 +68,83 @@ AppSecret 默认隐藏，查看或轮换需再次验证管理员密码。
 
 测试使用临时目录和本地自签名 HTTPS fixture，仅测试浏览器接受该测试证书；
 验证真实初始化、登录、退出与 320/390/1280 布局，不接触真实 MID 或生产秘密。
+
+
+## Hosted 产品旅程浏览器回归
+
+沿用上述 Playwright、Chrome 与截图环境变量，运行：
+
+    go test -count=1 -v ./cmd/cloudpiercer -run '^TestMIDWebUIBrowser$'
+
+测试通过隔离的 HTTPS MID 协议 fixture 执行真实应用 PKCE、会话回查、
+绑定台账、普通用户导航、空状态、错误短码、Owner 返回入口和退出。
+覆盖两个隔离 subject，320/390/1280 CSS 像素以及深浅色。
+上游账号身份和在线 transport 状态属于 fixture；生产 MID 用户与实际
+设备在线状态仍须真实端到端验证，不可用截图替代。
+
+
+## REL-011-B route and interaction refinement
+
+The device workspace renders only the device list and its actions. Management
+navigation uses server-side routes: /pair/verify for devices, /pair/connection
+for MCP access, /pair/authorizations for third-party grants (when enabled),
+and the public /download route for client installation. The original short-code
+verification URI remains supported; its code query opens a dedicated review
+page. Direct management links retain their destination through MID PKCE login.
+Add-device, device revocation and grant details use native HTML popovers with
+ordinary form submissions and no client framework or script CSP expansion.
+
+## REL-025 / REL-026 — Unified authorization and product journeys
+
+The account-owned broker supports OAuth and named PATs in one authorization
+directory. Creation and replacement are synchronous, authenticated management
+operations; neither starts another MID consent. PATs pin explicitly selected
+owned device generations and have their own 7/30/90/365-day or permanent
+lifecycle. Replacement commits the new digest and old-grant removal atomically.
+The result is returned only on issuance; the list contains metadata, never
+the token. The permanent duration is days=0 and a zero time in the management
+projection, displayed as 永久有效.
+
+PAT issuance uses the authenticated Cloudpiercer subject, independent of
+how that subject logged in. Validation, expiry, rotation and revocation are
+local; no MID Access/Refresh token, status credential, service revision,
+network call or cache is needed. Local device ownership and pinned device
+generations are enforced at invocation. MID login remains an identity
+provider; standard delegated OAuth keeps its existing contract for now.
+Standalone account integration is a separate identity work item.
+
+Existing locally live legacy records migrate without network access, retaining
+digest, pins and issued expiry. Locally expired, revoked or ambiguous
+rotation records do not migrate. An upstream revocation that was never
+observed is not a local PAT revocation under the new contract. The v2 snapshot
+envelope prevents older binaries from silently deleting independent PATs.
+A rollback target must understand v2 before production activation; never
+restore a stale authorization snapshot after users have revoked tokens.
+
+The current Web pages retain existing routes. Origin, authenticated management
+session, device selection, one-time JSON copy, no-store and no-referrer are
+retained. OpenDesign owns visual redesign; this change only removes redundant
+PAT consent and adds the explicit permanent duration.
+
+Browser evidence is produced by TestMIDWebUIBrowser, TestWebUIBrowser,
+TestOwnerBrowser and TestBrokerBrowser. The hosted fixture uses real Go
+handlers, durable grant and binding files, actual browser PKCE/consent,
+a synthetic upstream MID, and fixture device readiness. It covers
+320/390/1280 viewport widths, light/dark appearance, selection, actual
+clipboard copying, PAT create/replace/revoke and account isolation.
+PAT result screenshots mask the synthetic credential. Real MID SSO and
+production client interoperability remain separate acceptance evidence.
+
+### Public Web presentation (REL-026)
+
+The public home, download, connection guide and self-hosting pages share
+`pubnav` and `pubfooter` in `layout.html`, the public container and page-heading
+styles in `theme.css`, and a single instance-aware login entry. The authenticated
+console reuses its sidebar and mobile navigation. Static assets are embedded;
+CSS and JS URLs are content-versioned. The public download page presents the
+REL-023 native Device distribution plan, not a claim that the first release
+exists. The exact ingress route migration and candidate smoke checks cover
+the new public routes, settings, icons and versioned assets.
+
+Local fixed-port preview scaffolding is kept outside the repository; opt-in
+browser tests use ephemeral listeners and execute their assertions normally.

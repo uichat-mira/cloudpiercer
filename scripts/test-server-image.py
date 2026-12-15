@@ -165,6 +165,20 @@ def test(args):
         try:
             start()
             assert request(port,"GET","/mcp",host="wrong.example")[0] == 403
+            for route in ("/pair/verify", "/pair/connection", "/pair/authorizations"):
+                code, _, location = request(port,"GET",route)
+                assert code == 303 and location.startswith("https://mid.example/v1/oauth/authorize?"), route
+            code, data, _ = request(port,"GET","/download")
+            assert code == 200 and b"https://github.com/uichat-mira/cloudpiercer/releases" in data
+            assert b"actions/workflows/ci.yml" not in data
+            for route in ("/connect", "/self-host"):
+                code, data, _ = request(port,"GET",route)
+                assert code == 200 and b'href="/pair/verify"' in data, route
+            assert request(port,"GET","/auth/login")[::2] == (303, "/pair/verify")
+            for route in ("/", "/owner"):
+                code, data, _ = request(port,"GET",route)
+                assert code == 200 and b'href="/pair/verify"' in data, route
+            print("SERVER_UI_ROUTES_OK")
             status, data, _ = request(port,"GET","/.well-known/mira-application")
             assert status == 200 and json.loads(data)["appId"] == "fixture-cloudpiercer"
             status, data, _ = request(port,"POST","/register",json.dumps({

@@ -1,0 +1,110 @@
+{{define "network-art"}}
+<figure class="network-art">
+<svg viewBox="0 0 640 530" role="img" aria-labelledby="cp-network-title cp-network-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="cp-network-title">穿云 · 万物互联</title>
+<desc id="cp-network-desc">多个智能体通过标准 MCP 访问穿云，穿云通过设备主动建立的连接访问已授权的 Mac、Windows 和 Linux 电脑。示意图，不代表实际连接状态。</desc>
+<defs>
+  <pattern id="net-grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.8" class="network-grid-dot"/></pattern>
+  <radialGradient id="net-fade"><stop offset="0" stop-color="white"/><stop offset=".75" stop-color="white" stop-opacity=".65"/><stop offset="1" stop-color="black"/></radialGradient>
+  <mask id="net-mask"><ellipse cx="320" cy="265" rx="310" ry="256" fill="url(#net-fade)"/></mask>
+  <radialGradient id="net-halo"><stop offset="0" stop-color="currentColor" stop-opacity=".13"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="640" height="530" fill="url(#net-grid)" mask="url(#net-mask)"/>
+<circle cx="320" cy="265" r="175" fill="url(#net-halo)" class="network-halo"/>
+<!-- Instrumentation geometry, not additional services. -->
+<g class="network-orbit" fill="none">
+  <circle cx="320" cy="265" r="139" stroke-dasharray="2 8"/>
+  <circle cx="320" cy="265" r="112"/>
+  <path d="M177 214 A151 151 0 0 1 270 122 M370 408 A151 151 0 0 0 463 316"/>
+  <path d="M320 120v-12m0 302v12M175 265h-12m302 0h12"/>
+  <path d="M26 265h26m536 0h26M320 12v12m0 482v12"/>
+</g>
+<!-- Six bidirectional routes meet at the local broker. No direct device mesh. -->
+<g class="network-traces" fill="none" stroke-linejoin="round">
+  <path d="M100 109V159L188 247H260"/>
+  <path d="M320 85V205"/>
+  <path d="M540 109V159L452 247H380"/>
+  <path d="M100 403V367L188 283H260"/>
+  <path d="M320 437V325"/>
+  <path d="M540 403V367L452 283H380"/>
+</g>
+<g class="network-traces-secondary" fill="none" stroke-linejoin="round">
+  <path d="M88 109V163L182 257H239M112 109V155L194 237H239"/>
+  <path d="M308 85V185M332 85V185"/>
+  <path d="M528 109V155L446 237H401M552 109V163L458 257H401"/>
+  <path d="M88 403V363L182 273H239M112 403V371L194 293H239"/>
+  <path d="M308 437V345M332 437V345"/>
+  <path d="M528 403V371L446 293H401M552 403V363L458 273H401"/>
+</g>
+<g class="network-junction">
+  <circle cx="188" cy="247" r="3"/><circle cx="452" cy="247" r="3"/>
+  <circle cx="188" cy="283" r="3"/><circle cx="452" cy="283" r="3"/>
+  <circle cx="320" cy="171" r="3"/><circle cx="320" cy="359" r="3"/>
+</g>
+<!-- Broker core, drawn as a layered circuit package. -->
+<g class="network-core">
+  <rect x="245" y="190" width="150" height="150" rx="25" class="network-package-outer"/>
+  <rect x="253" y="198" width="134" height="134" rx="20" class="network-package-inner"/>
+  <path d="M272 190v-9m16 9v-9m16 9v-9m32 9v-9m16 9v-9m16 9v-9M272 340v9m16-9v9m16-9v9m32-9v9m16-9v9m16-9v9M245 217h-9m9 16h-9m9 64h-9m9 16h-9M395 217h9m-9 16h9m-9 64h9m-9 16h9" class="network-pins" fill="none"/>
+  <svg x="269" y="211" width="102" height="102" viewBox="130 150 994 954" class="network-brand-mark" aria-hidden="true">  <g fill="currentColor">
+    <path d="M312 560 C318 462 385 410 470 421 C503 368 563 331 623 331 C684 331 744 368 775 421 C863 411 930 464 934 553 C902 480 840 439 756 457 C730 403 678 363 623 363 C568 363 517 403 487 457 C404 439 344 481 312 560 Z"/>
+    <path d="M304 686 C342 772 409 820 498 801 C526 848 572 869 623 869 C675 869 721 848 749 801 C836 819 903 773 940 680 C942 768 870 851 764 836 C728 878 677 900 623 900 C568 900 518 878 484 836 C377 852 305 770 304 686 Z"/>
+    <g fill="none" stroke="currentColor" stroke-width="24" stroke-linejoin="miter">
+      <path d="M237 307 H360 L484 431 M1008 307 H886 L762 431 M623 239 V471"/>
+      <path d="M237 914 H360 L488 825 M1008 914 H886 L758 825 M623 778 V988"/>
+      <path d="M209 612 H314 M933 612 H1037"/>
+    </g>
+    <circle cx="237" cy="307" r="36"/><circle cx="1008" cy="307" r="36"/>
+    <circle cx="623" cy="239" r="39"/><circle cx="209" cy="612" r="37"/>
+    <circle cx="1037" cy="612" r="37"/><circle cx="237" cy="914" r="36"/>
+    <circle cx="1008" cy="914" r="36"/><circle cx="623" cy="988" r="37"/>
+  </g>
+  <g fill="currentColor">
+    <path d="M612 495 H466 C391 495 334 550 334 625 C334 700 391 755 466 755 H617 V683 H475 C436 683 414 658 414 624 C414 590 436 565 475 565 H591 Z"/>
+    <path fill-rule="evenodd" d="M640 495 H808 C871 495 915 536 915 593 C915 649 871 690 808 690 H717 V755 H640 Z M717 565 V621 H808 C828 621 840 609 840 593 C840 577 828 565 808 565 Z"/>
+  </g>
+</svg>
+</g>
+<g class="network-core-label">
+  <text x="320" y="379" text-anchor="middle" class="network-small">CLOUDPIERCER</text>
+  <text x="320" y="397" text-anchor="middle" class="network-caption">连接 · 路由 · 授权</text>
+</g>
+<g class="network-protocol">
+  <rect x="205" y="138" width="112" height="24" rx="5"/><text x="261" y="154" text-anchor="middle">标准 MCP</text>
+  <rect x="340" y="346" width="112" height="24" rx="5"/><text x="396" y="362" text-anchor="middle">设备连接</text>
+</g>
+<!-- Clients: generic glyphs, not invented third-party logos. -->
+<g transform="translate(100 87)" class="network-endpoint">
+  <rect x="-27" y="-27" width="54" height="54" rx="12"/>
+  <g class="network-glyph" transform="translate(-13 -13)"><path d="M3 4h20v14H11l-6 5v-5H3z"/><path d="M8 9h10m-10 4h7"/></g>
+  <text y="-36" text-anchor="middle">ChatGPT</text>
+</g>
+<g transform="translate(320 63)" class="network-endpoint">
+  <rect x="-27" y="-27" width="54" height="54" rx="12"/>
+  <g class="network-glyph" transform="translate(-13 -13)"><rect x="2" y="3" width="22" height="20" rx="3"/><path d="m7 9 5 4-5 4m8 0h5"/></g>
+  <text y="-36" text-anchor="middle">Codex</text>
+</g>
+<g transform="translate(540 87)" class="network-endpoint">
+  <rect x="-27" y="-27" width="54" height="54" rx="12"/>
+  <g class="network-glyph" transform="translate(-13 -13)"><path d="M13 2v22M2 13h22M5 5l16 16M21 5 5 21"/><circle cx="13" cy="13" r="6"/></g>
+  <text y="-36" text-anchor="middle">Mira</text>
+</g>
+<!-- Devices: all platforms shown are within the documented product boundary. -->
+<g transform="translate(100 427)" class="network-endpoint">
+  <rect x="-29" y="-25" width="58" height="50" rx="12"/>
+  <g class="network-glyph" transform="translate(-15 -12)"><rect x="4" y="2" width="22" height="16" rx="2"/><path d="M1 21h28l-2 3H3z"/></g>
+  <text y="45" text-anchor="middle">macOS</text>
+</g>
+<g transform="translate(320 462)" class="network-endpoint">
+  <rect x="-29" y="-25" width="58" height="50" rx="12"/>
+  <g class="network-glyph" transform="translate(-15 -13)"><rect x="2" y="1" width="26" height="18" rx="2"/><path d="M15 19v6M7 25h16M15 5v10M7 10h16"/></g>
+  <text y="45" text-anchor="middle">Windows</text>
+</g>
+<g transform="translate(540 427)" class="network-endpoint">
+  <rect x="-29" y="-25" width="58" height="50" rx="12"/>
+  <g class="network-glyph" transform="translate(-15 -14)"><rect x="5" y="1" width="20" height="26" rx="3"/><path d="M5 10h20M5 19h20M10 6h1m-1 9h1m-1 9h1m6-18h4m-4 9h4m-4 9h4"/></g>
+  <text y="45" text-anchor="middle">Linux</text>
+</g>
+</svg>
+</figure>
+{{end}}

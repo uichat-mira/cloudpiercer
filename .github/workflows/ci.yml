@@ -25,6 +25,7 @@ jobs:
           go test -race -count=1 ./...
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-migrate-mid.py
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-owner.py
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-ingress.py
       - name: Build Linux AMD64
         run: |
           mkdir -p dist
@@ -136,15 +137,128 @@ jobs:
           path: image/candidate-ref
           if-no-files-found: error
           retention-days: 30
+  device-candidates:
+    name: Device candidate (${{ matrix.os }}-${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: darwin, arch: arm64}
+          - {os: darwin, arch: amd64}
+          - {os: linux, arch: amd64}
+          - {os: linux, arch: arm64}
+          - {os: windows, arch: amd64}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Build portable native candidate
+        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloudpiercer-device-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/device-dist/
+          if-no-files-found: error
+          retention-days: 30
+  native-device:
+    name: Native device checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Native private credentials and single-instance lock
+        run: |
+          go test ./cmd/cloudpiercer -run '^Test(PrivatePairDirectory|PairedDeviceLock|DeviceCheckRejectsInvalidConfiguration)$' -count=1
+          go test ./internal/secretfile ./internal/mid -run '^Test(PrivateState.*|DurableDCRRegistration|GrantStoreAtomicCommit)$' -count=1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.2'
+      - name: First-install bootstrap contracts
+        run: |
+          node --check internal/webui/assets/install.cjs
+          node --test scripts/test-device-bootstrap.cjs
+          go test ./cmd/cloudpiercer -run '^TestSetup' -count=1
+      - name: Unix bootstrap syntax
+        if: runner.os == 'Linux'
+        run: sh -n internal/webui/assets/install.sh
+      - name: PowerShell bootstrap syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'internal/webui/assets/install.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -ne 0) { throw ($errors | Out-String) }
+      - name: Linux native lifecycle and real provider
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          # Only the disposable hosted runner: establish a real user manager.
+          sudo loginctl enable-linger "$(id -un)"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          for _ in $(seq 1 15); do
+            if systemctl --user show-environment >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          systemctl --user show-environment >/dev/null
+          npm install --prefix "$RUNNER_TEMP/cp-provider" --no-audit --no-fund --save-exact @wonderwhy-er/desktop-commander@0.3.5
+          export CLOUDPIERCER_DC_ENTRY="$RUNNER_TEMP/cp-provider/node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
+          go run ./cmd/cloudpiercer prepare-dc -entry "$CLOUDPIERCER_DC_ENTRY"
+          CLOUDPIERCER_NATIVE_SERVICE_TEST=1 go test ./cmd/cloudpiercer -run '^TestNativeServiceLifecycle$' -v -count=1 -timeout=180s
+          go test ./internal/transport -run '^Test(ManagedDCRegistry|OwnedMIDResourceRealDC|OwnedDelegatedOAuthRealDC|LiveCredentialLifecycleRealDC)$' -v -count=1 -timeout=150s
+      - name: Windows native provider and MCP lifecycle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $provider = Join-Path $env:RUNNER_TEMP 'cp-provider'
+          npm.cmd install --prefix $provider --no-audit --no-fund --save-exact '@wonderwhy-er/desktop-commander@0.3.5'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CLOUDPIERCER_DC_ENTRY = Join-Path $provider 'node_modules/@wonderwhy-er/desktop-commander/dist/index.js'
+          go run ./cmd/cloudpiercer prepare-dc -entry $env:CLOUDPIERCER_DC_ENTRY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./internal/transport -run '^Test(ManagedDCRegistry|OwnedMIDResourceRealDC|OwnedDelegatedOAuthRealDC|LiveCredentialLifecycleRealDC)$' -v -count=1 -timeout=150s
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build native Windows test harness
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        run: go test -c -o "$env:RUNNER_TEMP/cloudpiercer-device-test.exe" ./cmd/cloudpiercer
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        with:
+          name: cloudpiercer-native-windows-test
+          path: ${{ runner.temp }}/cloudpiercer-device-test.exe
+          if-no-files-found: error
+          retention-days: 7
   gate:
     name: Mira Gate
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [check, beta-windows, beta-linux-arm64, publish]
+    needs: [check, publish, device-candidates, native-device, beta-windows, beta-linux-arm64]
     env:
-      CHECK_RESULT: ${{ needs.check.result }}
       WINDOWS_RESULT: ${{ needs.beta-windows.result }}
       ARM64_RESULT: ${{ needs.beta-linux-arm64.result }}
+      CHECK_RESULT: ${{ needs.check.result }}
+      NATIVE_DEVICE_RESULT: ${{ needs.native-device.result }}
+      DEVICE_RESULT: ${{ needs.device-candidates.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
     steps:
       - run: |
@@ -156,6 +270,8 @@ jobs:
             test "$WINDOWS_RESULT" = skipped
             test "$ARM64_RESULT" = skipped
           fi
+          test "$DEVICE_RESULT" = success
+          test "$NATIVE_DEVICE_RESULT" = success
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then
             test "$PUBLISH_RESULT" = success
           else

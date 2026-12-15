@@ -1,114 +1,17 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#192b48">
-<title>{{.Title}} · 穿云</title>
-<link rel="icon" type="image/png" href="/brand/cloudpiercer/icon-32.png">
-<link rel="stylesheet" href="/brand/cloudpiercer/theme.css">
-</head>
-<body><div class="shell">
-<header class="header">
-<a class="brand" href="/"><img src="/brand/cloudpiercer/icon-v1.png" alt=""><span>穿云<small>Cloudpiercer</small></span></a>
-<span class="identity">{{if .Hosted}}Mira ID{{else}}独立部署{{end}}</span>
-</header>
-{{if eq .View "owner-setup"}}
-<main class="owner-shell"><h1>初始化实例</h1><p class="muted">为本实例设置独立管理员 admin。初始化凭据由部署者从服务器私有状态目录获取。</p>
-<section class="section panel"><form class="form" method="post" action="/owner/setup">
-<label class="field">初始化凭据<input type="password" name="bootstrap" autocomplete="off" required maxlength="43"></label>
-<label class="field">管理员密码<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="200"></label>
-<label class="field">确认密码<input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="200"></label>
-{{if .OwnerNotice}}<p role="alert" class="muted">{{.OwnerNotice}}</p>{{end}}
-<button type="submit" class="primary">初始化</button>
-</form></section></main>
-{{else if eq .View "owner-login"}}
-<main class="owner-shell"><h1>实例管理员</h1><p class="muted">本地 admin 身份，与 Mira ID 账号独立。</p>
-<section class="section panel"><form class="form" method="post" action="/owner/login">
-<label class="field">管理员账号<input value="admin" autocomplete="username" readonly></label>
-<label class="field">管理员密码<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
-{{if .OwnerNotice}}<p role="alert" class="muted">{{.OwnerNotice}}</p>{{end}}
-<button type="submit" class="primary">登录</button></form></section></main>
-{{else if eq .View "owner-app"}}
-<main><div class="device-head"><h1>应用管理</h1><form method="post" action="/owner/logout"><button>退出</button></form></div><p class="muted">实例管理员 · admin</p>
-{{if .OwnerNotice}}<p role="status">{{.OwnerNotice}}</p>{{end}}
-<div class="layout"><section class="section"><h2>实例信息</h2><div class="panel stack">
-{{if .Hosted}}
-<label class="field">APP_ID<code class="code">{{.OwnerAppID}}</code></label>
-<label class="field">Origin<code class="code">{{.OwnerOrigin}}</code></label>
-<label class="field">AppSecret{{if .OwnerSecret}}<code class="code">{{.OwnerSecret}}</code>{{else}}<span class="muted">已配置 · 默认隐藏</span>{{end}}</label>
-<form class="form" method="post" action="/owner/application/reveal"><label class="field">管理员密码<input type="password" name="current" required autocomplete="current-password" maxlength="200"></label><button class="primary">查看登记凭据</button></form>
-<a class="button" href="{{.AuthOrigin}}/account/applications">前往 Mira ID 登记应用</a>
-<p class="muted">登记不是用户使用授权，实际登记状态请在 Mira ID 查看。</p>
-<details><summary>轮换 AppSecret</summary><p class="muted">旧登记凭据将立即失效，APP_ID 保持不变。不会改变已有用户授权。</p><form method="post" action="/owner/application/rotate" class="form"><label class="field">管理员密码<input type="password" name="current" required maxlength="200" autocomplete="current-password"></label><input type="hidden" name="confirm" value="rotate"><button class="danger">确认轮换</button></form></details>
-{{else}}<p class="muted">当前为独立部署，未启用 Mira ID 应用登记。</p>{{end}}
-</div></section><section class="section"><h2>管理员密码</h2><div class="panel"><form method="post" action="/owner/password" class="form">
-<label class="field">当前密码<input type="password" name="current" required maxlength="200" autocomplete="current-password"></label>
-<label class="field">新密码<input type="password" name="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
-<label class="field">确认新密码<input type="password" name="confirm" required minlength="12" maxlength="200" autocomplete="new-password"></label>
-<button>修改密码</button></form><p class="muted">改密将注销全部旧管理员会话。</p></div></section></div></main>
-{{else if eq .View "oauth-consent"}}
-<main class="owner-shell"><h1>允许客户端访问穿云？</h1><p class="muted">通过 Mira ID 确认身份后，为此客户端单独授权。</p>
-<section class="section panel stack">
-<label class="field">客户端（自行声明）<code class="code">{{.ConsentClient}}</code></label>
-<label class="field">Mira ID 账号<code class="code">{{.ConsentSubject}}</code></label>
-<label class="field">回调地址<code class="code">{{.ConsentRedirect}}</code></label>
-<div><h2>设备访问范围</h2><p class="muted">客户端可以操作以下设备的已授权工具，包括可能的主机命令执行。</p><ul>{{range .ConsentDevices}}<li>{{.}}</li>{{end}}</ul><p class="muted">之后新增的设备不会自动加入本次授权。</p></div>
-<div class="actions">
-<form method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="allow"><button class="primary" type="submit">批准</button></form>
-<form method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="deny"><button type="submit">拒绝</button></form>
-</div>
-</section></main>
-{{else if eq .View "home"}}
-<main>
-<section class="hero"><span class="kicker">THE PIERCE</span><h1>让智能体触及<br>你的计算机。</h1>
-<p>跨网络连接自己的设备，通过标准 MCP 使用已授权的计算机能力。</p>
-<div class="hero-actions">
-{{if .Managed}}<a class="button primary" href="/pair/verify">进入穿云</a>{{else if .Hosted}}<a class="button primary" href="/auth/login">通过 Mira ID 授权</a>{{end}}
-{{if and .Hosted .Managed}}<a class="button secondary" href="/auth/login">授权 Mira 终端</a>{{end}}
-</div></section>
-<div class="layout">
-<section class="section"><h2>开始使用</h2><div class="panel stack">
-<div><h3>01 · 连接设备</h3><p class="muted">在计算机上运行穿云客户端，发起设备配对。</p></div>
-<div><h3>02 · 确认配对</h3><p class="muted">核对设备显示的短码及指纹，再明确批准。</p></div>
-<div><h3>03 · 连接智能体</h3><p class="muted">{{if .Hosted}}通过 Mira ID 授权后，在支持的 Mira 终端中连接关联服务。{{else}}使用部署者提供的独立授权凭据连接。{{end}}</p></div>
-</div></section>
-<section class="section"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code><p class="muted">连接地址不是访问凭据。设备和工具仍受明确授权限制。</p></div></section>
-</div></main>
-{{else if eq .View "manage"}}
-<nav class="nav" aria-label="穿云管理"><a href="#devices">设备</a><a href="#pairing">配对</a>{{if .DelegationEnabled}}<a href="#authorizations">授权</a>{{end}}<a href="#connection">接入</a></nav>
-<main><div class="device-head"><h1>我的设备</h1>{{if .Hosted}}<form method="post" action="/pair/logout"><button type="submit">退出</button></form>{{end}}</div><p class="muted">管理本实例中你有权配对及撤销的设备。{{if .Account}} · Mira ID：{{.Account}}{{end}}</p>
-<div class="layout {{if .Code}}reviewing{{end}}">
-<section class="section" id="devices"><h2>设备</h2><div class="stack">
-{{range .Devices}}<article class="panel">
-<div class="device-head"><h3>{{.ID}}</h3><span class="status {{if .Online}}online{{end}}">{{.State}}</span></div>
-{{if .Bound}}<p class="muted">设备凭据已绑定</p>
-<details><summary>撤销设备</summary><p class="muted">撤销后，当前设备连接将断开，原凭据不能重新连接。</p>
-<form class="form" method="post" action="/pair/revoke"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="fingerprint" value="{{.Pin}}"><button class="danger" type="submit">确认撤销 {{.ID}}</button></form></details>
-{{else}}<p class="muted">在该设备发起配对后，输入短码。</p>{{end}}
-</article>{{else}}<div class="panel muted">没有可管理的设备。</div>{{end}}
-</div></section>
-<div class="management-side">
-<section class="section" id="pairing"><h2>配对设备</h2><div class="panel">
-<form class="form inline" method="get" action="/pair/verify"><label class="field">设备短码<input name="code" value="{{.Code}}" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label><button class="primary" type="submit">核对</button></form>
-{{if .Error}}<p role="alert" class="muted">{{.Error}}</p>{{end}}
-{{if .Device}}<div class="section"><h3>确认设备 · {{.Device}}</h3><p class="muted">请与设备上显示的请求指纹逐字核对。</p><code class="code">{{.Fingerprint}}</code>
-<form class="form" method="post" action="/pair/approve"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="id" value="{{.Device}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><button class="primary" type="submit">确认配对</button></form>
-<p class="muted">配对仅建立设备连接，不扩大智能体访问权限。</p></div>{{end}}
-</div></section>
-{{if .DelegationEnabled}}<section class="section" id="authorizations"><h2>第三方授权</h2><div class="stack">
-{{range .Authorizations}}<article class="panel stack"><div class="device-head"><h3>{{.Client}}</h3><span class="status">有效期内</span></div>
-<p class="muted">客户端名称为自行声明。截止 {{.Expires}}；实际调用仍复核 Mira ID 与设备凭据。</p>
-<label class="field">登记回调地址<code class="code">{{.Callback}}</code></label>
-<div><h3>已批准设备</h3><ul>{{range .Devices}}<li>{{.}}</li>{{end}}</ul></div>
-<details><summary>撤销授权</summary><p class="muted">仅撤销此客户端连接，不删除设备或其他授权。</p><form method="post" action="/pair/authorization/revoke"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" type="submit">确认撤销</button></form></details>
-</article>{{else}}<div class="panel muted">暂无有效的第三方授权。</div>{{end}}
-<p class="muted">授权到期后需从客户端重新登录。新增设备不会自动加入旧授权。</p>
-</div></section>{{end}}
-<section class="section" id="connection"><h2>MCP 接入</h2><div class="panel"><span class="muted">Streamable HTTP</span><code class="code">{{.Endpoint}}</code>{{if .Hosted}}<p class="muted">原生授权由 Mira ID 管理。第三方智能体可直接使用此地址，通过 OAuth 登录并批准设备访问。</p><div class="actions"><a class="button" href="/auth/login">授权 Mira 终端</a><a class="button" href="{{.AuthOrigin}}/account/services">管理账号授权</a></div>{{else}}<p class="muted">使用部署者配置的独立消费凭据；管理密码不能用于 MCP。</p>{{end}}</div></section>
-</div></div></main>
-{{else}}
-<main class="section"><section class="panel"><h1>{{.Title}}</h1><p class="muted">{{.Message}}</p><div class="actions"><a class="button primary" href="{{.Back}}">返回{{if .Managed}}设备{{else}}首页{{end}}</a></div></section></main>
-{{end}}
-<footer class="footer">穿云 Cloudpiercer · {{if .Hosted}}Mira ID{{else}}独立部署{{end}}{{if .OwnerEnabled}} · <a href="/owner">实例管理</a>{{end}}</footer>
-</div></body></html>
+<html lang="zh-CN" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark light">
+<title>{{.Title}} · 穿云</title><link rel="icon" type="image/svg+xml" href="/brand/cloudpiercer/favicon.svg"><link rel="icon" href="/brand/cloudpiercer/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/brand/cloudpiercer/apple-touch-icon.png"><link rel="stylesheet" href="{{assetURL "theme.css"}}">
+{{if and (ne .View "oauth-return") (ne .View "oauth-consent")}}<script src="{{assetURL "copy.js"}}" defer></script>{{end}}</head>
+<body>
+{{if eq .View "manage"}}{{template "console" .}}
+{{else}}{{template "pubnav" .}}
+{{if eq .View "home"}}{{template "home" .}}
+{{else if eq .View "download"}}{{template "download" .}}
+{{else if eq .View "guide"}}{{template "guide" .}}
+{{else if eq .View "self-host"}}{{template "self-host" .}}
+{{else if eq .View "pat-result"}}{{template "pat-result" .}}
+{{else if or (eq .View "owner-setup") (eq .View "owner-login") (eq .View "owner-app") (eq .View "oauth-consent") (eq .View "oauth-return")}}{{template "secondary" .}}
+{{else}}<main class="message-page"><section class="panel stack"><h1>{{.Title}}</h1><p class="muted">{{.Message}}</p><div class="cp-actions"><a class="btn btn-primary" href="{{.Back}}">返回{{if .Managed}}设备{{else}}首页{{end}}</a></div></section></main>{{end}}
+{{template "pubfooter" .}}{{end}}
+</body></html>

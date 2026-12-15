@@ -59,10 +59,18 @@ func TestBrokerBrowser(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(out)
 		case "/v1/oauth/application-session":
 			if r.Header.Get("Authorization") != "Bearer "+token {
-				http.Error(w, "fixture session", 401)
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
 			_ = json.NewEncoder(w).Encode(identity)
+		case "/v1/oauth/application-session/services":
+			if r.Header.Get("Authorization") != "Bearer "+token {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			jsonReply(w, map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": ServiceID, "resource": origin + "/mcp", "scopes": []string{Scope}, "revision": 1, "manifestRevision": 1}}}, 200)
 		default:
 			http.NotFound(w, r)
 		}
@@ -75,8 +83,12 @@ func TestBrokerBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := NewBroker(app, DelegationPolicy{
-		Devices: func(string) []string { return []string{"fixture-device"} },
-		Handler: func(string, []string) http.Handler {
+		Devices: func(string) []string { return []string{"fixture-device", "fixture-other"} },
+		Handler: func(_ string, devices []string) http.Handler {
+			if len(devices) != 1 || devices[0] != "fixture-device" {
+				t.Error("OAuth consent widened selected device scope")
+				return nil
+			}
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 		},
 	})
@@ -85,17 +97,36 @@ func TestBrokerBrowser(t *testing.T) {
 	}
 	app.Register(mux)
 	b.Register(mux)
-	mux.HandleFunc("/client-callback", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("code") == "" {
-			http.Error(w, "no code", 400)
+	final := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Referer() != "" {
+			http.Error(w, "unexpected final method or referrer", 400)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("error") == "access_denied" && !q.Has("code") {
+			w.Write([]byte("FIXTURE_DENIAL_OK"))
+			return
+		}
+		if q.Get("code") == "" || q.Has("error") {
+			http.Error(w, "invalid callback", 400)
 			return
 		}
 		w.Write([]byte("FIXTURE_CALLBACK_OK"))
-	})
+	}))
+	defer final.Close()
+	finalURL := final.URL + "/apps-manage/oauth"
+	callback := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Referer() != "" {
+			http.Error(w, "unexpected method or referrer", 400)
+			return
+		}
+		http.Redirect(w, r, finalURL+"?"+r.URL.RawQuery, http.StatusFound)
+	}))
+	defer callback.Close()
 	public.StartTLS()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "../../scripts/oauth-browser.cjs", origin)
+	cmd := exec.CommandContext(ctx, "node", "../../scripts/oauth-browser.cjs", origin, strings.Replace(callback.URL, "127.0.0.1", "localhost", 1)+"/client-callback", finalURL)
 	log, err := cmd.CombinedOutput()
 	t.Logf("%s", log)
 	if err != nil {

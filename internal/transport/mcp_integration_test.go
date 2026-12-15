@@ -98,7 +98,7 @@ func TestDesktopCommanderVertical(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(configDir, "config.json"), config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := dc.Command(ctx, "node", entry, home, home)
+	cmd, err := dc.Command(ctx, "node", entry, home, home, "")
 	if err != nil {
 		t.Fatal(err)
 	}

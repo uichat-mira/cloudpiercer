@@ -10,8 +10,11 @@ import (
 // The framing format derives from SINGING-AKIBA/tunnel internal/msg/msg.go.
 // Authentication and message semantics belong to the caller.
 const (
-	MaxFrameSize     = 4 << 20
-	PreAuthFrameSize = 16 << 10
+	// Native DC reads up to 10 MiB per file; allow its base64/JSON
+	// representation without raising the inbound request or pre-auth budget.
+	MaxFrameSize        = 16 << 20
+	MaxRequestFrameSize = 4 << 20
+	PreAuthFrameSize    = 16 << 10
 )
 
 var (

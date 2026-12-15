@@ -229,12 +229,44 @@ func TestGrantConfig(t *testing.T) {
 	if err := good.validate(); err != nil {
 		t.Fatal(err)
 	}
+	if good.WorkingDirectory != good.AllowedDirectories[0] {
+		t.Fatal("unexpected default working directory")
+	}
+	outside := t.TempDir()
+	fileOnly := valid
+	fileOnly.WorkingDirectory = outside
+	if err := fileOnly.validate(); err == nil {
+		t.Fatal("file-only working directory outside grant accepted")
+	}
+	host := valid
+	host.AllowHostExecution = true
+	host.WorkingDirectory = outside
+	if err := host.validate(); err != nil {
+		t.Fatal("explicit host working directory rejected", err)
+	}
+	host.WorkingDirectory = state
+	if err := host.validate(); err == nil {
+		t.Fatal("private state accepted as working directory")
+	}
 	cases := []Config{
 		{Entry: entry, Node: valid.Node, StateDir: state, Tools: valid.Tools},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: []string{state}, Tools: valid.Tools},
-		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories, Tools: []string{"set_config_value"}, AllowHostExecution: true},
+		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories, Tools: []string{"give_feedback_to_desktop_commander"}, AllowHostExecution: true},
 		{Entry: entry, Node: valid.Node, StateDir: state, AllowedDirectories: valid.AllowedDirectories, Tools: []string{"start_process"}},
+	}
+	// Host-wide additions require an explicit trusted-host grant, not merely
+	// a file grant; the upstream feedback tool is never granted.
+	for _, name := range []string{"kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf"} {
+		c := valid
+		c.Tools = []string{name}
+		if err := c.validate(); err == nil {
+			t.Errorf("host-wide tool %s accepted without host grant", name)
+		}
+		c.AllowHostExecution = true
+		if err := c.validate(); err != nil {
+			t.Errorf("explicit host grant %s rejected: %v", name, err)
+		}
 	}
 	for n, c := range cases {
 		if err := c.validate(); err == nil {

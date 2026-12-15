@@ -1,0 +1,60 @@
+{{define "guide"}}
+<main class="pub"><section class="connect-guide" id="connect-guide">
+  <header class="public-page-head"><h1>连接方法</h1><p>三步，让智能体连接你的电脑。</p></header>
+  <ol class="guide-steps">
+    <li>
+      <div class="guide-number">01</div>
+      <svg class="guide-art" viewBox="0 0 280 180" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="下载穿云客户端并在电脑上启动">
+        <path d="M140 34v36m-9-9 9 9 9-9" class="guide-trace"/>
+        <circle cx="140" cy="24" r="18" class="guide-node"/>
+        <path d="M133 24h14m-7-7v14" class="guide-trace"/>
+        <rect x="61" y="79" width="158" height="75" rx="6" class="guide-node"/>
+        <path d="M61 96h158M114 163h52m-26-9v9"/>
+        <circle cx="71" cy="87" r="1.5" fill="currentColor"/><circle cx="78" cy="87" r="1.5" fill="currentColor"/>
+        <path d="m87 113 8 7-8 7m16 1h22" class="guide-trace"/>
+        <path d="M155 113h38m-38 9h26m-26 9h32" class="guide-detail"/>
+        <circle cx="202" cy="143" r="4" class="guide-live"/>
+      </svg>
+      <div class="guide-copy"><h2>安装并启动客户端</h2><p>安装 Node.js 22.12+，在目标电脑运行一键安装命令，按提示授权目录。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/download">下载客户端</a><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/device-install.md">安装说明 {{template "i-arrowRight"}}</a></div></div>
+    </li>
+    <li>
+      <div class="guide-number">02</div>
+      <svg class="guide-art" viewBox="0 0 280 180" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="客户端显示配对短码，在穿云设备页输入并确认">
+        <rect x="17" y="44" width="100" height="81" rx="6" class="guide-node"/>
+        <path d="M17 60h100m-73 75h46m-23-10v10"/>
+        <circle cx="26" cy="52" r="1.5" fill="currentColor"/><circle cx="33" cy="52" r="1.5" fill="currentColor"/>
+        <rect x="29" y="75" width="76" height="23" rx="4" class="guide-field"/>
+        <text x="67" y="90" text-anchor="middle" class="guide-svg-code" stroke="none" fill="currentColor">XXXX-XXXX</text>
+        <path d="M119 86h32m-7-6 7 6-7 6" class="guide-trace"/>
+        <rect x="155" y="34" width="108" height="112" rx="9" class="guide-node"/>
+        <path d="M155 53h108"/><circle cx="166" cy="44" r="2" fill="currentColor"/>
+        <rect x="167" y="66" width="84" height="23" rx="4" class="guide-field"/>
+        <text x="209" y="81" text-anchor="middle" class="guide-svg-code" fill="currentColor" stroke="none">XXXX-XXXX</text>
+        <rect x="179" y="104" width="60" height="25" rx="5" class="guide-confirm"/>
+        <path d="m201 116 5 5 10-11" class="guide-confirm-check"/>
+        <text x="140" y="166" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">输入短码 · 确认配对</text>
+      </svg>
+      <div class="guide-copy"><h2>配对设备</h2><p>安装时会显示配对短码。输入短码，核对设备并确认连接，客户端随后注册常驻服务。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/verify">管理设备 {{template "i-arrowRight"}}</a></div></div>
+    </li>
+    <li>
+      <div class="guide-number">03</div>
+      <svg class="guide-art" viewBox="0 0 280 180" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="智能体通过可用的 OAuth、PAT 或 Mira ID 授权方式接入穿云">
+        <rect x="88" y="13" width="104" height="44" rx="8" class="guide-node"/>
+        <path d="M101 24h18v15h-8l-5 5v-5h-5z" class="guide-trace"/><path d="M106 30h8m-8 4h5"/>
+        <text x="153" y="39" text-anchor="middle" class="guide-svg-label" stroke="none" fill="currentColor">智能体</text>
+        <path d="M140 57v14m-90 24V80h180v15m-90-15v15" class="guide-trace"/>
+        <g class="guide-auth">
+          <rect x="12" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="50" y="113" text-anchor="middle" stroke="none" fill="currentColor">OAuth</text>
+          <rect x="102" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="140" y="113" text-anchor="middle" stroke="none" fill="currentColor">PAT</text>
+          <rect x="192" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="230" y="113" text-anchor="middle" stroke="none" fill="currentColor">Mira ID</text>
+        </g>
+        <path d="M50 123v12h180v-12m-90 0v25" class="guide-trace"/>
+        <rect x="94" y="148" width="92" height="27" rx="6" class="guide-node"/>
+        <text x="140" y="166" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">穿云 MCP</text>
+      </svg>
+      <div class="guide-copy"><h2>接入智能体</h2><p>复制服务地址或授权配置，添加到智能体的 MCP 设置。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/connection">获取接入配置 {{template "i-arrowRight"}}</a></div></div>
+    </li>
+  </ol>
+  <dl class="guide-methods"><div><dt>OAuth</dt><dd>由支持 OAuth 的远程 MCP 客户端发起登录授权。</dd></div><div><dt>个人访问令牌（PAT）</dt><dd>在穿云创建令牌，复制完整配置到支持 HTTP Bearer 的客户端。</dd></div><div><dt>Mira ID</dt><dd>支持关联服务的实例可通过 Mira 客户端接入。</dd></div></dl>
+  <p class="guide-note">实际可用授权方式以当前实例的 MCP 接入页为准。</p>
+</section></main>{{end}}

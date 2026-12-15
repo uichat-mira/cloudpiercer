@@ -54,6 +54,28 @@ def main(good):
             files = [state/"owner/owner-bootstrap",state/"owner/registration-secret",
                      state/"bindings.json",state/"oauth-clients.json",state/"oauth-grants.key"]
             hashes = {p:hashlib.sha256(p.read_bytes()).digest() for p in files}
+            # A candidate-only contract must not be required of the previous
+            # runtime or its recovery. The real transaction runs against the
+            # verified image; deliberately fail its candidate-specific hook.
+            hook = d/"phase-check.sh"
+            phases = d/"phases"
+            hook.write_text(
+                '#!/usr/bin/env bash\n'
+                'set -eu\n'
+                'printf "%s\\n" "$2" >> "$1"\n'
+                'test "$2" = baseline\n'
+            )
+            hook.chmod(0o700)
+            result = subprocess.run([*release, good], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True,
+                                    env=dict(os.environ, CP_RELEASE_CHECK=str(hook),
+                                             CP_RELEASE_CONFIG=str(phases)))
+            print(result.stdout)
+            assert result.returncode != 0 and "ROLLBACK_OK" in result.stdout
+            assert phases.read_text().splitlines() == ["baseline", "candidate", "baseline"]
+            assert (d/"current-image").read_text().strip() == good
+            assert all(hashlib.sha256(p.read_bytes()).digest() == digest for p,digest in hashes.items())
+            print("CANDIDATE_CONTRACT_ROLLBACK_OK")
             # Registry is fixture-only and never reachable outside loopback.
             registry = subprocess.check_output(["docker","run","-d","--rm","-p",
                 "127.0.0.1::5000","registry:2.8.3"],text=True).strip()

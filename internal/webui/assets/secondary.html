@@ -1,0 +1,47 @@
+{{define "secondary"}}{{if eq .View "owner-setup"}}
+<main class="owner-shell"><h1>初始化实例</h1><p class="muted">为本实例设置独立管理员 admin。初始化凭据由部署者从服务器私有状态目录获取。</p>
+<section class="section panel"><form class="form" method="post" action="/owner/setup">
+<label class="field">初始化凭据<input type="password" name="bootstrap" autocomplete="off" required maxlength="43"></label>
+<label class="field">管理员密码<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="200"></label>
+<label class="field">确认密码<input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="200"></label>
+{{if .OwnerNotice}}<p role="alert" class="muted">{{.OwnerNotice}}</p>{{end}}
+<button type="submit" class="primary">初始化</button>
+</form></section></main>
+{{else if eq .View "owner-login"}}
+<main class="owner-shell"><h1>实例管理员</h1><p class="muted">仅供实例部署者使用，与普通用户的 Mira ID 登录无关。</p>{{if .Managed}}<p><a class="text-link" href="/pair/verify">使用 Mira ID 登录我的设备</a></p>{{end}}
+<section class="section panel"><form class="form" method="post" action="/owner/login">
+<label class="field">管理员账号<input value="admin" autocomplete="username" readonly></label>
+<label class="field">管理员密码<input type="password" name="password" autocomplete="current-password" required maxlength="200"></label>
+{{if .OwnerNotice}}<p role="alert" class="muted">{{.OwnerNotice}}</p>{{end}}
+<button type="submit" class="primary">登录</button></form></section></main>
+{{else if eq .View "owner-app"}}
+<main class="owner-shell"><div class="device-head"><h1>应用管理</h1><form method="post" action="/owner/logout"><button>退出</button></form></div><p class="muted">实例管理员 · admin</p>
+{{if .OwnerNotice}}<p role="status">{{.OwnerNotice}}</p>{{end}}
+<div class="layout"><section class="section"><h2>实例信息</h2><div class="panel stack">
+{{if .Hosted}}
+<label class="field">APP_ID<code class="code">{{.OwnerAppID}}</code></label>
+<label class="field">Origin<code class="code">{{.OwnerOrigin}}</code></label>
+<label class="field">AppSecret{{if .OwnerSecret}}<code class="code">{{.OwnerSecret}}</code>{{else}}<span class="muted">已配置 · 默认隐藏</span>{{end}}</label>
+<form class="form" method="post" action="/owner/application/reveal"><label class="field">管理员密码<input type="password" name="current" required autocomplete="current-password" maxlength="200"></label><button class="primary">查看登记凭据</button></form>
+<a class="button" href="{{.AuthOrigin}}/account/applications">前往 Mira ID 登记应用</a>
+<p class="muted">登记不是用户使用授权，实际登记状态请在 Mira ID 查看。</p>
+<details><summary>轮换 AppSecret</summary><p class="muted">旧登记凭据将立即失效，APP_ID 保持不变。不会改变已有用户授权。</p><form method="post" action="/owner/application/rotate" class="form"><label class="field">管理员密码<input type="password" name="current" required maxlength="200" autocomplete="current-password"></label><input type="hidden" name="confirm" value="rotate"><button class="danger">确认轮换</button></form></details>
+{{else}}<p class="muted">当前为独立部署，未启用 Mira ID 应用登记。</p>{{end}}
+</div></section><section class="section"><h2>管理员密码</h2><div class="panel"><form method="post" action="/owner/password" class="form">
+<label class="field">当前密码<input type="password" name="current" required maxlength="200" autocomplete="current-password"></label>
+<label class="field">新密码<input type="password" name="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
+<label class="field">确认新密码<input type="password" name="confirm" required minlength="12" maxlength="200" autocomplete="new-password"></label>
+<button>修改密码</button></form><p class="muted">改密将注销全部旧管理员会话。</p></div></section></div></main>
+{{else if eq .View "oauth-return"}}
+<main class="owner-shell"><section class="section panel stack"><h1>{{if eq .Title "继续 Mira ID 授权"}}继续 Mira ID 授权{{else}}正在返回客户端{{end}}</h1><p class="muted">{{if eq .Title "继续 Mira ID 授权"}}请在 Mira ID 确认长期授权。{{else}}授权操作已处理。若未自动跳转，请继续返回原客户端完成连接。{{end}}</p><div class="actions"><a class="button primary" id="oauth-return" href="{{.OAuthReturnURL}}" rel="noreferrer">{{if eq .Title "继续 Mira ID 授权"}}继续授权{{else}}返回客户端{{end}}</a></div></section></main>
+{{else if eq .View "oauth-consent"}}
+<main class="owner-shell"><h1>允许客户端访问穿云？</h1><p class="muted">选择希望连接到此客户端的设备。</p>
+<section class="section panel stack">
+<label class="field">客户端<code class="code">{{.ConsentClient}}</code></label>
+<label class="field">Mira ID 账号<code class="code">{{.ConsentSubject}}</code></label>
+<details><summary>客户端信息</summary><label class="field">登记回调地址<code class="code">{{.ConsentRedirect}}</code></label><p class="muted">客户端名称由客户端提供，请确认是你正在连接的应用。</p></details>
+<form class="form" method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="allow">
+<fieldset class="selection"><legend>允许访问的设备</legend><p class="muted">仅所选设备的已授权工具可用。</p>{{range .ConsentDevices}}<label class="choice"><input type="checkbox" name="device" value="{{.}}" checked><span>{{.}}</span></label>{{end}}</fieldset><button class="primary" type="submit">批准</button></form>
+<form method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="deny"><button class="full" type="submit">拒绝</button></form>
+</section></main>
+{{end}}{{end}}

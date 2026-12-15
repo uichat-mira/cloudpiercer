@@ -128,7 +128,7 @@ The hosted script verifies the current account-owned MID config, service UID,
 private state permissions, Docker/Compose availability, existing ingress
 and adjacent service health before cutover. It mounts the existing config
 and state paths without copying or regenerating credentials. The native
-unit and executable remain rollback anchors; Caddy is untouched. Health
+unit and executable remain rollback anchors. For REL-011-B, the dedicated\nCloudpiercer Caddy site adds only the three explicit UI paths through a\nvalidated, backed-up migration; global and neighboring sites are unchanged.\nFailed activation restores the previous dedicated site. Health
 checks execute inside the release transaction before the digest is recorded.
 An existing operator configuration that differs from the candidate requires
 an explicit migration. Identity/ownership migration inputs from the old
@@ -142,3 +142,11 @@ paths were checked as the service user, with private 0700 directories
 and 0600 state files. Root-only deployment-mode inspection, full hosted
 cutover, and authenticated MID/DC smoke remain separate verification
 requirements. No production runtime was switched during this preflight.
+
+
+Before cutover and after rollback, hosted smoke uses the version-independent
+baseline contract. The candidate activation additionally checks its new UI
+routes and login navigation. Requiring new routes from the prior image would
+prevent upgrades and invalidate otherwise healthy rollback targets. The
+Compose transaction fixture verifies baseline/candidate/baseline hook
+ordering and successful recovery when only the candidate check fails.

@@ -54,3 +54,16 @@ The dev verification ran on macOS arm64 with pinned DC v0.3.5. Two independently
 ## Community references
 
 Reviewed [SelfHostDesktopMCP gateway/server.js](https://github.com/andyching168/SelfHostDesktopMCP/blob/main/gateway/server.js) and [Private Desktop MCP core/mcp-hub.mjs](https://github.com/KFCheems/private-desktop-mcp/blob/main/core/mcp-hub.mjs): explicit target selection, per-device request correlation, online state and authorization. Implementation extends the existing Go registry/SDK rather than copying source or adding another transport. No third-party source was vendored in this change.
+
+
+### Standard MCP tool annotations
+
+The top-level routed catalog declares the two discovery operations
+(`list_devices`, `list_device_tools`) as read-only and the generic
+`call_device_tool` operation as potentially destructive and open-world.
+The latter may execute any granted DC operation, so it must not advertise
+read-only behavior based on a particular argument. The nested device
+catalog preserves upstream annotations. These are advisory MCP hints,
+not new permissions or client approval decisions. Per-operation top-level
+disclosure is a separate routing-contract change; this patch preserves the
+existing three-tool interface and device/provider generation boundaries.

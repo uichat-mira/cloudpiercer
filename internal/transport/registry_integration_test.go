@@ -53,7 +53,7 @@ func fixtureProvider(t *testing.T, ctx context.Context, entry, path string) *gat
 		if err := os.WriteFile(filepath.Join(dir, "config.json"), b, 0600); err != nil {
 			t.Fatal(err)
 		}
-		cmd, e := dc.Command(ctx, "node", entry, home, home)
+		cmd, e := dc.Command(ctx, "node", entry, home, home, "")
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -215,6 +215,24 @@ func testMultiRegistry(t *testing.T, entry string) {
 	tools, err := ab.ListTools(ctx, nil)
 	if err != nil || len(tools.Tools) != 3 {
 		t.Fatalf("catalog %v %v", tools, err)
+	}
+	// Check the actual HTTP tools/list declarations, not a local risk table.
+	wantHints := map[string]string{
+		"list_devices":      `{"destructiveHint":false,"idempotentHint":true,"openWorldHint":false,"readOnlyHint":true}`,
+		"list_device_tools": `{"destructiveHint":false,"idempotentHint":true,"openWorldHint":false,"readOnlyHint":true}`,
+		"call_device_tool":  `{"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}`,
+	}
+	for _, consumer := range []*mcp.ClientSession{ab, a} {
+		catalog, err := consumer.ListTools(ctx, nil)
+		if err != nil || len(catalog.Tools) != len(wantHints) {
+			t.Fatalf("risk catalog: %v %v", catalog, err)
+		}
+		for _, tool := range catalog.Tools {
+			raw, err := json.Marshal(tool.Annotations)
+			if err != nil || string(raw) != wantHints[tool.Name] {
+				t.Fatalf("tool %s annotations: %s, %v", tool.Name, raw, err)
+			}
+		}
 	}
 	call := func(c *mcp.ClientSession, name string, args map[string]any) string {
 		t.Helper()

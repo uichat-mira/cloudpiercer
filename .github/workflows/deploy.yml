@@ -14,7 +14,7 @@ jobs:
     if: github.ref == 'refs/heads/prod'
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
@@ -59,11 +59,11 @@ jobs:
           bundle="$(mktemp -d)"
           mkdir "$bundle/scripts" "$bundle/deploy"
           cp dist/candidate-ref dist/revision "$bundle/"
-          cp scripts/compose-release.sh scripts/deploy-hosted.sh scripts/hosted-smoke.sh "$bundle/scripts/"
+          cp scripts/compose-release.sh scripts/deploy-hosted.sh scripts/hosted-smoke.sh scripts/prepare-ingress.py "$bundle/scripts/"
           cp deploy/compose.yml "$bundle/deploy/"
           # Variables in the quoted command belong to the remote host.
           # shellcheck disable=SC2016
-          tar -C "$bundle" -cf - . | timeout --kill-after=15s 600s sshpass -e ssh \
+          tar -C "$bundle" -cf - . | timeout --kill-after=15s 1200s sshpass -e ssh \
             -p "$DEPLOY_PORT" "${opts[@]}" "$target" \
             'set -eu; umask 077; stage=$(mktemp -d /var/tmp/cloudpiercer-compose.XXXXXXXX); tar -xf - -C "$stage"; bash "$stage/scripts/deploy-hosted.sh" activate "$stage"'
       - name: Public HTTPS smoke

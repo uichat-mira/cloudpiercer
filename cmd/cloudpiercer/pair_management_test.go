@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -229,6 +228,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	var subject atomic.Value
 	subject.Store("account-foreign")
 	var challenge string
+	var offline atomic.Bool
 	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := map[string]any{"issuer": mid.Issuer, "subject": subject.Load().(string), "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
 		switch r.URL.Path {
@@ -245,11 +245,25 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			identity["access_token"] = token
 			identity["token_type"] = "Bearer"
 			identity["expires_in"] = 900
+			if offline.Load() {
+				identity["scope"] = "offline_access"
+				identity["refresh_token"] = "mar_v1." + strings.Repeat("c", 22) + "." + strings.Repeat("d", 43)
+				identity["refreshExpiresAt"] = time.Now().Add(90 * 24 * time.Hour).UTC().Truncate(time.Second)
+				identity["refreshAbsoluteExpiresAt"] = time.Now().Add(365 * 24 * time.Hour).UTC().Truncate(time.Second)
+			}
 		case "/v1/oauth/application-session":
 			if !active.Load() || r.Header.Get("Authorization") != "Bearer "+token {
-				http.Error(w, "unauthorized", 401)
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
+		case "/v1/oauth/application-session/services":
+			if !active.Load() || r.Header.Get("Authorization") != "Bearer "+token {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
+				return
+			}
+			identity = map[string]any{"services": []any{map[string]any{"appId": appID, "serviceId": mid.ServiceID, "resource": origin + "/mcp", "scopes": []string{mid.Scope}, "revision": 1, "manifestRevision": 1}}}
 		default:
 			http.NotFound(w, r)
 			return
@@ -288,6 +302,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	p.queue = q
 	mux := http.NewServeMux()
+	app.EnableManagementUI(p.hasManagementSession)
 	app.Register(mux)
 	p.register(mux)
 	ownerDir := t.TempDir()
@@ -350,9 +365,9 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	if w := request("GET", path, nil, nil, true); w.Code != 403 {
 		t.Fatal("hosted fallback", w.Code)
 	}
-	login := func(expect int) *http.Cookie {
+	loginAt := func(startPath string, expect int) *http.Cookie {
 		t.Helper()
-		start := request("GET", path, nil, nil, false)
+		start := request("GET", startPath, nil, nil, false)
 		if start.Code != 303 {
 			t.Fatal("login redirect", start.Code)
 		}
@@ -361,6 +376,10 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			t.Fatal("invalid MID origin")
 		}
 		challenge = loc.Query().Get("code_challenge")
+		if loc.Query().Has("scope") {
+			t.Fatal("management login became long-lived")
+		}
+		offline.Store(false)
 		cookies := start.Result().Cookies()
 		if len(cookies) != 1 {
 			t.Fatal("missing flow cookie")
@@ -372,13 +391,23 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		if expect != 303 {
 			return nil
 		}
+		if w.Header().Get("Location") != startPath {
+			t.Fatal("management login lost its route", w.Header().Get("Location"), startPath)
+		}
 		for _, cookie := range w.Result().Cookies() {
 			if cookie.Name == managementCookie && cookie.Secure && cookie.HttpOnly {
+				if !cookie.Expires.Equal(expiry) {
+					t.Fatalf("management expiry %s must equal verified MID expiry %s", cookie.Expires, expiry)
+				}
 				return cookie
 			}
 		}
 		t.Fatal("management cookie missing")
 		return nil
+	}
+	login := func(expect int) *http.Cookie { return loginAt(path, expect) }
+	if w := request("GET", mid.StartPath, nil, nil, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
+		t.Fatal("legacy login must enter device management", w.Code)
 	}
 	if owned {
 		foreign := login(303)
@@ -403,7 +432,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		}
 		time.Sleep(2100 * time.Millisecond)
 		approval, err := q.Claim(newTicket.PollSecret, newReq)
-		if err != nil || approval.Subject != "account-foreign" || !p.validApproval(context.Background(), approval) {
+		if err != nil || approval.Subject != "account-foreign" || !p.validApproval(approval) {
 			t.Fatal("new account approval invalid", err)
 		}
 		if _, exists := b.slot("new-device"); exists {
@@ -413,7 +442,28 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		login(403)
 	}
 	subject.Store("account-owner")
-	cookie := login(303)
+	if w := request("GET", "/", nil, nil, false); w.Code != 200 || !strings.Contains(w.Body.String(), "href=\"/pair/verify\">登录</a>") {
+		t.Fatal("anonymous root must offer product login", w.Code)
+	}
+	if w := request("GET", "/", nil, ownerCookie, false); w.Code != 200 {
+		t.Fatal("owner cookie must not enter ordinary account", w.Code)
+	}
+	// Deep links must retain the intended destination through MID login.
+	connectionCookie := loginAt("/pair/connection", 303)
+	if w := request("GET", "/pair/connection", nil, connectionCookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "MCP 接入") || strings.Contains(w.Body.String(), ">win<") {
+		t.Fatal("connection route did not render independently", w.Code)
+	}
+	// Exercise the public login link without a preexisting pairing code.
+	cookie := loginAt("/pair/verify", 303)
+	if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "我的设备") || !strings.Contains(w.Body.String(), ">win<") {
+		t.Fatal("ordinary login did not reach own device list", w.Code)
+	}
+	if w := request("GET", "/?utm_source=test", nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
+		t.Fatal("returning account must enter dashboard", w.Code)
+	}
+	if w := request("GET", mid.StartPath, nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
+		t.Fatal("logged-in user sent into another authorization flow", w.Code)
+	}
 	if w := request("GET", "/owner/application", nil, cookie, false); w.Code != 303 {
 		t.Fatal("MID cookie became Owner authority", w.Code)
 	}
@@ -428,7 +478,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	time.Sleep(2100 * time.Millisecond)
 	a, err := q.Claim(ticket.PollSecret, req)
-	if err != nil || a.Reference == "" || !p.validApproval(context.Background(), a) {
+	if err != nil || a.Reference == "" || !p.validApproval(a) {
 		t.Fatal("MID reference invalid", err)
 	}
 	if owned {
@@ -486,6 +536,10 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 				t.Fatal("authorize", start.Code, e)
 			}
 			challenge = loc.Query().Get("code_challenge")
+			if loc.Query().Get("scope") != "offline_access" {
+				t.Fatal("broker did not request sustained authorization")
+			}
+			offline.Store(true)
 			cb := request("GET", mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil, start.Result().Cookies()[0], false)
 			if cb.Code != 303 {
 				t.Fatal("callback", cb.Code)
@@ -504,9 +558,9 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			if show.Code != 200 || len(proof) != 2 {
 				t.Fatal("consent page unavailable", show.Code)
 			}
-			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "proof": {proof[1]}, "decision": {"allow"}}, consent, false)
-			loc, e = url.Parse(approval.Header().Get("Location"))
-			if e != nil || approval.Code != 303 || loc.Query().Get("code") == "" {
+			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "proof": {proof[1]}, "decision": {"allow"}, "device": {"win"}}, consent, false)
+			loc, e = url.Parse(strings.TrimPrefix(approval.Header().Get("Refresh"), "0; url="))
+			if e != nil || approval.Code != 200 || approval.Header().Get("Location") != "" || loc.Query().Get("code") == "" {
 				t.Fatal("consent", approval.Code, e)
 			}
 			result := request("POST", "/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {registration["client_id"].(string)}, "redirect_uri": {"https://client.example/callback"}, "code_verifier": {verifier}, "code": {loc.Query().Get("code")}, "resource": {origin + "/mcp"}}, nil, false)
@@ -520,12 +574,12 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		if len(grants) != 2 {
 			t.Fatal("grant list", len(grants))
 		}
-		if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "Fixture MCP client") || !strings.Contains(w.Body.String(), grants[0].ID) {
+		if w := request("GET", "/pair/authorizations", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "Fixture MCP client") || !strings.Contains(w.Body.String(), grants[0].ID) {
 			t.Fatal("management grant absent", w.Code)
 		}
 		subject.Store("account-foreign")
 		foreign := login(303)
-		if w := request("GET", "/pair/verify", nil, foreign, false); w.Code != 200 || strings.Contains(w.Body.String(), "Fixture MCP client") {
+		if w := request("GET", "/pair/authorizations", nil, foreign, false); w.Code != 200 || strings.Contains(w.Body.String(), "Fixture MCP client") {
 			t.Fatal("foreign grant exposed", w.Code)
 		}
 		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {grants[0].ID}}, foreign, false); w.Code != 404 {
@@ -545,6 +599,9 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
 			t.Fatal("logout", w.Code)
 		}
+		if w := request("GET", "/", nil, cookie, false); w.Code != 200 {
+			t.Fatal("logged-out session must return to public landing", w.Code)
+		}
 		if w := request("POST", "/pair/authorization/revoke", url.Values{"id": {remaining[0].ID}}, cookie, false); w.Code != 403 {
 			t.Fatal("logged-out cookie retained access", w.Code)
 		}
@@ -553,13 +610,51 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		}
 		cookie = login(303)
 	}
+	// The identity provider is unavailable or no longer accepts its session.
+	// Already authenticated local sessions remain valid until logout/expiry.
 	active.Store(false)
-	if p.validApproval(context.Background(), a) {
-		t.Fatal("revoked MID session remained authorized")
+	if w = request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 {
+		t.Fatal("valid local session lost access during upstream failure", w.Code)
+	}
+	if owned {
+		create := url.Values{"name": {"local fixture"}, "days": {"0"}, "device": {"win"}}
+		if w = request("POST", "/pair/pat/create", create, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "cp_pat_") {
+			t.Fatal("PAT creation depends on upstream identity", w.Code)
+		}
+		var patID string
+		for _, grant := range p.broker.Authorizations("account-owner") {
+			if grant.Kind == "pat" {
+				patID = grant.ID
+			}
+		}
+		if patID == "" {
+			t.Fatal("PAT not recorded")
+		}
+		if w = request("POST", "/pair/pat/replace", url.Values{"id": {patID}}, cookie, false); w.Code != 200 {
+			t.Fatal("PAT replacement depends on upstream identity", w.Code)
+		}
+	}
+	// Expire the local session and verify that neither cookie nor a pending
+	// pairing reference can authorize a later operation.
+	p.sessionMu.Lock()
+	for ref, session := range p.sessions {
+		session.expires = time.Now().Add(-time.Second)
+		p.sessions[ref] = session
+	}
+	p.sessionMu.Unlock()
+	if p.validApproval(a) {
+		t.Fatal("expired local session retained approval authority")
 	}
 	if w = request("POST", "/pair/revoke", form, cookie, false); w.Code != 403 {
-		t.Fatal("revoked MID session allowed management", w.Code)
+		t.Fatal("expired local session allowed management", w.Code)
 	}
+	if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
+		t.Fatal("expired session must still allow logout", w.Code)
+	}
+	if w := request("GET", "/", nil, cookie, false); w.Code != 200 {
+		t.Fatal("expired local session survived logout", w.Code)
+	}
+
 	if slot, _ := b.slot("win"); *slot.Pin != "" {
 		t.Fatal("auth fixture changed credential state")
 	}

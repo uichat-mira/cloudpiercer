@@ -70,7 +70,7 @@ func TestConsentProofRequiresVerifiedView(t *testing.T) {
 			t.Fatal("invalid proof or origin accepted")
 		}
 	}
-	if w := submit(proof, origin, ""); w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "error=access_denied") {
+	if w := submit(proof, origin, ""); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Refresh"), "0; url=https://client.example/callback?") || !strings.Contains(w.Header().Get("Refresh"), "error=access_denied") || w.Header().Get("Location") != "" {
 		t.Fatal("verified form did not preserve explicit deny")
 	}
 	if w := submit(proof, origin, ""); w.Code != 403 {

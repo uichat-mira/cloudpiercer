@@ -41,6 +41,11 @@ func device(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		lock, err := lockPairedDevice(*pairedDir)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
 		*addr = "wss://" + strings.TrimPrefix(meta.Origin, "https://") + "/device"
 		*cert = filepath.Join(*pairedDir, "credentials", "device.pem")
 		*key = filepath.Join(*pairedDir, "credentials", "device.key")
@@ -109,12 +114,12 @@ func device(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	cmd, err := dc.Command(ctx, "node", *entry, realHome, realHome)
+	cmd, err := dc.Command(ctx, "node", *entry, realHome, realHome, "")
 	if err != nil {
 		return err
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "cloudpiercer-device", Version: "0.0.1"}, nil)
-	local, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: transport.MaxFrameSize}, nil)
+	local, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd, MaxLineLength: dc.ProviderLineLimit}, nil)
 	if err != nil {
 		return err
 	}

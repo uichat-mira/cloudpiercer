@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,7 +14,22 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
-const timeout = 30 * time.Second
+const (
+	timeout = 30 * time.Second
+	// DC v0.3.5 caps native terminal waits at 50 seconds. Budget up to
+	// 10 seconds for opening a work stream and 5 for result delivery.
+	MaxRequestDuration = 65 * time.Second
+)
+
+func requestTimeout(q request) time.Duration {
+	if q.Method == "call" {
+		switch q.Name {
+		case "start_process", "read_process_output", "interact_with_process":
+			return MaxRequestDuration
+		}
+	}
+	return timeout
+}
 
 type request struct {
 	Method       string          `json:"method"`
@@ -68,7 +81,7 @@ func (p *Provider) catalog(ctx context.Context) ([]*mcp.Tool, error) {
 				seen[tool.Name] = true
 				if p.Generation != "" && (tool.Name == "list_sessions" || tool.Name == "list_searches") {
 					copyTool := *tool
-					copyTool.Description = "List handles issued to this authenticated consumer in the current provider generation. Liveness is not verified."
+					copyTool.Description = "List only this authenticated consumer's current provider sessions; completed process output can remain readable by its original handle."
 					tool = &copyTool
 				}
 				tools = append(tools, tool)
@@ -117,59 +130,62 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 	case "list":
 		tools, err := p.catalog(ctx)
 		if err != nil {
-			return response{Error: err.Error()}
+			return response{Error: "provider catalog: " + err.Error()}
 		}
 		return response{Tools: tools, Generation: p.Generation, ScopedHandles: p.Generation != ""}
 	case "call":
 		if !p.Allowed[q.Name] {
-			return response{Error: "tool not authorized"}
+			return response{Error: "authorization: tool not authorized"}
 		}
 		if p.Generation != "" {
 			if q.Owner == "" {
-				return response{Error: "authenticated consumer required"}
+				return response{Error: "authorization: authenticated consumer required"}
 			}
 			if (handleTool(q.Name) || q.Generation != "") && q.Generation != p.Generation {
-				return response{Error: "missing or stale provider generation; obtain a new handle"}
+				return response{Error: "handle: missing or stale provider generation; obtain a new handle"}
 			}
 			leave, err := p.owned.enter(ctx, q.Name)
 			if err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "resource wait: " + err.Error()}
 			}
 			defer leave()
 			if err := p.owned.checkProcessState(q.Name); err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "handle state: " + err.Error()}
 			}
 			if handleTool(q.Name) {
 				key, err := handleKey(q.Name, q.Arguments)
 				if err != nil {
-					return response{Error: err.Error()}
+					return response{Error: "handle argument: " + err.Error()}
 				}
 				if err = p.owned.check(key, q.Owner); err != nil {
-					return response{Error: err.Error()}
+					return response{Error: "authorization: " + err.Error()}
 				}
 			}
 			if creation(q.Name) {
-				if err := p.owned.reserve(); err != nil {
-					return response{Error: err.Error()}
+				prefix := handlePrefix(q.Name)
+				if err := p.owned.reserve(prefix); err != nil {
+					if q.Name != "start_search" {
+						return response{Error: "resource capacity: " + err.Error()}
+					}
+					// Internal housekeeping, not a grant of list_searches to the caller.
+					if _, refreshErr := p.searchSnapshot(ctx); refreshErr != nil {
+						return response{Error: "resource capacity: search reconciliation unavailable: " + refreshErr.Error()}
+					}
+					if err := p.owned.reserve(prefix); err != nil {
+						return response{Error: "resource capacity: " + err.Error()}
+					}
 				}
-				defer p.owned.release()
+				defer p.owned.release(prefix)
 			}
 			if q.Name == "list_sessions" || q.Name == "list_searches" {
-				prefix := "pid:"
-				if q.Name == "list_searches" {
-					prefix = "search:"
-				}
-				ids := p.owned.list(q.Owner, prefix)
-				sort.Strings(ids)
-				r := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Handles issued to this consumer in this provider generation (liveness not verified): " + strings.Join(ids, ", ")}}, Meta: mcp.Meta{"cloudpiercer/provider_generation": p.Generation}}
-				return response{Result: r}
+				return p.listOwned(ctx, q)
 			}
 		} else if q.Generation != "" {
-			return response{Error: "provider generation unavailable"}
+			return response{Error: "handle: provider generation unavailable"}
 		}
 		if p.Authorize != nil {
 			if err := p.Authorize(q.Name, q.Arguments); err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "local grant check: " + err.Error()}
 			}
 		}
 		params := &mcp.CallToolParams{Name: q.Name, Arguments: q.Arguments}
@@ -184,9 +200,15 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				p.owned.markProcessUncertain()
 			}
 			if err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "provider RPC: " + err.Error()}
 			}
-			return response{Error: "missing provider result"}
+			return response{Error: "provider RPC: missing provider result"}
+		}
+		if p.Generation != "" && q.Name == "get_more_search_results" && r.IsError {
+			key, keyErr := handleKey(q.Name, q.Arguments)
+			if keyErr == nil && nativeText(r) == "Error reading search results: Search session "+key[len("search:"):]+" not found" {
+				p.owned.forgetSearch(key)
+			}
 		}
 		if p.Generation != "" && !r.IsError && creation(q.Name) {
 			key, err := createdKey(q.Name, r)
@@ -194,10 +216,10 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 				if q.Name == "start_process" {
 					p.owned.markProcessUncertain()
 				}
-				return response{Error: err.Error()}
+				return response{Error: "handle creation: " + err.Error()}
 			}
 			if err = p.owned.bind(key, q.Owner); err != nil {
-				return response{Error: err.Error()}
+				return response{Error: "handle creation: " + err.Error()}
 			}
 		}
 		if p.Generation != "" && !r.IsError && handleResult(q.Name) {
@@ -209,21 +231,25 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 		}
 		return response{Result: r}
 	default:
-		return response{Error: "unsupported operation"}
+		return response{Error: "request: unsupported operation"}
 	}
 }
 
 // ServeWork handles one bounded request. The work stream is owned by Device.
 func (p *Provider) ServeWork(ctx context.Context, c net.Conn) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	_ = c.SetDeadline(time.Now().Add(timeout))
-	raw, err := transport.ReadFrame(c, transport.MaxFrameSize)
+	_ = c.SetReadDeadline(time.Now().Add(timeout))
+	raw, err := transport.ReadFrame(c, transport.MaxRequestFrameSize)
 	if err != nil {
 		return
 	}
 	var q request
 	if err := json.Unmarshal(raw, &q); err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout(q))
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	if err := c.SetDeadline(deadline); err != nil || ctx.Err() != nil {
 		return
 	}
 	// Closing the peer work stream is cancellation of this request only.
@@ -242,7 +268,7 @@ func (p *Provider) ServeWork(ctx context.Context, c net.Conn) {
 			return err
 		}
 		if len(b) > transport.MaxFrameSize {
-			b = []byte(`{"error":"provider response exceeds frame limit"}`)
+			b = []byte(`{"error":"resource capacity: provider response exceeds 16 MiB result limit; request smaller pages or batches"}`)
 		}
 		return transport.WriteFrame(c, b, transport.MaxFrameSize)
 	}
@@ -303,38 +329,38 @@ func exchange(ctx context.Context, open OpenFunc, q request) (response, error) {
 	return exchangeProgress(ctx, open, q, nil)
 }
 func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress func(*mcp.ProgressNotificationParams)) (response, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout(q))
 	defer cancel()
 	var r response
 	c, err := open(ctx)
 	if err != nil {
-		return r, err
+		return r, fmt.Errorf("transport open: %w", err)
 	}
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
 	deadline, _ := ctx.Deadline()
 	if err := c.SetDeadline(deadline); err != nil {
-		return r, err
+		return r, fmt.Errorf("transport deadline: %w", err)
 	}
 	b, err := json.Marshal(q)
 	if err != nil {
-		return r, err
+		return r, fmt.Errorf("request encoding: %w", err)
 	}
-	if err := transport.WriteFrame(c, b, transport.MaxFrameSize); err != nil {
-		return r, err
+	if err := transport.WriteFrame(c, b, transport.MaxRequestFrameSize); err != nil {
+		return r, fmt.Errorf("transport write request: %w", err)
 	}
 	for {
 		b, err = transport.ReadFrame(c, transport.MaxFrameSize)
 		if err != nil {
 			if ctx.Err() != nil {
-				return r, ctx.Err()
+				return r, fmt.Errorf("request interrupted: %w", ctx.Err())
 			}
-			return r, err
+			return r, fmt.Errorf("transport read response: %w", err)
 		}
 		r = response{}
 		if err = json.Unmarshal(b, &r); err != nil {
-			return r, err
+			return r, fmt.Errorf("device response decoding: %w", err)
 		}
 		if r.Progress != nil {
 			if progress != nil {
@@ -343,7 +369,7 @@ func exchangeProgress(ctx context.Context, open OpenFunc, q request, progress fu
 			continue
 		}
 		if r.Error != "" {
-			return r, errors.New(r.Error)
+			return r, errors.New("device: " + r.Error)
 		}
 		return r, nil
 	}
@@ -361,7 +387,7 @@ func New(ctx context.Context, open OpenFunc) (*mcp.Server, error) {
 	if r.Generation != "" {
 		return nil, errors.New("managed DC requires explicit registry routing")
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, nil)
 	for _, tool := range r.Tools {
 		if tool == nil || tool.Name == "" || tool.InputSchema == nil {
 			return nil, errors.New("invalid provider tool")
@@ -370,10 +396,10 @@ func New(ctx context.Context, open OpenFunc) (*mcp.Server, error) {
 		s.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			r, err := exchange(ctx, open, request{Method: "call", Name: name, Arguments: req.Params.Arguments})
 			if err != nil {
-				return nil, fmt.Errorf("remote tool: %w", err)
+				return nil, err
 			}
 			if r.Result == nil {
-				return nil, errors.New("missing provider result")
+				return nil, errors.New("device response: missing provider result")
 			}
 			return r.Result, nil
 		})

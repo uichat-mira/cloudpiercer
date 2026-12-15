@@ -3,6 +3,7 @@ package mid
 import (
 	"context"
 	"crypto/sha256"
+	"github.com/uichat-mira/cloudpiercer/internal/secretfile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,8 +27,8 @@ func TestGrantStoreAtomicCommit(t *testing.T) {
 			return nil
 		},
 	}
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
+	dir := filepath.Join(t.TempDir(), "private-state")
+	if err := secretfile.Mkdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "oauth-clients.json")
@@ -65,8 +66,7 @@ func TestGrantStoreAtomicCommit(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"oauth-grants.bin", "oauth-grants.key"} {
-		info, err := os.Stat(filepath.Join(dir, p))
-		if err != nil || info.Mode().Perm() != 0600 {
+		if err := secretfile.CheckPrivate(filepath.Join(dir, p)); err != nil {
 			t.Fatal("private mode", err)
 		}
 	}

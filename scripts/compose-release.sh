@@ -41,17 +41,38 @@ assert ("-mid-config" in c) != ("-registry" in c)
 print(host,addr.split(":")[1],"mid" if "-mid-config" in c else "standalone")
 ')
 test -n "$host" && test -n "$port"
-echo "Pulling verified image $candidate"
-start=$SECONDS
-# Pull before stopping anything. No server build or mutable tag.
-CP_IMAGE="$candidate" timeout --kill-after=10s 180s docker compose --project-directory "$dir" \
-  --env-file "$dir/operator.env" -f "$dir/compose.yml" -p "$project" pull server
-docker image inspect "$candidate" >/dev/null
-echo "IMAGE_PULL_OK seconds=$((SECONDS-start))"
+# The immutable digest is safe to reuse after hosted preflight has fetched
+# and verified it. Never pull again during activation if it is already local.
+if docker image inspect "$candidate" >/dev/null 2>&1; then
+  echo "IMAGE_ALREADY_PRESENT $candidate"
+else
+  echo "Pulling verified image $candidate"
+  start=$SECONDS
+  # GHCR blob downloads can stall on the production network. Bound two
+  # attempts; do not stop the current service on a download failure.
+  pulled=false
+  for attempt in 1 2; do
+    if CP_IMAGE="$candidate" timeout --kill-after=10s 450s docker compose --progress plain --project-directory "$dir" \
+      --env-file "$dir/operator.env" -f "$dir/compose.yml" -p "$project" pull server; then
+      pulled=true
+      break
+    else
+      code=$?
+      echo "IMAGE_PULL_ATTEMPT_FAILED attempt=$attempt exit=$code seconds=$((SECONDS-start))" >&2
+    fi
+    if [[ "$attempt" == 1 ]]; then sleep 5; fi
+  done
+  if [[ "$pulled" != true ]]; then
+    echo 'IMAGE_PULL_FAILED: active service unchanged; inspect target GHCR connectivity' >&2
+    exit "$code"
+  fi
+  docker image inspect "$candidate" >/dev/null
+  echo "IMAGE_PULL_OK seconds=$((SECONDS-start))"
+fi
 [[ "$action" == activate ]] || exit 0
 
 health() {
-  local base="http://127.0.0.1:$port" code bad
+  local phase="${1:-baseline}" base="http://127.0.0.1:$port" code bad
   for _ in $(seq 1 15); do
     code="$(curl --noproxy '*' -s --max-time 2 -H "Host: $host" -o /dev/null -w '%{http_code}' "$base/mcp" || true)"
     if [[ "$code" == 401 ]]; then
@@ -66,7 +87,7 @@ health() {
         [[ "$code" == 401 ]] || return 1
       fi
       if [[ -n "${CP_RELEASE_CHECK:-}" ]]; then
-        "$CP_RELEASE_CHECK" "${CP_RELEASE_CONFIG:?health check configuration}" || return 1
+        "$CP_RELEASE_CHECK" "${CP_RELEASE_CONFIG:?health check configuration}" "$phase" || return 1
       fi
       return 0
     fi
@@ -134,7 +155,7 @@ fi
 compose "$candidate" up -d --no-build --pull never
 cid="$(compose "$candidate" ps -q server)"
 [[ -n "$cid" && "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$cid")" == "$candidate true" ]]
-health
+health candidate
 # The record is the last successfully activated image, not a state backup.
 tmp="$(mktemp "$dir/.image.XXXXXXXX")"
 printf '%s\n' "$candidate" > "$tmp"

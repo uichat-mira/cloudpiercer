@@ -1,0 +1,40 @@
+name: Publish Device candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cloudpiercer-device-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    # An explicit release dispatch on prod is separate from deployment.
+    if: github.ref == 'refs/heads/prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify exact dev CI and prepare release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/prepare-device-release.py "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$RUNNER_TEMP/device-release"
+      - name: Publish versioned public candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="device-$GITHUB_SHA"
+          existing="$(git ls-remote --refs origin "refs/tags/$tag")"
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA"$'\t'"refs/tags/$tag" ]]; then
+            echo "Existing candidate tag points to a different revision" >&2
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Cloudpiercer Device candidate $GITHUB_SHA" \
+            --notes "Phase 1 portable Device candidate from the exact verified source revision. See DEVICE.md and verify SHA256 before installation. Not a stable general-availability release." \
+            "$RUNNER_TEMP/device-release/"*.zip "$RUNNER_TEMP/device-release/"*.sha256

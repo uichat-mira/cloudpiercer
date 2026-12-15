@@ -58,8 +58,8 @@ systemctl is-active --quiet docker
 [[ "$(systemctl is-enabled docker)" == enabled ]]
 timeout 15s docker info --format 'Docker arch={{.Architecture}} CPUs={{.NCPU}} memory={{.MemTotal}}'
 systemctl is-active --quiet caddy
-# Caddy remains unchanged; verify the currently deployed public chain before cutover.
-"$stage/scripts/hosted-smoke.sh" "$cfg"
+# Verify the currently deployed public chain before cutover.
+"$stage/scripts/hosted-smoke.sh" "$cfg" baseline
 dir=/opt/cloudpiercer/compose
 project=cloudpiercer
 tmp="$stage/operator"
@@ -107,7 +107,45 @@ else
   test -x /opt/cloudpiercer/bin/cloudpiercer
   test -f /etc/systemd/system/cloudpiercer.service
 fi
+# Extend only the dedicated site's exact-path matcher; leave the global
+# Caddyfile and every neighboring site unchanged. A failed activation
+# restores the previous site after the Compose rollback.
+site=/etc/caddy/cloudpiercer.caddy
+caddyfile=/etc/caddy/Caddyfile
+test -f "$site" && test ! -L "$site" && test "$(stat -c %u "$site")" = 0
+grep -Fxq 'import /etc/caddy/cloudpiercer.caddy' "$caddyfile"
+python3 "$stage/scripts/prepare-ingress.py" "$site" "$stage/candidate-site"
+if ! cmp -s "$site" "$stage/candidate-site"; then
+  backup="$(mktemp -d /var/backups/cloudpiercer-ingress.XXXXXXXX)"
+  cp -a -- "$site" "$backup/site"
+  install_site() {
+    local source="$1" tmpfile
+    tmpfile="$(mktemp /etc/caddy/.cloudpiercer.XXXXXXXX)" || return 1
+    cp -a -- "$source" "$tmpfile" || return 1
+    chmod --reference="$backup/site" "$tmpfile" || return 1
+    chown --reference="$backup/site" "$tmpfile" || return 1
+    mv -f -- "$tmpfile" "$site"
+  }
+  restore_ingress() {
+    local status=$?
+    trap - EXIT
+    if [[ "$status" != 0 ]]; then
+      if install_site "$backup/site" && caddy validate --config "$caddyfile" --adapter caddyfile >/dev/null && systemctl reload caddy; then
+        echo 'CLOUDPIERCER_INGRESS_ROLLBACK_OK' >&2
+      else
+        echo "Ingress recovery failed; backup: $backup" >&2
+      fi
+    fi
+    exit "$status"
+  }
+  trap restore_ingress EXIT
+  install_site "$stage/candidate-site"
+  caddy validate --config "$caddyfile" --adapter caddyfile
+  systemctl reload caddy
+  echo 'CLOUDPIERCER_EXACT_UI_ROUTES_READY'
+fi
 CP_RELEASE_CHECK="$stage/scripts/hosted-smoke.sh" CP_RELEASE_CONFIG="$cfg" \
   "$stage/scripts/compose-release.sh" activate "$dir" "$project" "$ref" "$native" https
+trap - EXIT
 docker stats --no-stream --format 'Container {{.Name}} CPU={{.CPUPerc}} memory={{.MemUsage}}' \
   "$(CP_IMAGE="$ref" docker compose --project-directory "$dir" --env-file "$dir/operator.env" -f "$dir/compose.yml" -p "$project" ps -q server)"

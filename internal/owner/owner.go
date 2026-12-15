@@ -163,7 +163,7 @@ func (o *Controller) Register(mux *http.ServeMux) {
 	}
 }
 func (o *Controller) page(w http.ResponseWriter, status int, view, notice, secret string) {
-	p := webui.Page{View: view, Title: "实例管理", Hosted: o.app != nil, OwnerEnabled: true, OwnerNotice: notice, OwnerSecret: secret}
+	p := webui.Page{View: view, Title: "实例管理", Hosted: o.app != nil, Managed: o.app != nil && o.app.ManagementUIEnabled(), OwnerEnabled: true, OwnerNotice: notice, OwnerSecret: secret}
 	if o.app != nil && view == "owner-app" {
 		m := o.app.Registration()
 		p.OwnerAppID, p.OwnerOrigin, p.AuthOrigin = m.AppID, m.Origin, m.MIDOrigin
