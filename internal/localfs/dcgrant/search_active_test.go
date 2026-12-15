@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -66,11 +67,11 @@ func TestSearchActiveBegin(t *testing.T) {
 	if r, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{}); !errors.Is(err, fs.ErrInvalid) || r.ID != "" {
 		t.Fatalf("invalid query: %q %v", r.ID, err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "bad.txt"), make([]byte, (1<<20)+1), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "bad.txt"), []byte(strings.Repeat("hit\n", 1025)), 0600); err != nil {
 		t.Fatal(err)
 	}
 	failed, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{Pattern: "hit"})
-	if err != nil || !errors.Is(failed.Wait(), localfs.ErrFileLimit) {
+	if err != nil || !errors.Is(failed.Wait(), localfs.ErrSearchLimit) {
 		t.Fatalf("scan failure: begin=%v wait=%v", err, failed.Wait())
 	}
 	checkGone(t, g, failed.ID)
@@ -149,12 +150,38 @@ func TestSearchActiveStopAndIsolation(t *testing.T) {
 	})
 }
 
+func TestSearchActiveNoImplicitDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g, root := activeGrant(t)
+		run, canceled, release := g.HoldTextScan(t, t.Context(), root)
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		select {
+		case <-canceled:
+			t.Fatal("ordinary search was canceled by a hidden local deadline")
+		default:
+		}
+		page, err := g.GetMoreSearchResults(t.Context(), run.ID, 0, nil)
+		if err != nil || page.IsComplete {
+			t.Fatal(page, err)
+		}
+		release()
+		if err := run.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		page, err = g.GetMoreSearchResults(t.Context(), run.ID, 0, nil)
+		if err != nil || !page.IsComplete || page.TotalMatches != 1 || page.TotalResults != 3 {
+			t.Fatal(page, err)
+		}
+	})
+}
+
 func TestSearchActiveDeadlines(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		delay time.Duration
 	}{
-		{"local", 5 * time.Second}, {"earlier caller", time.Second}, {"caller cancel", 0},
+		{"earlier caller", time.Second}, {"caller cancel", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

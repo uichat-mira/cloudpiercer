@@ -21,7 +21,6 @@ const (
 	maxSearchSessions = 8
 	maxSnapshotRows   = 1024
 	maxSnapshotBytes  = 256 << 10
-	searchScanTimeout = 5 * time.Second
 	searchRetention   = 5 * time.Minute
 )
 
@@ -63,7 +62,7 @@ func waitForSnapshot(run SearchRun, err error) (string, error) {
 }
 
 // BeginFileSearch returns a live session ID. The caller's context remains
-// attached until the scan finishes, subject to the shorter local deadline.
+// attached until the scan finishes or the caller cancels.
 func (g *Grant) BeginFileSearch(ctx context.Context, dir string, query localfs.FileQuery) (SearchRun, error) {
 	return g.beginSearch(ctx, dir, query, nil)
 }
@@ -128,20 +127,16 @@ func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs
 
 	id := "search_" + rand.Text()
 	// Keep the first stop reason even if shutdown arrives before the worker
-	// has finished unwinding. Release the deadline on every exit path.
-	ctx, release := context.WithTimeout(ctx, searchScanTimeout)
+	// has finished unwinding. Ordinary searches have no implicit deadline.
 	ctx, signal := context.WithCancelCause(ctx)
 	scan := &runningSearch{
-		cancel: func(reason error) {
-			signal(reason)
-			release()
-		},
-		done: make(chan struct{}),
+		cancel: signal,
+		done:   make(chan struct{}),
 	}
 	s.running[id] = scan
 	return &searchWork{
 		store: s, files: g.Files, handle: SearchRun{ID: id, scan: scan}, ctx: ctx,
-		dir: strings.Clone(dir), fileQuery: localfs.FileQuery{Pattern: strings.Clone(fileQuery.Pattern), FilePattern: strings.Clone(fileQuery.FilePattern), IncludeHidden: fileQuery.IncludeHidden, CaseSensitive: fileQuery.CaseSensitive, Literal: fileQuery.Literal}, query: query,
+		dir: strings.Clone(dir), fileQuery: localfs.FileQuery{Pattern: strings.Clone(fileQuery.Pattern), FilePattern: strings.Clone(fileQuery.FilePattern), IncludeHidden: fileQuery.IncludeHidden, CaseSensitive: fileQuery.CaseSensitive, Literal: fileQuery.Literal, MaxResults: fileQuery.MaxResults}, query: query,
 	}, nil
 }
 
@@ -180,38 +175,32 @@ func (w *searchWork) finish(snapshot *searchSnapshot, err error) {
 
 func (w *searchWork) scanSnapshot() (*searchSnapshot, error) {
 	var snap searchSnapshot
-	if w.query == nil {
-		files, err := w.files.SearchFileNames(w.ctx, w.dir, w.fileQuery)
-		if err != nil {
-			return nil, err
-		}
-		if len(files) > maxSnapshotRows {
-			return nil, localfs.ErrSearchLimit
-		}
-		snap.matches = len(files)
-		for _, file := range files {
-			snap.rows = append(snap.rows, SearchRow{Type: "file", File: file})
-		}
-	} else {
-		result, err := w.files.SearchText(w.ctx, w.dir, *w.query)
-		if err != nil {
-			return nil, err
-		}
-		if len(result.Rows) > maxSnapshotRows {
-			return nil, localfs.ErrSearchLimit
-		}
-		snap.matches = result.TotalMatches
-		for _, row := range result.Rows {
-			snap.rows = append(snap.rows, SearchRow{Type: "content", File: row.File,
-				Line: row.Line, Match: row.Match, Context: row.Context})
-		}
-	}
 	remaining := maxSnapshotBytes
-	for _, row := range snap.rows {
+	emit := func(row SearchRow) error {
 		remaining -= len(row.File) + len(row.Match)
-		if remaining < 0 {
-			return nil, localfs.ErrSearchLimit
+		if remaining < 0 || len(snap.rows) == maxSnapshotRows {
+			return localfs.ErrSearchLimit
 		}
+		snap.rows = append(snap.rows, row)
+		if !row.Context {
+			snap.matches++
+		}
+		return nil
+	}
+	var err error
+	if w.query == nil {
+		snap.maxResults = w.fileQuery.MaxResults
+		err = w.files.VisitFileNames(w.ctx, w.dir, w.fileQuery, func(file string) error {
+			return emit(SearchRow{Type: "file", File: file})
+		})
+	} else {
+		snap.maxResults = w.query.MaxResults
+		err = w.files.VisitText(w.ctx, w.dir, *w.query, func(row localfs.TextRow) error {
+			return emit(SearchRow{Type: "content", File: row.File, Line: row.Line, Match: row.Match, Context: row.Context})
+		})
+	}
+	if err != nil {
+		return nil, err
 	}
 	return &snap, nil
 }
@@ -248,7 +237,7 @@ func (g *Grant) GetMoreSearchResults(ctx context.Context, id string, offset int,
 		end = start + min(count, total-start)
 	}
 	return SearchPage{
-		IsComplete: true, Rows: slices.Clone(snap.rows[start:end]), TotalMatches: snap.matches,
+		IsComplete: true, MaxResults: snap.maxResults, Rows: slices.Clone(snap.rows[start:end]), TotalMatches: snap.matches,
 		TotalResults: total, ReturnedCount: end - start, HasMoreResults: end < total,
 	}, nil
 }

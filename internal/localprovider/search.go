@@ -40,26 +40,30 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	if err := decode(ctx, req, &a); err != nil {
 		return answer("", err)
 	}
-	if a.Pattern == "" || a.Path == "" || a.ContextLines != nil && *a.ContextLines < 0 {
+	if a.Pattern == "" || a.Path == "" || a.ContextLines != nil && *a.ContextLines < 0 || a.MaxResults != nil && *a.MaxResults < 0 {
 		return answer("", fs.ErrInvalid)
 	}
-	if a.Origin != "llm" || a.MaxResults != nil || a.Timeout != nil || a.EarlyTermination != nil && *a.EarlyTermination {
+	if a.Origin != "llm" || a.Timeout != nil || a.EarlyTermination != nil && *a.EarlyTermination {
 		return answer("", errors.ErrUnsupported)
 	}
 
 	// Finish within the request lifetime. Only dcgrant keeps the snapshot.
 	var id, kind string
+	maxResults := 0
+	if a.MaxResults != nil {
+		maxResults = *a.MaxResults
+	}
 	var err error
 	switch a.Type {
 	case "files":
 		kind = "file"
-		id, err = op.grant.StartFileSearch(ctx, a.Path, localfs.FileQuery{Pattern: a.Pattern, FilePattern: a.FilePattern, IncludeHidden: a.IncludeHidden, CaseSensitive: !a.IgnoreCase, Literal: a.Literal})
+		id, err = op.grant.StartFileSearch(ctx, a.Path, localfs.FileQuery{Pattern: a.Pattern, FilePattern: a.FilePattern, IncludeHidden: a.IncludeHidden, CaseSensitive: !a.IgnoreCase, Literal: a.Literal, MaxResults: maxResults})
 	case "content":
 		kind = "content"
 		id, err = op.grant.StartTextSearch(ctx, a.Path, localfs.TextQuery{
 			Pattern: a.Pattern, FilePattern: a.FilePattern,
 			IncludeHidden: a.IncludeHidden, ContextLines: a.ContextLines,
-			CaseSensitive: !a.IgnoreCase, Literal: a.Literal,
+			CaseSensitive: !a.IgnoreCase, Literal: a.Literal, MaxResults: maxResults,
 		})
 	default:
 		return answer("", fs.ErrInvalid)
@@ -86,7 +90,11 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 			}
 		}
 	}
-	out.WriteString("\n✅ Search completed.")
+	if page != nil {
+		writeSearchEnd(&out, *page)
+	} else {
+		out.WriteString("\n✅ Search completed.")
+	}
 	return answer(out.String(), nil)
 }
 
@@ -152,8 +160,16 @@ func (op operations) page(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 			fmt.Fprintf(&out, "\n📖 More results available. Use get_more_search_results with offset: %d", a.Offset+n)
 		}
 	}
-	out.WriteString("\n✅ Search completed.")
+	writeSearchEnd(&out, page)
 	return answer(out.String(), nil)
+}
+
+func writeSearchEnd(out *strings.Builder, page dcgrant.SearchPage) {
+	if page.MaxResults > 0 && page.TotalMatches >= page.MaxResults {
+		fmt.Fprintf(out, "\nStopped at maxResults (%d): there may be more.", page.MaxResults)
+	} else {
+		out.WriteString("\n✅ Search completed.")
+	}
 }
 
 func writeTotal(out *strings.Builder, page dcgrant.SearchPage) {

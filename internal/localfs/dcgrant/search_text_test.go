@@ -125,7 +125,7 @@ func TestSearchTextBoundaries(t *testing.T) {
 	if _, err := g.SearchText(ctx, ".", q); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled: %v", err)
 	}
-	large := 6
+	negative := -1
 	for _, tc := range []struct {
 		dir   string
 		query localfs.TextQuery
@@ -135,7 +135,7 @@ func TestSearchTextBoundaries(t *testing.T) {
 		{"subdir", q, fs.ErrNotExist},
 		{".", localfs.TextQuery{}, fs.ErrInvalid},
 		{".", localfs.TextQuery{Pattern: strings.Repeat("a", 257)}, fs.ErrInvalid},
-		{".", localfs.TextQuery{Pattern: "needle", ContextLines: &large}, fs.ErrInvalid},
+		{".", localfs.TextQuery{Pattern: "needle", ContextLines: &negative}, fs.ErrInvalid},
 		{".", localfs.TextQuery{Pattern: "needle", FilePattern: "["}, fs.ErrInvalid},
 		{".", localfs.TextQuery{Pattern: "["}, fs.ErrInvalid},
 	} {
@@ -153,9 +153,7 @@ func TestSearchTextLimits(t *testing.T) {
 		content string
 		want    error
 	}{
-		{"file", 1, strings.Repeat("a", (1<<20)+1), localfs.ErrFileLimit},
-		{"bytes across files", 4, strings.Repeat(strings.Repeat("a", 1023)+"\n", 1024), localfs.ErrFileLimit},
-		{"file count", 256, "", localfs.ErrSearchLimit},
+
 		{"rows", 1, strings.Repeat("hit\n", 1024), localfs.ErrSearchLimit},
 		{"output bytes", 1, strings.Repeat("hit\n"+strings.Repeat("b", 120)+"\n", 510), localfs.ErrSearchLimit},
 	} {

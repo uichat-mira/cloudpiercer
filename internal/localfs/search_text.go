@@ -7,9 +7,11 @@
 package localfs
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,12 +24,8 @@ import (
 )
 
 const (
-	maxSearchFiles   = 256
-	maxSearchFile    = 1 << 20
-	maxSearchScan    = 4 << 20
-	maxSearchContext = 5
-	maxSearchRows    = 1024
-	maxSearchOutput  = 256 << 10
+	maxSearchRows   = 1024
+	maxSearchOutput = 256 << 10
 )
 
 var ErrSearchLimit = errors.New("text search exceeds local limit")
@@ -41,6 +39,7 @@ type TextQuery struct {
 	CaseSensitive bool
 	Literal       bool
 	ContextLines  *int
+	MaxResults    int
 }
 
 type TextRow struct {
@@ -55,7 +54,6 @@ type TextResults struct {
 	TotalMatches int // excludes context
 }
 
-// CheckTextSearch validates the grant and options without reading files.
 // CheckTextSearch validates a search target and compiles the same query
 // used by the scan, before assigning a session.
 func (r *Roots) CheckTextSearch(dir string, q TextQuery) error {
@@ -83,7 +81,7 @@ func (r *Roots) textSearchPlan(dir string, q TextQuery) (*os.Root, string, textP
 	if q.ContextLines != nil {
 		plan.window = *q.ContextLines
 	}
-	if plan.window < 0 || plan.window > maxSearchContext || len(q.Pattern) == 0 || len(q.Pattern) > 256 ||
+	if plan.window < 0 || q.MaxResults < 0 || len(q.Pattern) == 0 || len(q.Pattern) > 256 ||
 		!utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
 		return nil, "", plan, fs.ErrInvalid
 	}
@@ -145,15 +143,34 @@ func (p textPlan) selects(relative, name string) bool {
 	return allowed
 }
 
-// SearchText scans regular text files through the existing grant. A binary
-// candidate is not a search failure. Snapshot budgets still bound this slice.
+// SearchText collects results for direct callers, keeping the existing
+// response budget. The scanner itself visits rows incrementally.
 func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextResults, error) {
-	root, rel, plan, err := r.textSearchPlan(dir, q)
+	var result TextResults
+	remaining := maxSearchOutput
+	err := r.VisitText(ctx, dir, q, func(row TextRow) error {
+		remaining -= len(row.File) + len(row.Match)
+		if remaining < 0 || len(result.Rows) == maxSearchRows {
+			return ErrSearchLimit
+		}
+		result.Rows = append(result.Rows, row)
+		if !row.Context {
+			result.TotalMatches++
+		}
+		return nil
+	})
 	if err != nil {
 		return TextResults{}, err
 	}
-	scan := textScan{term: plan.term, window: plan.window, remaining: maxSearchOutput}
-	files, budget := maxSearchFiles, maxSearchScan
+	return result, nil
+}
+
+func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit func(TextRow) error) error {
+	root, rel, plan, err := r.textSearchPlan(dir, q)
+	if err != nil {
+		return err
+	}
+	scan := textScan{term: plan.term, window: plan.window, maxMatches: q.MaxResults, emit: emit}
 	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || plan.positive}
 	err = walkSearchTarget(ctx, root, rel, visible, func(child, name string) error {
 		relative, err := filepath.Rel(rel, child)
@@ -166,84 +183,211 @@ func (r *Roots) SearchText(ctx context.Context, dir string, q TextQuery) (TextRe
 		if !plan.selects(filepath.ToSlash(relative), name) {
 			return nil
 		}
-		if files == 0 {
-			return ErrSearchLimit
-		}
-		files--
-		data, err := readRegular(ctx, root, child, min(maxSearchFile, budget))
-		if err != nil {
-			return err
-		}
-		budget -= len(data)
-		if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-			return nil
-		}
-		return scan.file(ctx, filepath.ToSlash(child), data)
+		return scan.file(ctx, root, child)
 	})
-	if err != nil {
-		return TextResults{}, err
+	if errors.Is(err, errSearchSatisfied) {
+		return nil
 	}
+	return err
+}
+
+// Keep the original regular-file and identity checks, but stream the
+// data instead of imposing read_file's whole-file size limit.
+func openSearchFile(ctx context.Context, root *os.Root, name string) (*os.File, error) {
 	if err := ctx.Err(); err != nil {
-		return TextResults{}, err
+		return nil, err
 	}
-	return scan.results, nil
+	before, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, errors.ErrUnsupported
+	}
+	f, err := root.OpenFile(name, regularFlags, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(before, info) {
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fs.ErrInvalid
+	}
+	return f, nil
+}
+
+// Keep the existing binary exclusion contract without allocating a whole
+// file. Carry an incomplete UTF-8 rune over the read boundary.
+func isSearchText(ctx context.Context, f *os.File) (bool, error) {
+	buf := make([]byte, 64*1024+utf8.UTFMax)
+	carry := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		n, err := f.Read(buf[carry:])
+		if err != nil && err != io.EOF {
+			return false, err
+		}
+		data := buf[:carry+n]
+		if bytes.IndexByte(data, 0) >= 0 {
+			return false, nil
+		}
+		end := len(data)
+		if err != io.EOF {
+			start := max(0, end-(utf8.UTFMax-1))
+			for i := end - 1; i >= start; i-- {
+				if utf8.RuneStart(data[i]) {
+					if !utf8.FullRune(data[i:]) {
+						end = i
+					}
+					break
+				}
+			}
+		}
+		if !utf8.Valid(data[:end]) {
+			return false, nil
+		}
+		carry = copy(buf, data[end:])
+		if err == io.EOF {
+			if carry != 0 {
+				return false, nil
+			}
+			_, err = f.Seek(0, io.SeekStart)
+			return err == nil, err
+		}
+		if n == 0 {
+			return false, io.ErrNoProgress
+		}
+	}
+}
+
+// One line is the largest matching unit. The current explicit limit is
+// the upstream V8 max string length / 2 (64-bit Node); a longer line is
+// a reported error until the skipped-line outcome is ported.
+const maxSearchLineBytes = 268435440
+
+func readSearchLine(ctx context.Context, r *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		part, err := r.ReadSlice('\n')
+		if len(part) > maxSearchLineBytes-len(line) {
+			return nil, ErrSearchLimit
+		}
+		if err == bufio.ErrBufferFull {
+			line = append(line, part...)
+			continue
+		}
+		if len(line) == 0 {
+			line = part
+		} else {
+			line = append(line, part...)
+		}
+		return bytes.TrimSuffix(line, []byte{'\n'}), err
+	}
 }
 
 type textScan struct {
-	term      *regexp.Regexp
-	window    int
-	remaining int
-	results   TextResults
+	term                        *regexp.Regexp
+	window, maxMatches, matches int
+	emit                        func(TextRow) error
 }
 
-func (s *textScan) file(ctx context.Context, file string, data []byte) error {
-	// Retain only unreported leading context. A match resets the trailing
-	// window, so adjacent matches never duplicate a row or cross files.
-	var pending [maxSearchContext][]byte
-	count, trailing := 0, 0
-	for n := 1; len(data) != 0; n++ {
-		if err := ctx.Err(); err != nil {
+func (s *textScan) file(ctx context.Context, root *os.Root, child string) error {
+	f, err := openSearchFile(ctx, root, child)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	text, err := isSearchText(ctx, f)
+	if err != nil || !text {
+		return err
+	}
+	file := filepath.ToSlash(child)
+	reader := bufio.NewReaderSize(f, 64*1024)
+	// Compact context previews are enough to render the original response.
+	// The buffer bound is the existing result budget, not a five-line cap.
+	// If requested context would exceed that budget, fail explicitly.
+	capRows := min(s.window, maxSearchRows+1)
+	pending := make([]TextRow, 0, min(capRows, 64))
+	head, count, trailing := 0, 0, 0
+	for n := 1; ; n++ {
+		line, err := readSearchLine(ctx, reader)
+		if err != nil && err != io.EOF {
 			return err
 		}
-		line, rest, _ := bytes.Cut(data, []byte{'\n'})
-		data = rest
-		if indices := s.term.FindIndex(line); indices != nil {
+		if err == io.EOF && len(line) == 0 {
+			break
+		}
+		if !utf8.Valid(line) || bytes.IndexByte(line, 0) >= 0 {
+			return fs.ErrInvalid
+		}
+		capped := s.maxMatches > 0 && s.matches >= s.maxMatches
+		if capped && trailing == 0 {
+			return errSearchSatisfied
+		}
+		indices := s.term.FindIndex(line)
+		if !capped && indices != nil {
+			if count > len(pending) {
+				return ErrSearchLimit
+			}
+			for i := 0; i < len(pending); i++ {
+				if err := s.emit(pending[(head+i)%len(pending)]); err != nil {
+					return err
+				}
+			}
+			pending = pending[:0]
+			head, count = 0, 0
 			match := line[indices[0]:indices[1]]
 			if len(match) == 0 {
 				match = line
 			}
-			for i, prev := range pending[:count] {
-				if err := s.add(file, n-count+i, prev, true); err != nil {
-					return err
-				}
-			}
-			if err := s.add(file, n, match, false); err != nil {
+			if err := s.emit(TextRow{File: file, Line: n, Match: searchPreview(match, false)}); err != nil {
 				return err
 			}
-			count, trailing = 0, s.window
+			s.matches++
+			trailing = s.window
+			if s.maxMatches > 0 && s.matches >= s.maxMatches && trailing == 0 {
+				return errSearchSatisfied
+			}
 		} else if trailing > 0 {
-			if err := s.add(file, n, line, true); err != nil {
+			if err := s.emit(TextRow{File: file, Line: n, Match: searchPreview(line, true), Context: true}); err != nil {
 				return err
 			}
 			trailing--
-		} else if s.window > 0 {
-			if count == s.window {
-				copy(pending[:], pending[1:count])
-				count--
+			if capped && trailing == 0 {
+				return errSearchSatisfied
 			}
-			pending[count] = line
-			count++
+		} else if capRows > 0 {
+			row := TextRow{File: file, Line: n, Match: searchPreview(line, true), Context: true}
+			count = min(s.window, count+1)
+			if len(pending) < capRows {
+				pending = append(pending, row)
+			} else {
+				pending[head] = row
+				head = (head + 1) % capRows
+			}
 		}
+		if err == io.EOF {
+			break
+		}
+	}
+	if s.maxMatches > 0 && s.matches >= s.maxMatches {
+		return errSearchSatisfied
 	}
 	return nil
 }
 
-func (s *textScan) add(file string, line int, text []byte, contextLine bool) error {
+func searchPreview(text []byte, contextLine bool) string {
 	if contextLine {
 		text = bytes.TrimSpace(text)
 	}
-	// DC retains 100 UTF-16 units plus one to indicate more. Keep a valid
-	// UTF-8 prefix even if the last rune would straddle the boundary.
 	units := 0
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRune(text[i:])
@@ -254,13 +398,5 @@ func (s *textScan) add(file string, line int, text []byte, contextLine bool) err
 		}
 		i += size
 	}
-	s.remaining -= len(file) + len(text)
-	if s.remaining < 0 || len(s.results.Rows) == maxSearchRows {
-		return ErrSearchLimit
-	}
-	s.results.Rows = append(s.results.Rows, TextRow{File: file, Line: line, Match: string(text), Context: contextLine})
-	if !contextLine {
-		s.results.TotalMatches++
-	}
-	return nil
+	return string(text)
 }

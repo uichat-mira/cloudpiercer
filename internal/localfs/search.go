@@ -9,10 +9,12 @@ package localfs
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -25,6 +27,7 @@ var filenameExtension = regexp.MustCompile(`\.[a-zA-Z0-9]+$`)
 // filePattern narrows the main filename glob rather than broadening it.
 type FileQuery struct {
 	Pattern, FilePattern                  string
+	MaxResults                            int
 	IncludeHidden, CaseSensitive, Literal bool
 }
 
@@ -45,7 +48,7 @@ func (r *Roots) fileSearchPlan(dir string, q FileQuery) (*os.Root, string, fileP
 	if err != nil {
 		return nil, "", plan, err
 	}
-	if q.Pattern == "" || len(q.Pattern) > 255 || !utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
+	if q.MaxResults < 0 || q.Pattern == "" || len(q.Pattern) > 255 || !utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
 		return nil, "", plan, fs.ErrInvalid
 	}
 	name := q.Pattern
@@ -107,27 +110,17 @@ func (p filePlan) selects(relative, name string) bool {
 	return !hasInclude || include
 }
 
-// SearchFileNames uses the same rooted walker as content search.
+// SearchFileNames collects the scanner's results for direct callers. The
+// visitor is also the publication boundary for the search session.
 func (r *Roots) SearchFileNames(ctx context.Context, dir string, q FileQuery) ([]string, error) {
-	root, rel, plan, err := r.fileSearchPlan(dir, q)
-	if err != nil {
-		return nil, err
-	}
 	var matches []string
 	remaining := maxText
-	err = walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(child, name string) error {
-		relative, err := filepath.Rel(rel, child)
-		if err != nil {
-			return err
-		}
-		if !plan.selects(filepath.ToSlash(relative), name) {
-			return nil
-		}
-		remaining -= len(child)
+	err := r.VisitFileNames(ctx, dir, q, func(name string) error {
+		remaining -= len(name)
 		if remaining < 0 {
 			return errListLimit
 		}
-		matches = append(matches, filepath.ToSlash(child))
+		matches = append(matches, name)
 		return nil
 	})
 	if err != nil {
@@ -136,50 +129,90 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir string, q FileQuery) ([
 	return matches, nil
 }
 
+var errSearchSatisfied = errors.New("requested search result count reached")
+
+func (r *Roots) VisitFileNames(ctx context.Context, dir string, q FileQuery, emit func(string) error) error {
+	root, rel, plan, err := r.fileSearchPlan(dir, q)
+	if err != nil {
+		return err
+	}
+	matches := 0
+	err = walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(child, name string) error {
+		relative, err := filepath.Rel(rel, child)
+		if err != nil {
+			return err
+		}
+		if !plan.selects(filepath.ToSlash(relative), name) {
+			return nil
+		}
+		if err := emit(filepath.ToSlash(child)); err != nil {
+			return err
+		}
+		matches++
+		if q.MaxResults > 0 && matches >= q.MaxResults {
+			return errSearchSatisfied
+		}
+		return nil
+	})
+	if errors.Is(err, errSearchSatisfied) {
+		return nil
+	}
+	return err
+}
+
 type searchVisibility struct{ dirs, files bool }
 
 // Walk a validated directory or explicit file under the existing pinned root.
 func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, visit func(child, name string) error) error {
-	l := listing{root: root, remaining: maxEntries}
-	var walk func(string, int) error
-	walk = func(parent string, depth int) error {
-		if depth > maxDepth {
-			return errListLimit
-		}
-		names, err := l.read(ctx, parent)
+	var walk func(string) error
+	walk = func(parent string) error {
+		dir, err := root.OpenFile(parent, dirFlags, 0)
 		if err != nil {
 			return err
 		}
-		for _, name := range names {
+		defer dir.Close()
+		for {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if !utf8.ValidString(name) || strings.ContainsAny(name, "\r\n") {
-				return errors.ErrUnsupported
-			}
-			child := filepath.Join(parent, name)
-			info, err := root.Lstat(child)
-			if err != nil {
-				return err
-			}
-			hidden, skip := searchEntry(name, info)
-			if skip {
-				continue
-			}
-			switch {
-			case info.IsDir():
-				if includeHidden.dirs || !hidden {
-					if err := walk(child, depth+1); err != nil {
+			names, readErr := dir.Readdirnames(128)
+			slices.Sort(names)
+			for _, name := range names {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if !utf8.ValidString(name) || strings.ContainsAny(name, "\r\n") {
+					return errors.ErrUnsupported
+				}
+				child := filepath.Join(parent, name)
+				info, err := root.Lstat(child)
+				if err != nil {
+					return err
+				}
+				hidden, skip := searchEntry(name, info)
+				if skip {
+					continue
+				}
+				switch {
+				case info.IsDir():
+					if includeHidden.dirs || !hidden {
+						if err := walk(child); err != nil {
+							return err
+						}
+					}
+				case info.Mode().IsRegular() && (includeHidden.files || !hidden):
+					if err := visit(child, name); err != nil {
 						return err
 					}
 				}
-			case info.Mode().IsRegular() && (includeHidden.files || !hidden):
-				if err := visit(child, name); err != nil {
-					return err
-				}
+			}
+			if readErr == io.EOF {
+				return nil
+			}
+			if readErr != nil {
+				return readErr
 			}
 		}
-		return nil
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -189,7 +222,7 @@ func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeH
 		return err
 	}
 	if info.IsDir() {
-		return walk(start, 1)
+		return walk(start)
 	}
 	if !info.Mode().IsRegular() {
 		return errors.ErrUnsupported

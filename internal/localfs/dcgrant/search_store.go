@@ -20,6 +20,7 @@ type SearchPage struct {
 	Rows                                      []SearchRow
 	TotalMatches, TotalResults, ReturnedCount int
 	IsComplete, HasMoreResults                bool
+	MaxResults                                int
 }
 
 // SearchRun reports completion without granting access to rows or cancellation.
@@ -47,10 +48,11 @@ type runningSearch struct {
 }
 
 type searchSnapshot struct {
-	rows    []SearchRow
-	matches int
-	expires time.Time
-	timer   *time.Timer
+	rows       []SearchRow
+	matches    int
+	maxResults int
+	expires    time.Time
+	timer      *time.Timer
 }
 
 // Each prepared grant owns its store. Checking owner also rejects a shallow
