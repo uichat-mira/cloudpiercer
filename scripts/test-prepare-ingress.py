@@ -15,7 +15,7 @@ old = """cloud-piercer.tomzlab.cn {
 }
 """
 new = prepare(old)
-assert new == old.replace("/other-existing\n", "/other-existing /download /connect /self-host /pair/connection /pair/authorizations /pair/settings /pair/pat/create /pair/pat/replace /pair/authorization/list /brand/cloudpiercer/copy.js /brand/cloudpiercer/mira-organization.png /brand/cloudpiercer/favicon.svg /brand/cloudpiercer/favicon.ico /brand/cloudpiercer/apple-touch-icon.png\n")
+assert new == old.replace("/other-existing\n", "/other-existing /install.sh /install.ps1 /install.cjs /download /connect /self-host /pair/connection /pair/authorizations /pair/settings /pair/pat/create /pair/pat/replace /pair/authorization/list /brand/cloudpiercer/copy.js /brand/cloudpiercer/mira-organization.png /brand/cloudpiercer/favicon.svg /brand/cloudpiercer/favicon.ico /brand/cloudpiercer/apple-touch-icon.png\n")
 assert prepare(new) == new
 for invalid in [old.replace("18444", "18445"), old.replace(" /owner ", " "),
                 old.replace(" /other-existing", " /*"), old + "\nother.example {}\n",

@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-NEW_ROUTES = ("/download", "/connect", "/self-host", "/pair/connection", "/pair/authorizations", "/pair/settings", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list", "/brand/cloudpiercer/copy.js", "/brand/cloudpiercer/mira-organization.png", "/brand/cloudpiercer/favicon.svg", "/brand/cloudpiercer/favicon.ico", "/brand/cloudpiercer/apple-touch-icon.png")
+NEW_ROUTES = ("/install.sh", "/install.ps1", "/install.cjs", "/download", "/connect", "/self-host", "/pair/connection", "/pair/authorizations", "/pair/settings", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list", "/brand/cloudpiercer/copy.js", "/brand/cloudpiercer/mira-organization.png", "/brand/cloudpiercer/favicon.svg", "/brand/cloudpiercer/favicon.ico", "/brand/cloudpiercer/apple-touch-icon.png")
 BASE_ROUTES = {"/", "/mcp", "/device", "/pair/verify", "/auth/login",
                "/auth/callback", "/owner", "/pair/authorization/revoke"}
 

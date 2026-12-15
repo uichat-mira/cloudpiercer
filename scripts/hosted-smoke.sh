@@ -27,6 +27,10 @@ if [[ "$phase" == candidate ]]; then
   status /pair/authorizations 303
   status /pair/settings 303
   status /download 200
+  for installer in /install.sh /install.ps1 /install.cjs; do
+    status "$installer" 200
+    fetch -f "$origin$installer" | grep -F "Cloudpiercer" >/dev/null
+  done
   status /connect 200
   status /self-host 200
   for asset in favicon.svg favicon.ico apple-touch-icon.png mira-organization.png copy.js; do
