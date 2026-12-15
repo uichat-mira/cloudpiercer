@@ -3,8 +3,9 @@
 package localprocess
 
 import (
-	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 	"sync"
+
+	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 )
 
 type publication struct {

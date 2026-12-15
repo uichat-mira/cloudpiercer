@@ -190,12 +190,9 @@ func (p *Process) Send(ctx context.Context, input string) error {
 	if !stop() {
 		<-done
 	}
-	resetErr := p.input.SetWriteDeadline(time.Time{})
-	// A successful write can make the child exit before deadline cleanup.
-	// That does not undo the input or justify a retry.
-	if err == nil && errors.Is(resetErr, os.ErrClosed) {
-		resetErr = nil
-	}
+	// Send is the sole serialized input writer. The next Send installs
+	// its own deadline, so resetting it after delivery is unnecessary and
+	// can race the child's natural exit closing this endpoint.
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -203,5 +200,5 @@ func (p *Process) Send(ctx context.Context, input string) error {
 		// The kernel deadline can fire just before the context timer runs.
 		return context.DeadlineExceeded
 	}
-	return errors.Join(err, resetErr)
+	return err
 }
