@@ -151,22 +151,27 @@ try{
 for(const [username,width] of [["rel032-alice",1280],["rel032-bob",390]]){
  const c=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height:844}});
  const page=await c.newPage();await page.goto(origin);
- await page.getByRole("link",{name:"登录",exact:true}).click();
+ await page.locator(".nav-drawer-trigger").click();
+ await page.locator("#nav-drawer").getByRole("link",{name:"登录",exact:true}).click();
  await page.locator('input[name="username"]').fill(username);
  await page.locator('input[name="password"]').fill("local fixture password only");
  await page.locator('button[type="submit"]').click();
  await page.waitForURL(origin+"/pair/verify",{timeout:15000});
- assert.equal(await page.locator(".acct__name").textContent(),username);
+ assert.equal(await page.locator(".topbar .account-name").textContent(),username);
  for(const path of ["/","/download","/connect","/self-host"]){
   await page.goto(origin+path);
-  assert.equal(await page.locator(".pub-account-name").textContent(),username);
+  await page.locator(".nav-drawer-trigger").click();
+  assert.equal(await page.locator("#nav-drawer .drawer-account strong").textContent(),username);
+  await page.keyboard.press("Escape");
  }
  await page.goto(origin+"/pair/settings");
  assert.equal(await page.locator(".settings").getByText(username,{exact:true}).count(),1);
+ await page.locator(".nav-drawer-trigger").click();
  assert.equal(await page.getByRole("link",{name:"管理 Mira ID"}).getAttribute("href"),issuer+"/account");
  await page.getByRole("button",{name:"退出",exact:true}).click();
- await page.getByRole("link",{name:"登录",exact:true}).waitFor();
- assert.equal(await page.locator(".pub-account-name").count(),0);
+ await page.locator(".nav-drawer-trigger").click();
+ await page.locator("#nav-drawer").getByRole("link",{name:"登录",exact:true}).waitFor();
+ assert.equal(await page.locator(".account-name").count(),0);
  console.log("ACTUAL_MID_PKCE_PROFILE_LOGIN_LOGOUT_OK",username,width);
  await c.close();
 }

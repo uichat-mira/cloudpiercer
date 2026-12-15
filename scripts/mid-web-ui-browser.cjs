@@ -7,6 +7,13 @@ const [origin, issuer, code, out] = process.argv.slice(2);
     for (const [width,height,scheme,account] of [[390,844,"light","browser-owner"],[1280,900,"dark","browser-owner"],[430,932,"dark","browser-owner"],[320,740,"light","browser-empty"]]) {
       const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height},colorScheme:scheme});
       const page=await context.newPage();
+      const drawer=page.locator("#nav-drawer");
+      const trigger=page.locator(".nav-drawer-trigger");
+      const openDrawer=async()=>{await trigger.click(); await drawer.waitFor(); assert.equal(await drawer.evaluate(el=>el.matches(":popover-open")),true);};
+      const closeDrawer=async()=>{await page.keyboard.press("Escape"); await drawer.waitFor({state:"hidden"}); assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);};
+      const login=async()=>{await openDrawer(); await drawer.getByRole("link",{name:"登录",exact:true}).click();};
+      const devices=async()=>{await openDrawer(); await drawer.getByRole("link",{name:"我的设备",exact:true}).click();};
+      const logout=async()=>{await openDrawer(); await drawer.getByRole("button",{name:"退出",exact:true}).click(); await openDrawer(); await drawer.getByRole("link",{name:"登录",exact:true}).waitFor(); await closeDrawer();};
       const checkLayout=async()=>{
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"horizontal overflow");
         assert.equal(await page.locator(".brand img:visible").first().evaluate(el=>el.complete && el.naturalWidth===32),true);
@@ -15,8 +22,25 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         await page.goto(origin+route);
         await page.getByRole("heading",{name:heading,exact:true}).waitFor();
         await checkLayout();
-        assert.equal(await page.locator(".pubnav__actions").getByRole("link",{name:"登录",exact:true}).getAttribute("href"),"/pair/verify");
-        assert.equal(await page.locator(".mira-credit img").evaluate(el=>el.complete&&el.naturalWidth>0),true);
+        await openDrawer();
+        assert.equal(await drawer.getByRole("link",{name:"登录",exact:true}).getAttribute("href"),"/pair/verify");
+        for(const label of ["下载","连接方法","私有化部署","实例管理员入口"]) await drawer.getByRole("link",{name:label,exact:true}).waitFor();
+        if(width<960) {
+          assert.equal(await page.locator(".pubnav__links").isVisible(),false);
+          assert.equal(await page.locator(".pubnav").evaluate(el=>Math.round(el.getBoundingClientRect().height)),60);
+          assert.equal(await page.locator(".pubnav .theme-toggle").isVisible(),true);
+        }
+        assert.equal(await page.locator(".pubfoot").textContent(),"Developed by Tomz · Mira Organization");
+        if(route==="/download") await page.screenshot({path:out+"/public-drawer-"+width+".png"});
+        if(route==="/download") {
+          await page.mouse.click(8,Math.floor(height/2));
+          await drawer.waitFor({state:"hidden"});
+          await openDrawer();
+          await drawer.getByRole("button",{name:"关闭菜单"}).click();
+          await drawer.waitFor({state:"hidden"});
+          await openDrawer();
+        }
+        await closeDrawer();
         const assetURLs=await page.locator('link[rel="stylesheet"],link[rel="icon"],link[rel="apple-touch-icon"],script[src]').evaluateAll(els=>els.map(el=>el.href||el.src));
         for(const url of assetURLs) assert.equal((await context.request.get(url)).status(),200,url);
         await page.screenshot({path:out+"/hosted-"+route.slice(1)+"-"+width+".png",fullPage:true});
@@ -24,12 +48,12 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.goto(origin);
       await checkLayout();
       await page.screenshot({path:out+"/hosted-home-"+width+".png",fullPage:true});
-      await page.getByRole("link",{name:"登录",exact:true}).click();
+      await login();
       await page.getByRole("link",{name:account,exact:true}).click();
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       assert.equal(new URL(page.url()).pathname,"/pair/verify");
       await checkLayout();
-      assert.equal(await page.locator(".acct__name").textContent(),"display-"+account);
+      assert.equal(await page.locator(".topbar .account-name").textContent(),"display-"+account);
       if(account==="browser-owner"){
         assert.equal(await page.locator("#devices .status.online").count(),1);
         assert.equal(await page.getByText("离线",{exact:true}).count(),1);
@@ -40,17 +64,21 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         await page.getByRole("link",{name:"安装客户端",exact:true}).last().click();
         await page.getByRole("heading",{name:"下载穿云客户端"}).waitFor();
         assert.equal(new URL(page.url()).pathname,"/download");
-        await page.locator(".pubnav__actions").getByRole("link",{name:"我的设备",exact:true}).click();
+        await devices();
         await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       }
-      await page.screenshot({path:out+"/hosted-devices-"+width+".png",fullPage:true});
+      assert.equal(await drawer.evaluate(el=>el.matches(":popover-open")),false);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await page.screenshot({path:out+"/hosted-devices-"+width+".png",fullPage:true,animations:"disabled"});
       for (const route of ["/download","/connect","/self-host","/?utm_source=browser"]) {
         await page.goto(origin+route); await checkLayout();
-        assert.equal(await page.locator(".pubnav__actions").getByRole("link",{name:"登录",exact:true}).count(),0);
-        await page.locator(".pubnav__actions").getByRole("button",{name:"退出",exact:true}).waitFor();
-        assert.equal(await page.locator(".pub-account-name").textContent(),"display-"+account);
+        await openDrawer();
+        assert.equal(await drawer.getByRole("link",{name:"登录",exact:true}).count(),0);
+        await drawer.getByRole("button",{name:"退出",exact:true}).waitFor();
+        assert.equal(await drawer.locator(".drawer-account strong").textContent(),"display-"+account);
+        await closeDrawer();
       }
-      await page.locator(".pubnav__actions").getByRole("link",{name:"我的设备",exact:true}).click();
+      await devices();
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       assert.equal(await page.locator("#connection,#authorizations,#download").count(),0);
       await page.getByRole("link",{name:"MCP 接入",exact:true}).click();
@@ -81,7 +109,13 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.getByRole("link",{name:"设置",exact:true}).first().click();
       await checkLayout();
       assert.deepEqual(await rect(".settings"),connectionRect);
-      await page.getByRole("link",{name:"管理 Mira ID"}).waitFor();
+      assert.equal(await page.locator(".settings").getByRole("link",{name:"管理 Mira ID"}).count(),0);
+      await openDrawer();
+      assert.equal(await drawer.getByRole("link",{name:"管理 Mira ID"}).getAttribute("href"),issuer+"/account");
+      assert.equal(await drawer.getByRole("link",{name:"实例管理员入口"}).count(),1);
+      assert.equal(await page.locator(".topbar__title,.owner-link").count(),0);
+      await page.screenshot({path:out+"/account-drawer-"+width+".png"});
+      await closeDrawer();
       assert.equal(await page.locator(".settings").getByText("display-"+account,{exact:true}).count(),1);
       await page.screenshot({path:out+"/hosted-settings-"+width+".png",fullPage:true});
       await page.getByRole("link",{name:"授权",exact:true}).click();
@@ -156,9 +190,10 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.getByRole("heading",{name:"确认设备 · fixture-new"}).waitFor();
       await checkLayout();
       await page.screenshot({path:out+"/hosted-pairing-"+width+".png",fullPage:true});
-      await page.getByRole("link",{name:"实例管理员入口",exact:true}).click();
+      await openDrawer();
+      await drawer.getByRole("link",{name:"实例管理员入口",exact:true}).click();
       await page.getByRole("heading",{name:"初始化实例"}).waitFor();
-      await page.locator(".pubnav__actions").getByRole("link",{name:"登录",exact:true}).click();
+      await login();
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       if(account==="browser-empty"){
         assert.equal((await context.request.post(issuer+"/fixture/revoke-empty")).status(),204);
@@ -166,14 +201,12 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         // will still require valid upstream authentication.
         assert.equal((await context.request.get(origin+"/pair/verify")).status(),200);
         await page.getByRole("link",{name:"设置",exact:true}).first().click();
-        await page.getByRole("button",{name:"退出",exact:true}).click();
-        await page.getByRole("link",{name:"登录",exact:true}).waitFor();
+        await logout();
         const rejected=await context.request.post(origin+"/pair/approve",{headers:{Origin:origin},form:{code}});
         assert.equal(rejected.status(),403);
       } else {
         await page.goto(origin+"/self-host");
-        await page.locator(".pubnav__actions").getByRole("button",{name:"退出",exact:true}).click();
-        await page.getByRole("link",{name:"登录",exact:true}).waitFor();
+        await logout();
       }
       console.log("HOSTED_BROWSER_LOGIN_RETURN_ISOLATION_PAIRING_OWNER_LOGOUT_OK",width,scheme,account);
       await context.close();

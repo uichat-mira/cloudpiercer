@@ -164,7 +164,7 @@ func TestProductNavigation(t *testing.T) {
 		return w.Body.String()
 	}
 	home := render(Page{View: "home", Hosted: true, Managed: true, OwnerEnabled: true})
-	for _, want := range []string{"href=\"/pair/verify\">登录</a>", "登录", "安装客户端", "下载客户端", "实例管理员入口", "/download"} {
+	for _, want := range []string{"href=\"/pair/verify\">登录</a>", "登录", "下载客户端", "实例管理员入口", "/download"} {
 		if !strings.Contains(home, want) {
 			t.Fatalf("missing home entry %q", want)
 		}
@@ -273,19 +273,42 @@ func TestPublicSelfHost(t *testing.T) {
 }
 
 func TestOrganizationCredit(t *testing.T) {
-	mux := http.NewServeMux()
-	Register(mux, Page{}, nil)
 	w := httptest.NewRecorder()
-	Render(w, 200, Page{View: "home"})
-	for _, want := range []string{"Mira Organization", "https://github.com/uichat-mira", "/brand/cloudpiercer/mira-organization.png"} {
-		if !strings.Contains(w.Body.String(), want) {
-			t.Fatalf("missing %q", want)
+	Render(w, 200, Page{View: "home", OwnerEnabled: true})
+	body := w.Body.String()
+	_, foot, ok := strings.Cut(body, `<footer class="pubfoot">`)
+	if !ok {
+		t.Fatal("footer missing")
+	}
+	foot, _, _ = strings.Cut(foot, "</footer>")
+	if foot != `<a href="https://github.com/uichat-mira" target="_blank" rel="noopener noreferrer">Developed by Tomz · Mira Organization</a>` {
+		t.Fatal("footer must only contain the developer credit", foot)
+	}
+}
+
+func TestSharedAccountDrawer(t *testing.T) {
+	for _, section := range []string{"", "connection", "authorizations", "settings", "pairing"} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: "manage", Section: section, Title: "fixture title", Hosted: true, Managed: true, SignedIn: true, OwnerEnabled: true, Account: "真实账户", AuthOrigin: "https://mid.example", DelegationEnabled: true})
+		body := w.Body.String()
+		for _, want := range []string{`popovertarget="nav-drawer"`, `class="account-name">真实账户`, `href="https://mid.example/account"`, `action="/pair/logout"`, `aria-label="移动端导航"`} {
+			if !strings.Contains(body, want) {
+				t.Fatal(section, want)
+			}
+		}
+		if strings.Count(body, `href="/owner"`) != 1 || strings.Count(body, `action="/pair/logout"`) != 1 || strings.Contains(body, "topbar__title") || strings.Contains(body, "owner-link") {
+			t.Fatal("duplicate navigation", section)
 		}
 	}
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Managed: true, Account: "local-user"})
+	if strings.Contains(w.Body.String(), `action="/pair/logout"`) || strings.Contains(w.Body.String(), "管理 Mira ID") || !strings.Contains(w.Body.String(), `class="account-name">local-user`) {
+		t.Fatal("local identity presentation")
+	}
 	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/brand/cloudpiercer/mira-organization.png", nil))
-	if _, err := png.Decode(bytes.NewReader(w.Body.Bytes())); w.Code != 200 || err != nil {
-		t.Fatal(w.Code, err)
+	Render(w, 200, Page{View: "owner-app", Hosted: true, Managed: true, OwnerEnabled: true})
+	if strings.Count(w.Body.String(), `action="/owner/logout"`) != 1 || strings.Contains(w.Body.String(), `action="/pair/logout"`) || !strings.Contains(w.Body.String(), `class="account-name">admin`) {
+		t.Fatal("owner identity presentation")
 	}
 }
 

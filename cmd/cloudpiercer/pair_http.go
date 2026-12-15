@@ -505,7 +505,12 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/pair/revoke" {
 		title, message = "设备已撤销", "原设备凭据已失效。再次连接需要重新配对。"
 	}
-	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, Back: "/pair/verify"})
+	authOrigin := ""
+	account := p.managementAccount(r)
+	if p.app != nil {
+		authOrigin = p.app.AuthOrigin()
+	}
+	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: authOrigin, Back: "/pair/verify"})
 }
 
 func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
@@ -688,6 +693,7 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 		}
 		request = mid.PATRequest{Name: strings.TrimSpace(r.PostForm.Get("name")), Days: days, Devices: r.PostForm["device"]}
 	}
+	account := p.managementAccount(r)
 	fail := func(w http.ResponseWriter, err error) {
 		status := 400
 		if errors.Is(err, mid.ErrAuthorizationNotFound) {
@@ -696,14 +702,14 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 		if errors.Is(err, mid.ErrPATUnavailable) {
 			status = 503
 		}
-		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Back: "/pair/authorizations"})
+		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(), Back: "/pair/authorizations"})
 	}
 	result, err := p.broker.IssuePAT(subject, request)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true,
+	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(),
 		PATConfig: mcpConfig(p.origin+"/mcp", result.Token), PATExpiry: formatAuthorizationExpiry(result.ExpiresAt)})
 }
 
