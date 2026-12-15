@@ -134,7 +134,7 @@ func (o *scope) reconcile(e *entry, b *binding) {
 		return
 	}
 	b.timer.Stop()
-	e.result = Result{Reaped: true, CodeKnown: b.exit.Err == nil}
+	e.result = Result{Reaped: true, CodeKnown: b.exit.Err == nil && b.exit.Signal == "", Signal: b.exit.Signal}
 	if e.result.CodeKnown {
 		e.result.Code = b.exit.Code
 	}
@@ -145,7 +145,7 @@ func (o *scope) reconcile(e *entry, b *binding) {
 	if b.exit.Err != nil {
 		e.record.Close()
 	} else if !o.closing {
-		e.err = errors.Join(e.err, e.record.RecordExit(b.at, b.exit.Code))
+		e.err = errors.Join(e.err, e.record.RecordTermination(b.at, b.exit.Code, b.exit.Signal))
 	}
 	o.finish(e)
 }

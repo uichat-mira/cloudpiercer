@@ -64,17 +64,19 @@ type entry struct {
 // If the exit status was unavailable, Err prevents a fabricated output exit.
 type Exit struct {
 	Code    int
+	Signal  string
 	Stopped bool
 	Err     error
 }
 
 // Result is final only after all endpoint cleanup and worker reconciliation.
-// CodeKnown distinguishes a confirmed zero code from a failed observation.
+// CodeKnown distinguishes a numeric exit code from a signal or failed observation.
 // Cause is set only for an acknowledged stop or an unused reservation.
 type Result struct {
 	Reaped    bool
 	CodeKnown bool
 	Code      int
+	Signal    string
 	Cause     error
 }
 

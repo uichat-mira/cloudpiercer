@@ -56,9 +56,10 @@ type buffer struct {
 	evicted     uint64
 }
 
-// Exit is the supplied numeric completion and elapsed time at that event.
+// Exit is the supplied numeric or signal completion and elapsed time at that event.
 type Exit struct {
 	Code      int
+	Signal    string
 	RuntimeMS int64
 }
 
@@ -171,6 +172,12 @@ func (b *buffer) evict() {
 
 // RecordExit fixes completion metadata without changing any cursor or text.
 func (r *Record) RecordExit(at time.Time, code int) error {
+	return r.RecordTermination(at, code, "")
+}
+
+// RecordTermination retains the observed OS signal rather than inventing a
+// numeric exit code for a process that was terminated by a signal.
+func (r *Record) RecordTermination(at time.Time, code int, signal string) error {
 	b := r.lock()
 	if b == nil {
 		return ErrClosed
@@ -179,7 +186,7 @@ func (r *Record) RecordExit(at time.Time, code int) error {
 	if b.exit != nil || at.Before(b.started) {
 		return ErrInvalidExit
 	}
-	b.exit = &Exit{Code: code, RuntimeMS: at.Sub(b.started).Milliseconds()}
+	b.exit = &Exit{Code: code, Signal: signal, RuntimeMS: at.Sub(b.started).Milliseconds()}
 	if b.owner != nil {
 		b.owner.complete(r.recordState)
 	}

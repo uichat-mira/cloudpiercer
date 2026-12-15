@@ -15,10 +15,12 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
+	"golang.org/x/sys/unix"
 	"golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
 )
@@ -83,8 +85,7 @@ func shellCommand(opt ShellOptions) (*exec.Cmd, string, error) {
 }
 
 // Start launches the shell with native stdio, as DC does for start_process.
-// It never gives a caller an arbitrary-PID attach API. Explicit PTY launch
-// and complete tree termination are separate remaining REL-019 work.
+// It never gives a caller an arbitrary-PID attach API.
 func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*Process, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -148,9 +149,9 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 	if err := owner.Attach(h, output, life); err != nil {
 		// The host still owns everything after a rejected handoff.
 		output.Close()
-		cmd.Process.Kill()
-		cmd.Wait()
-		return nil, err
+		_, stopErr := terminateTree(cmd.Process)
+		_ = cmd.Wait()
+		return nil, errors.Join(err, stopErr)
 	}
 	attached = true
 	keepInput = true
@@ -161,6 +162,9 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		exit := localsession.Exit{}
 		if cmd.ProcessState != nil {
 			exit.Code = cmd.ProcessState.ExitCode()
+			if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+				exit.Signal = unix.SignalName(status.Signal())
+			}
 		} else {
 			exit.Err = waitErr
 		}
@@ -168,7 +172,7 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		life.exited = true
 		// Only a successful signal with an observed signaled exit counts
 		// as an acknowledged stop; a normal exit can win the race.
-		exit.Stopped = life.killed && cmd.ProcessState != nil && !cmd.ProcessState.Exited()
+		exit.Stopped = life.killed && exit.Signal != ""
 		life.mu.Unlock()
 		_ = owner.Reaped(h, exit)
 	}()
@@ -183,9 +187,8 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 	return &Process{owner: owner, handle: h, cursor: cursor, input: inW, shell: shell, pid: cmd.Process.Pid, send: make(chan struct{}, 1)}, nil
 }
 
-// lifetime is the existing Owner's release endpoint. This initial native
-// adapter only signals the child it owns, never an arbitrary/reused PID.
-// Extending termination to the entire tree is required before MCP exposure.
+// lifetime is the existing Owner's release endpoint. Termination is scoped
+// to the shell the host started and its observed descendants.
 type lifetime struct {
 	mu             sync.Mutex
 	process        *os.Process
@@ -197,11 +200,9 @@ func (l *lifetime) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.exited {
-		if err := l.process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			return errors.Join(err, l.input.Close())
-		} else if err == nil {
-			l.killed = true
-		}
+		stopped, err := terminateTree(l.process)
+		l.killed = stopped
+		return errors.Join(err, l.input.Close())
 	}
 	return l.input.Close()
 }
