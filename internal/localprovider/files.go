@@ -168,7 +168,7 @@ func (op operations) edit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		return answer("", fs.ErrInvalid)
 	}
 	// Count mismatches and exact misses are ordinary DC text, not protocol
-	// errors. Neither commits a replacement or triggers a fuzzy retry.
-	result, err := op.grant.EditBlockExact(ctx, a.Path, a.Old, *a.New, a.Expected)
+	// errors. Neither commits a replacement; an exact miss returns read-only advice.
+	result, err := op.grant.EditBlock(ctx, a.Path, a.Old, *a.New, a.Expected)
 	return answer(result.Text, err)
 }

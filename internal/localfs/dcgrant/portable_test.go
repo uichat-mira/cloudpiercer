@@ -36,7 +36,7 @@ func TestPortableGrantRoundTrip(t *testing.T) {
 	if text, err := g.ReadFile(ctx, filepath.Join(root, src), 0, nil); err != nil || !strings.HasSuffix(text, "\n\n前\nNote A 🙂\n后") {
 		t.Fatalf("normalized read %q, %v", text, err)
 	}
-	if r, err := g.EditBlockExact(ctx, src, "Note A", "Note B", nil); err != nil || r.Replacements != 1 {
+	if r, err := g.EditBlock(ctx, src, "Note A", "Note B", nil); err != nil || r.Replacements != 1 {
 		t.Fatal("edit", r, err)
 	}
 	if _, err := g.MoveFile(ctx, src, filepath.FromSlash(dst)); err != nil {

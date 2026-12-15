@@ -22,10 +22,7 @@ import (
 )
 
 // Reuse the recorded DC handler calls directly, including all original bytes.
-func TestEditExactOracle(t *testing.T) { checkEditOracle(t, false) }
-func TestEditFuzzyOracle(t *testing.T) { checkEditOracle(t, true) }
-
-func checkEditOracle(t *testing.T, suggest bool) {
+func TestEditOracle(t *testing.T) {
 	z, err := zip.OpenReader("../../../docs/evidence/rel014/linux-edit-evidence.zip")
 	if err != nil {
 		t.Fatal(err)
@@ -79,11 +76,7 @@ func checkEditOracle(t *testing.T, suggest bool) {
 				t.Fatal(err)
 			}
 			a := row.Request
-			edit := g.EditBlockExact
-			if suggest {
-				edit = g.EditBlock
-			}
-			got, callErr := edit(t.Context(), row.Filename, a.Old, a.New, a.Count)
+			got, callErr := g.EditBlock(t.Context(), row.Filename, a.Old, a.New, a.Count)
 			checkEditedFile(t, path, row.After, before, bytes.Equal(row.Before, row.After))
 
 			if ex := row.Expected.Threw; ex != nil {
@@ -101,25 +94,18 @@ func checkEditOracle(t *testing.T, suggest bool) {
 			want := strings.ReplaceAll(r.Content[0].Text, "{FILE}", row.Filename)
 			switch {
 			case strings.HasPrefix(want, "Search content not found"):
-				if suggest {
-					stable, _, found := strings.Cut(want, " (Fuzzy search completed in {MS}ms)")
-					if !found || got != (dcgrant.EditResult{Text: stable}) {
-						t.Fatalf("suggestion: %+v, want %q", got, stable)
-					}
-					t.Logf("unchanged, stable text identical: %q", got.Text)
-					return
+				stable, _, found := strings.Cut(want, " (Fuzzy search completed in {MS}ms)")
+				if !found || got != (dcgrant.EditResult{Text: stable}) {
+					t.Fatalf("suggestion: %+v, want %q", got, stable)
 				}
-				if !got.NeedsFuzzy || got.Replacements != 0 || got.Text != "Search content not found in "+row.Filename+"." {
-					t.Fatalf("expected fuzzy handoff, got %+v", got)
-				}
-				t.Log("no exact match: unchanged, DC fuzzy response deferred")
+				t.Logf("unchanged, stable text identical: %q", got.Text)
 			case strings.HasPrefix(want, "Expected "):
-				if got.NeedsFuzzy || got.Replacements != 0 || got.Text != want {
+				if got.Replacements != 0 || got.Text != want {
 					t.Fatalf("count mismatch: %+v want %q", got, want)
 				}
 				t.Log("count mismatch: identical text, unchanged")
 			default:
-				if got.NeedsFuzzy || a.Count == nil || float64(got.Replacements) != *a.Count || got.Text != want {
+				if a.Count == nil || float64(got.Replacements) != *a.Count || got.Text != want {
 					t.Fatalf("replacement: %+v want %q", got, want)
 				}
 				t.Logf("exact x%d: identical preview and file bytes", got.Replacements)
@@ -157,7 +143,7 @@ func TestEditExactText(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g, root := directoryGrant(t, "edit_block")
 			seed(t, root, "input.txt", tc.input)
-			got, err := g.EditBlockExact(t.Context(), "input.txt", tc.search, tc.replacement, nil)
+			got, err := g.EditBlock(t.Context(), "input.txt", tc.search, tc.replacement, nil)
 			n := strings.Count(tc.output, "\n") + 1
 			preview := fmt.Sprintf("[Reading %d lines from start (total: %d lines, 0 remaining)]\n\n%s", n, n, tc.output)
 			if err != nil || got != (dcgrant.EditResult{Text: preview, Replacements: 1}) {
@@ -181,16 +167,15 @@ func TestEditExactRefusal(t *testing.T) {
 		search string
 		count  *float64
 		prefix string
-		fuzzy  bool
 	}{
-		{"é", nil, "Expected 1 occurrences but found 2", false},
-		{"é", new(0.0), "Expected 0 occurrences but found 2", false},
-		{"é", new(1.5), "Expected 1.5 occurrences but found 2", false},
-		{"e\u0301", nil, "Search content not found", true},
-		{"É", nil, "Search content not found", true},
+		{"é", nil, "Expected 1 occurrences but found 2"},
+		{"é", new(0.0), "Expected 0 occurrences but found 2"},
+		{"é", new(1.5), "Expected 1.5 occurrences but found 2"},
+		{"e\u0301", nil, "Search content not found"},
+		{"É", nil, "Search content not found"},
 	} {
-		got, err := g.EditBlockExact(t.Context(), "file.txt", tc.search, "x", tc.count)
-		if err != nil || got.Replacements != 0 || got.NeedsFuzzy != tc.fuzzy || !strings.HasPrefix(got.Text, tc.prefix) {
+		got, err := g.EditBlock(t.Context(), "file.txt", tc.search, "x", tc.count)
+		if err != nil || got.Replacements != 0 || !strings.HasPrefix(got.Text, tc.prefix) {
 			t.Fatalf("got %+v %v, want %q", got, err, tc.prefix)
 		}
 		checkEditedFile(t, path, []byte(input), before, true)
@@ -234,7 +219,7 @@ func TestEditExactFailure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := g.EditBlockExact(t.Context(), tc.name, tc.search, tc.replacement, new(float64(strings.Count(tc.input, tc.search))))
+			got, err := g.EditBlock(t.Context(), tc.name, tc.search, tc.replacement, new(float64(strings.Count(tc.input, tc.search))))
 			if !errors.Is(err, tc.want) || got != (dcgrant.EditResult{}) {
 				t.Fatalf("got %+v %v, want %v", got, err, tc.want)
 			}
@@ -254,7 +239,7 @@ func TestEditExactFailure(t *testing.T) {
 		{other, t.Context(), "plain.txt", fs.ErrPermission},
 		{g, t.Context(), filepath.Join(otherRoot, "plain.txt"), fs.ErrPermission},
 	} {
-		got, err := tc.grant.EditBlockExact(tc.ctx, tc.path, "a", "b", nil)
+		got, err := tc.grant.EditBlock(tc.ctx, tc.path, "a", "b", nil)
 		if !errors.Is(err, tc.want) || got != (dcgrant.EditResult{}) {
 			t.Fatalf("got %+v %v want %v", got, err, tc.want)
 		}
@@ -271,7 +256,7 @@ func TestEditExactConcurrent(t *testing.T) {
 	done := make(chan error, 12)
 	for range cap(done) {
 		go func() {
-			got, err := g.EditBlockExact(t.Context(), "note.txt", "🙂", "x🙂", nil)
+			got, err := g.EditBlock(t.Context(), "note.txt", "🙂", "x🙂", nil)
 			if err == nil && got.Replacements != 1 {
 				err = fmt.Errorf("unexpected refusal: %+v", got)
 			}
@@ -292,7 +277,7 @@ func TestEditExactPreview(t *testing.T) {
 	const line = "🙂\r\n"
 	pad := strings.Repeat(line, 12)
 	seed(t, root, "text.txt", pad+"前缀old\r\n"+pad)
-	got, err := g.EditBlockExact(t.Context(), "text.txt", "old", "一\n二", nil)
+	got, err := g.EditBlock(t.Context(), "text.txt", "old", "一\n二", nil)
 	context := strings.Repeat(line, 10)
 	want := "[Reading 22 lines from line 2 (total: 27 lines, 3 remaining)]\n\n" + context + "前缀一\r\n二\r\n" + strings.TrimSuffix(context, "\n")
 	if err != nil || got.Text != want || got.Replacements != 1 {

@@ -58,7 +58,7 @@ func TestUnixLinksWithinGrant(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(root, "sub", "new.txt")); err != nil || string(got) != "created" {
 		t.Errorf("dangling target: %q, %v", got, err)
 	}
-	if got, err := g.EditBlockExact(ctx, "absolute", "sample", "edited", nil); err != nil || got.Replacements != 1 {
+	if got, err := g.EditBlock(ctx, "absolute", "sample", "edited", nil); err != nil || got.Replacements != 1 {
 		t.Errorf("edit: %+v, %v", got, err)
 	}
 	if got, err := os.ReadFile(filepath.Join(root, "sub", "note.txt")); err != nil || string(got) != "edited" {

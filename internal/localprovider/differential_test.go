@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -242,6 +244,44 @@ func sharedCases(t *testing.T, cs *mcp.ClientSession, root string) {
 				}
 				if sample.index == 12 && !bytes.Equal(row.Before, row.After) {
 					t.Fatal("refusal oracle must preserve file bytes")
+				}
+			})
+		}
+	})
+	t.Run("fuzzy", func(t *testing.T) {
+		var rows []struct {
+			Name, Text, Query, Value string
+			Similarity               float64
+			Diff                     *string
+		}
+		if err := json.Unmarshal([]byte(contents(t, evidence+"rel017/fuzzy.json")), &rows); err != nil || len(rows) != 8 {
+			t.Fatal("invalid REL-017 fuzzy corpus", err)
+		}
+		// Only remove the upstream timing and retired local log suffix.
+		timing := regexp.MustCompile(` \(found in [0-9.]+ms\):\n\nDifferences:`)
+		missTiming := regexp.MustCompile(` \(Fuzzy search completed in [0-9.]+ms\)$`)
+		for _, row := range rows {
+			t.Run(row.Name, func(t *testing.T) {
+				name := "fuzzy-" + row.Name + ".txt"
+				path := seed(t, root, name, row.Text)
+				before, err := os.Stat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := differentialCall(t, cs, "edit_block", args{"file_path": name, "old_string": row.Query, "new_string": "must not write"})
+				got, _, _ = strings.Cut(got, "\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: ")
+				got = timing.ReplaceAllString(got, ":\n\nDifferences:")
+				got = missTiming.ReplaceAllString(got, "")
+				pct := int(math.Round(row.Similarity * 100))
+				want := fmt.Sprintf("Search content not found in %s. The closest match was \"%s\" with only %d%% similarity, which is below the 70%% threshold.", name, row.Value, pct)
+				if row.Diff != nil {
+					want = fmt.Sprintf("Exact match not found, but found a similar text with %d%% similarity:\n\nDifferences:\n%s\n\nTo replace this text, use the exact text found in the file.", pct, *row.Diff)
+				}
+				assertText(t, "fuzzy advice", strings.ReplaceAll(got, path, name), want)
+				assertText(t, "fuzzy advice leaves bytes unchanged", contents(t, path), row.Text)
+				after, err := os.Stat(path)
+				if err != nil || !os.SameFile(before, after) || !before.ModTime().Equal(after.ModTime()) || before.Mode() != after.Mode() {
+					t.Fatalf("fuzzy advice changed original: %v", err)
 				}
 			})
 		}

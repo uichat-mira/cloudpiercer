@@ -99,7 +99,7 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 			t.Description = "Get basic local file or directory metadata without reading contents."
 			s.AddTool(t, op.fileInfo)
 		case "edit_block":
-			t.Description = "Exact replacement in an existing local text file. Supply old_string and new_string."
+			t.Description = "Exact replacement in an existing local text file; an exact miss returns read-only fuzzy advice. Supply old_string and new_string."
 			s.AddTool(t, op.edit)
 		case "start_search":
 			t.Description = "Search one granted root for simple filenames or plain text, ignoring case. Returns a bounded snapshot."

@@ -43,7 +43,7 @@ func TestReadThroughSDK(t *testing.T) {
 	t.Logf("%d DC single-file text pages identical", n)
 }
 
-func TestExactEditsThroughSDK(t *testing.T) {
+func TestEditsThroughSDK(t *testing.T) {
 	cs, root := open(t, "edit_block", "read_file")
 	z, err := zip.OpenReader(evidence + "rel014/linux-edit-evidence.zip")
 	if err != nil {
@@ -89,7 +89,11 @@ func TestExactEditsThroughSDK(t *testing.T) {
 		want := strings.ReplaceAll(row.Expected.Returned.Content[0].Text, "{FILE}", row.Filename)
 		switch {
 		case strings.HasPrefix(want, "Search content not found"):
-			want = "Search content not found in " + row.Filename + "." // no fuzzy suggestions
+			stable, _, found := strings.Cut(want, " (Fuzzy search completed in {MS}ms)")
+			if !found {
+				t.Fatal("missing upstream fuzzy suffix")
+			}
+			want = stable
 			misses++
 		case strings.HasPrefix(want, "Expected "):
 			counts++
@@ -100,7 +104,7 @@ func TestExactEditsThroughSDK(t *testing.T) {
 			t.Fatalf("edit %d: %q, want %q", i, got, want)
 		}
 	}
-	t.Logf("21 file images identical: %d previews, %d count refusals, %d exact misses without fuzzy text, %d validation error", matches, counts, misses, invalid)
+	t.Logf("21 file images identical: %d previews, %d count refusals, %d read-only fuzzy suggestions, %d validation error", matches, counts, misses, invalid)
 }
 
 func TestLocalBoundaries(t *testing.T) {

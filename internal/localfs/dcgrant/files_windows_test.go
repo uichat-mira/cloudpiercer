@@ -91,7 +91,7 @@ func TestWindowsRefuseLinkedReplacement(t *testing.T) {
 	if err := os.Link(a, b); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := g.EditBlockExact(t.Context(), "note.txt", "before", "after", nil); !errors.Is(err, errors.ErrUnsupported) || got.Replacements != 0 {
+	if got, err := g.EditBlock(t.Context(), "note.txt", "before", "after", nil); !errors.Is(err, errors.ErrUnsupported) || got.Replacements != 0 {
 		t.Fatal(got, err)
 	}
 	if got, err := g.WriteFile(t.Context(), "note.txt", "after", new("rewrite")); !errors.Is(err, errors.ErrUnsupported) || got != "" {
