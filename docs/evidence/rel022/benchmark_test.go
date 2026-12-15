@@ -87,7 +87,7 @@ func TestREL022Workload(t *testing.T) {
 	if !slices.Equal(g.Tools, []string{"read_file", "start_search"}) {
 		t.Fatalf("unexpected tools %v", g.Tools)
 	}
-	names, err := g.SearchFileNames(t.Context(), ".", "*.txt")
+	names, err := g.SearchFileNames(t.Context(), ".", localfs.FileQuery{Pattern: "*.txt"})
 	if err != nil || len(names) != files {
 		t.Fatalf("filename scan: %v, %v", names, err)
 	}
@@ -126,7 +126,7 @@ func BenchmarkREL022(b *testing.B) {
 	b.Run("SearchFileNames", func(b *testing.B) {
 		g, ctx := fixture(b), b.Context()
 		for b.Loop() {
-			names, err := g.SearchFileNames(ctx, ".", "*.txt")
+			names, err := g.SearchFileNames(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 			if err != nil || len(names) != files {
 				b.Fatalf("filename scan: %d files, %v", len(names), err)
 			}
