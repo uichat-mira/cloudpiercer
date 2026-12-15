@@ -12,9 +12,28 @@ type publication struct {
 	hints               localsession.StreamHints
 	publication         sync.Mutex
 	expected, published uint64
+	terminal            bool
+	terminalPrompt      string
+	terminalMark        uint64
 }
 
-func (m *publication) Prompt() string { return m.hints.Prompt() }
+func (m *publication) Prompt() string {
+	m.publication.Lock()
+	defer m.publication.Unlock()
+	if m.terminal {
+		return m.terminalPrompt
+	}
+	return m.hints.Prompt()
+}
+
+func (m *publication) Mark() [2]uint64 {
+	m.publication.Lock()
+	defer m.publication.Unlock()
+	if m.terminal {
+		return [2]uint64{m.expected, 0}
+	}
+	return m.hints.Mark()
+}
 
 // Published is called by the owner after the corresponding decoded bytes
 // reach the retained record. A pipe read alone is not a publication.
@@ -33,6 +52,12 @@ func (m *publication) PublishedPromptSince(mark [2]uint64) string {
 	defer m.publication.Unlock()
 	if m.published < m.expected {
 		return ""
+	}
+	if m.terminal {
+		if m.terminalMark <= mark[0] {
+			return ""
+		}
+		return m.terminalPrompt
 	}
 	return m.hints.PromptSince(mark)
 }

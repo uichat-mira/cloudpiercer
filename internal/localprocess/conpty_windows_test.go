@@ -117,3 +117,26 @@ func TestWindowsConPTYReadLineAndDrain(t *testing.T) {
 		t.Fatalf("drain markers missing: reply=%t final=%t exit=%+v err=%v", strings.Contains(text, "reply:test 42"), strings.Contains(text, "last output marker"), page.Exit, err)
 	}
 }
+
+func TestWindowsConPTYContinuousInteraction(t *testing.T) {
+	s := windowsSessions(t)
+	p, initial := launchConPTY(t, s, "1..3 | ForEach-Object { [Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line) }; exit 7")
+	conPTYWaitText(t, p, initial, ">>> ")
+	for _, input := range []string{"turn-1", "turn-2", "turn-3"} {
+		reply, err := s.Interact(t.Context(), p.PID(), input, true, 2*time.Second, 100)
+		if err != nil || reply.TimedOut || !strings.Contains(reply.Output, "reply:"+input) {
+			t.Fatalf("input %q: %+v %v", input, reply, err)
+		}
+		t.Logf("input %q: prompt=%q timeout=%v", input, reply.Status.Prompt, reply.TimedOut)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	r, err := p.Wait(ctx)
+	if err != nil || r.Code != 7 {
+		t.Fatal(r, err)
+	}
+	page, err := p.Read(-40, nil)
+	if err != nil || !strings.Contains(strings.Join(page.Lines, "\n"), "reply:turn-3") {
+		t.Fatal(page, err)
+	}
+}

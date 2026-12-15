@@ -140,7 +140,7 @@ func startConPTY(ctx context.Context, cmd *exec.Cmd, size *pty.Winsize) (nativeL
 		return nativeLaunch{}, errors.Join(err, stopErr)
 	}
 	transferred = true
-	return nativeLaunch{process: process, input: &conPTYInput{hostPipe: input, console: pc}, output: mergeWindowsOutput(output, nil), wait: func() localsession.Exit {
+	return nativeLaunch{process: process, input: &conPTYInput{hostPipe: input, console: pc}, output: mergeWindowsStreams(output, nil, newTerminalScreen(int(size.Cols), int(size.Rows))), wait: func() localsession.Exit {
 		state, err := process.Wait()
 		if err != nil {
 			return localsession.Exit{Err: err}

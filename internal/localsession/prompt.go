@@ -79,6 +79,14 @@ func (t *streamTail) promptSince(mark uint64) string {
 	return findPrompt(text[strings.LastIndexByte(text, '\n')+1:])
 }
 
+// VisiblePrompt applies the same prompt vocabulary to a rendered cursor line.
+func VisiblePrompt(line string) string {
+	if strings.TrimSpace(line) == "" {
+		return ""
+	}
+	return findPrompt(line)
+}
+
 func findPrompt(line string) string {
 	candidates := []string{">>> ", "julia> ", "mysql> ", "redis> ", "$ ", "# ", "% "}
 	if onlyPrompts.MatchString(line) {

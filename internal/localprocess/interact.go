@@ -29,7 +29,7 @@ func (p *Process) interact(ctx context.Context, input string, waitForPrompt bool
 	if err != nil {
 		return Interaction{}, err
 	}
-	streams := p.output.hints.Mark()
+	streams := p.output.Mark()
 	atPrompt := p.output.PublishedPrompt() != ""
 	if err := p.Send(ctx, input); err != nil {
 		return Interaction{}, err

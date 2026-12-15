@@ -28,10 +28,17 @@ type streamEvent struct {
 }
 
 func mergeWindowsOutput(stdout, stderr io.ReadCloser) *mergedOutput {
+	return mergeWindowsStreams(stdout, stderr, nil)
+}
+func mergeWindowsStreams(stdout, stderr io.ReadCloser, screen *terminalScreen) *mergedOutput {
 	r, w := io.Pipe()
 	m := &mergedOutput{PipeReader: r, files: [2]io.ReadCloser{stdout, stderr}, stop: make(chan struct{}), done: make(chan struct{})}
+	m.terminal = screen != nil
 	go func() {
 		defer close(m.done)
+		if screen != nil {
+			defer screen.close()
+		}
 		var readers sync.WaitGroup
 		events := make(chan streamEvent, 2)
 		for i, f := range m.files {
@@ -40,7 +47,7 @@ func mergeWindowsOutput(stdout, stderr io.ReadCloser) *mergedOutput {
 			}
 			readers.Go(func() { m.readStream(i, f, events) })
 		}
-		err := m.collect(w, events)
+		err := m.collect(w, events, screen)
 		// A failed publication must release blocked readers, too.
 		m.once.Do(func() {
 			close(m.stop)
@@ -88,7 +95,7 @@ func (m *mergedOutput) readStream(i int, f io.ReadCloser, events chan<- streamEv
 	}
 }
 
-func (m *mergedOutput) collect(w *io.PipeWriter, events <-chan streamEvent) error {
+func (m *mergedOutput) collect(w *io.PipeWriter, events <-chan streamEvent, screen *terminalScreen) error {
 	remaining := 2
 	closed := [2]bool{}
 	if m.files[1] == nil {
@@ -133,7 +140,13 @@ func (m *mergedOutput) collect(w *io.PipeWriter, events <-chan streamEvent) erro
 			timer.Stop()
 		}
 		turn++
-		m.observe(turn, batch)
+		if screen != nil {
+			if err := m.observeTerminal(screen, batch[0]); err != nil {
+				return err
+			}
+		} else {
+			m.observe(turn, batch)
+		}
 		for _, b := range batch {
 			if len(b) > 0 {
 				if _, err := w.Write(b); err != nil {
