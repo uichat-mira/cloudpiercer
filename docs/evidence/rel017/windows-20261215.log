@@ -1,0 +1,47 @@
+c75d0080576b3ba6816b7486658fe8ed8cf900e1
+go version go1.27.5 windows/amd64
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.114s
+--- PASS: TestEditOracle (0.42s)
+    --- PASS: TestEditOracle/line-endings/01 (0.02s)
+    --- PASS: TestEditOracle/line-endings/02 (0.03s)
+    --- PASS: TestEditOracle/line-endings/03 (0.02s)
+    --- PASS: TestEditOracle/line-endings/04 (0.02s)
+    --- PASS: TestEditOracle/line-endings/05 (0.02s)
+    --- PASS: TestEditOracle/line-endings/06 (0.02s)
+    --- PASS: TestEditOracle/line-endings/07 (0.02s)
+    --- PASS: TestEditOracle/line-endings/08 (0.02s)
+    --- PASS: TestEditOracle/line-endings/09 (0.02s)
+    --- PASS: TestEditOracle/line-endings/10 (0.02s)
+    --- PASS: TestEditOracle/line-endings/11 (0.02s)
+    --- PASS: TestEditOracle/line-endings/12 (0.02s)
+    --- PASS: TestEditOracle/occurrences/01 (0.01s)
+    --- PASS: TestEditOracle/occurrences/02 (0.01s)
+    --- PASS: TestEditOracle/occurrences/03 (0.02s)
+    --- PASS: TestEditOracle/occurrences/04 (0.02s)
+    --- PASS: TestEditOracle/occurrences/05 (0.02s)
+    --- PASS: TestEditOracle/occurrences/06 (0.02s)
+    --- PASS: TestEditOracle/occurrences/07 (0.01s)
+    --- PASS: TestEditOracle/overlapping-matches/01 (0.02s)
+    --- PASS: TestEditOracle/overlapping-matches/02 (0.02s)
+--- PASS: TestEditExactText (0.17s)
+--- PASS: TestEditExactRefusal (0.02s)
+--- PASS: TestEditExactFailure (0.04s)
+--- PASS: TestEditExactConcurrent (0.08s)
+--- PASS: TestEditExactPreview (0.02s)
+--- PASS: TestEditFuzzyExamples (0.13s)
+    --- PASS: TestEditFuzzyExamples/threshold (0.02s)
+    --- PASS: TestEditFuzzyExamples/below (0.01s)
+    --- PASS: TestEditFuzzyExamples/rounded (0.01s)
+    --- PASS: TestEditFuzzyExamples/non-BMP (0.02s)
+    --- PASS: TestEditFuzzyExamples/combining (0.02s)
+    --- PASS: TestEditFuzzyExamples/two-candidates (0.02s)
+    --- PASS: TestEditFuzzyExamples/trim (0.02s)
+    --- PASS: TestEditFuzzyExamples/CRLF (0.02s)
+--- PASS: TestEditFuzzyLimits (0.04s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	3.433s
+--- PASS: TestSharedDifferential (0.03s)
+--- PASS: TestEditsThroughSDK (0.11s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.988s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.122s
+TEST_EXIT=0

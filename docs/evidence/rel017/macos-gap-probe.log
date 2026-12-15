@@ -1,0 +1,29 @@
+=== RUN   TestREL017GapProbe
+=== RUN   TestREL017GapProbe/native
+=== RUN   TestREL017GapProbe/native/ordinary0644
+    differential_test.go:367: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Unsupported local operation or option."}],"isError":true,"resultType":"complete"}
+    differential_test.go:367: edit_block unexpected result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Unsupported local operation or option."}],"isError":true,"resultType":"complete"}
+=== RUN   TestREL017GapProbe/native/fuzzyWorkBudget
+    differential_test.go:374: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Local limit exceeded."}],"isError":true,"resultType":"complete"}
+    differential_test.go:374: edit_block unexpected result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Local limit exceeded."}],"isError":true,"resultType":"complete"}
+=== RUN   TestREL017GapProbe/upstream
+    differential_test.go:363: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestREL017GapProbe/upstream/ordinary0644
+    differential_test.go:367: edit_block raw result: {"content":[{"type":"text","text":"[Reading 1 lines from start (total: 1 lines, 0 remaining)]\n\nafter"}]}
+    differential_test.go:369: [Reading 1 lines from start (total: 1 lines, 0 remaining)]
+        
+        after
+=== RUN   TestREL017GapProbe/upstream/fuzzyWorkBudget
+    differential_test.go:374: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 97% similarity (found in 80.46ms):\n\nDifferences:\nfunc exampl{-() { println(\"hello\") }\nfunc exampl() { println(\"hello\") }\nfunc exampl() { println(\"hello\") }\nfunc exampl() { println(\"hello\") }\nfunc exampl() { println(\"hello\") }\nfunc exampl() { println(\"hello\") }\nfunc exampl() { println(\"hello\") }\nfunc exampl-}{+e() { println(\"hello\") }\nfunc example() { println(\"hello\") }\nfunc example() { println(\"hello\") }\nfunc example() { println(\"hello\") }\nfunc example() { println(\"hello\") }\nfunc example() { println(\"hello\") }\nfunc example() { println(\"hello\") }\nfunc example+}() { println(\"hello\") }\n\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL017GapProbeupstream3492225761/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== NAME  TestREL017GapProbe/upstream
+    differential_test.go:128: upstream stderr:
+--- FAIL: TestREL017GapProbe (1.33s)
+    --- FAIL: TestREL017GapProbe/native (0.00s)
+        --- FAIL: TestREL017GapProbe/native/ordinary0644 (0.00s)
+        --- FAIL: TestREL017GapProbe/native/fuzzyWorkBudget (0.00s)
+    --- PASS: TestREL017GapProbe/upstream (1.33s)
+        --- PASS: TestREL017GapProbe/upstream/ordinary0644 (0.65s)
+        --- PASS: TestREL017GapProbe/upstream/fuzzyWorkBudget (0.14s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	2.707s
+FAIL

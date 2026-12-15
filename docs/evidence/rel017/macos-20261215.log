@@ -1,0 +1,230 @@
+=== /tmp/rel017-before.log ===
+=== RUN   TestExactEditsThroughSDK
+    files_test.go:104: edit 9: "Search content not found in empty.txt.", want "Search content not found in empty.txt. The closest match was \"\" with only 0% similarity, which is below the 70% threshold."
+--- FAIL: TestExactEditsThroughSDK (0.05s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.406s
+FAIL
+
+=== /tmp/rel017-after.log ===
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	1.105s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	3.118s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	3.482s
+
+=== /tmp/rel017-upstream.log ===
+===== DESKTOP COMMANDER TEST RUNNER =====
+Starting test execution at 2026-12-15T03:58:31.644Z
+
+
+===== Running tests =====
+
+Found 4 test files:
+  - ./test-edit-block-line-endings.js
+  - ./test-edit-block-occurrences.js
+  - ./test-edit-block-overlapping-matches.js
+  - ./test-edit-block-range-result.js
+
+
+Running test module: ./test-edit-block-line-endings.js
+✓ Setup: created test directory and files
+=== edit_block Line Ending Tests ===
+
+
+Test 1: LF line endings (Unix/Linux)
+✓ LF line endings test passed
+
+Test 2: CRLF line endings (Windows)
+✓ CRLF line endings test passed
+
+Test 3: CR line endings (Old Mac)
+✓ CR line endings test passed
+
+Test 4: Mixed line endings
+✓ Mixed line endings test passed
+
+Test 5: Context-aware replacement across line ending types
+✓ Context-aware replacement test passed
+
+Test 6: Performance with large files
+✓ Performance test passed (LF: 1ms, CRLF: 1ms)
+
+Test 7: Edge cases
+✓ Edge cases test passed
+
+✅ All edit_block line ending tests passed!
+✓ Teardown: test directory cleaned up and config restored
+✓ Test passed: ./test-edit-block-line-endings.js (375ms)
+
+Running test module: ./test-edit-block-occurrences.js
+✓ Setup: created test directory and files
+=== edit_block Multiple Occurrences Tests ===
+
+
+Test 1: More occurrences than expected
+✓ Test correctly failed with more occurrences than expected
+
+Test 2: Fewer occurrences than expected
+✓ Test correctly failed with fewer occurrences than expected
+
+Test 3: Exactly the right number of occurrences
+✓ Test succeeded with exact number of occurrences
+
+Test 4: Context-specific replacements
+✓ Test succeeded with context-specific replacements
+
+Test 5: Non-existent pattern
+✓ Test correctly handled non-existent pattern
+
+Test 6: Empty search string
+✓ Test correctly rejected empty search string
+
+✅ All edit_block multiple occurrences tests passed!
+✓ Teardown: test directory cleaned up and config restored
+✓ Test passed: ./test-edit-block-occurrences.js (183ms)
+
+Running test module: ./test-edit-block-overlapping-matches.js
+✅ expected_replacements 2 where only 1 replacement is possible is refused and leaves the file alone, got "Expected 2 occurrences but found 1 in <HOST_HOME>/.config/cloudpiercer/pilot-mana", file "start();\nretry();\nretry();\nretry();\ndone();\n"
+✅ expected_replacements 1 (the 1 replacement possible) replaces the first match, got "[Reading 5 lines from start (total: 5 lines, 0 remaining)]\n\nstart();\nretryTwice(", file "start();\nretryTwice();\nretry();\ndone();\n"
+✓ Test passed: ./test-edit-block-overlapping-matches.js (149ms)
+
+Running test module: ./test-edit-block-range-result.js
+✓ A range edit that changed nothing is not reported as done
+✓ Test passed: ./test-edit-block-range-result.js (192ms)
+
+===== TEST SUMMARY =====
+
+Overall Results:
+  Total tests:     4
+  ✓ Passed:        4
+  ✗ Failed:        0
+  ⚠️  Skipped checks: 0
+  Total duration:  899ms (0.9s)
+
+Performance Summary:
+  Average test duration: 225ms
+  Fastest test: ./test-edit-block-overlapping-matches.js (149ms)
+  Slowest test: ./test-edit-block-line-endings.js (375ms)
+
+🎉 ALL TESTS PASSED! 🎉
+All 4 tests completed successfully.
+
+===== Test run completed =====
+
+Reports: ../../../../../tmp/rel017-upstream-results/junit.xml, results.json, results.tap
+Total execution time: 909ms (0.9s)
+
+=== /tmp/rel017-live.log ===
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/native
+=== RUN   TestSharedDifferential/native/file-page
+    differential_test.go:198: read_file raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank next"}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/edit
+=== RUN   TestSharedDifferential/native/edit/exact
+    differential_test.go:239: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"[Reading 5 lines from start (total: 5 lines, 0 remaining)]\n\nFirst line with LF\nSecond line with LF\nREPLACED LINE WITH LF\nFourth line with LF\nFifth line with LF"}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/edit/ambiguous-refusal
+    differential_test.go:239: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Expected 1 occurrences but found 4 in multiple_occurrences.txt. Double check and make sure you understand all occurencies and if you want to replace all 4 occurrences, set expected_replacements to 4. If there are many occurrancies and you want to change some of them and keep the rest. Do it one by one, by adding more lines around each occurrence.If you want to replace a specific occurrence, make your search string more unique by adding more lines around search string."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy
+=== RUN   TestSharedDifferential/native/fuzzy/threshold
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Exact match not found, but found a similar text with 70% similarity:\n\nDifferences:\nabcdefg{-hij-}{+XYZ+}\n\nTo replace this text, use the exact text found in the file."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/below
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search content not found in fuzzy-below.txt. The closest match was \"abcdefWXYZ\" with only 60% similarity, which is below the 70% threshold."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/rounded
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search content not found in fuzzy-rounded.txt. The closest match was \"aaaaaaaaaaaaaaaaxxxxxxx\" with only 70% similarity, which is below the 70% threshold."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/non-BMP
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Exact match not found, but found a similar text with 83% similarity:\n\nDifferences:\n🙂AB{-X-}{+C+}D\n\nTo replace this text, use the exact text found in the file."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/combining
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Exact match not found, but found a similar text with 83% similarity:\n\nDifferences:\n{-é-}{+́+}clair\n\nTo replace this text, use the exact text found in the file."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/two-candidates
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Exact match not found, but found a similar text with 75% similarity:\n\nDifferences:\nfoo{-3-}{+1+}\n\nTo replace this text, use the exact text found in the file."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/trim
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Exact match not found, but found a similar text with 91% similarity:\n\nDifferences:\nhello w{-u-}{+o+}rld\n\nTo replace this text, use the exact text found in the file."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/fuzzy/CRLF
+    differential_test.go:271: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Exact match not found, but found a similar text with 82% similarity:\n\nDifferences:\nhello{-\nworl-}{+\r\nwor+}d\n\nTo replace this text, use the exact text found in the file."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/search
+    differential_test.go:314: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_ZKW2ENGO2CYYMNYCJZA7OE56Y5\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📄 notes.txt:2 - needle\n📄 visible/plain.txt:1 - needle\n\n✅ Search completed."}],"resultType":"complete"}
+    differential_test.go:323: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_ZKW2ENGO2CYYMNYCJZA7OE56Y5\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 notes.txt:2 - needle\n📄 visible/plain.txt:1 - needle\n\n✅ Search completed."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/upstream
+    differential_test.go:41: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestSharedDifferential/upstream/file-page
+    differential_test.go:198: read_file raw result: {"content":[{"type":"text","text":"[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank next"}]}
+=== RUN   TestSharedDifferential/upstream/edit
+=== RUN   TestSharedDifferential/upstream/edit/exact
+    differential_test.go:239: edit_block raw result: {"content":[{"type":"text","text":"[Reading 5 lines from start (total: 5 lines, 0 remaining)]\n\nFirst line with LF\nSecond line with LF\nREPLACED LINE WITH LF\nFourth line with LF\nFifth line with LF"}]}
+=== RUN   TestSharedDifferential/upstream/edit/ambiguous-refusal
+    differential_test.go:239: edit_block raw result: {"content":[{"type":"text","text":"Expected 1 occurrences but found 4 in multiple_occurrences.txt. Double check and make sure you understand all occurencies and if you want to replace all 4 occurrences, set expected_replacements to 4. If there are many occurrancies and you want to change some of them and keep the rest. Do it one by one, by adding more lines around each occurrence.If you want to replace a specific occurrence, make your search string more unique by adding more lines around search string."}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy
+=== RUN   TestSharedDifferential/upstream/fuzzy/threshold
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 70% similarity (found in 19.55ms):\n\nDifferences:\nabcdefg{-hij-}{+XYZ+}\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/below
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Search content not found in fuzzy-below.txt. The closest match was \"abcdefWXYZ\" with only 60% similarity, which is below the 70% threshold. (Fuzzy search completed in 16.20ms)\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/rounded
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Search content not found in fuzzy-rounded.txt. The closest match was \"aaaaaaaaaaaaaaaaxxxxxxx\" with only 70% similarity, which is below the 70% threshold. (Fuzzy search completed in 8.08ms)\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/non-BMP
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 83% similarity (found in 7.83ms):\n\nDifferences:\n🙂AB{-X-}{+C+}D\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/combining
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 83% similarity (found in 8.09ms):\n\nDifferences:\n{-é-}{+́+}clair\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/two-candidates
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 75% similarity (found in 8.12ms):\n\nDifferences:\nfoo{-3-}{+1+}\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/trim
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 91% similarity (found in 7.81ms):\n\nDifferences:\nhello w{-u-}{+o+}rld\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/fuzzy/CRLF
+    differential_test.go:271: edit_block raw result: {"content":[{"type":"text","text":"Exact match not found, but found a similar text with 82% similarity (found in 7.76ms):\n\nDifferences:\nhello{-\nworl-}{+\r\nwor+}d\n\nTo replace this text, use the exact text found in the file.\n\nLog entry saved for analysis. Use the following command to check the log:\nCheck log: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/home/.claude-server-commander-logs/fuzzy-search.log"}]}
+=== RUN   TestSharedDifferential/upstream/search
+    differential_test.go:314: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_1_1797307385246\nPattern: \"needle\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/work\nStatus: RUNNING\nRuntime: 41ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    differential_test.go:323: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797307385246\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 0 matches\n\nStill running: 0 results so far, none at offset 0 yet."}]}
+    differential_test.go:323: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797307385246\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/work/notes.txt:2 - needle\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestSharedDifferentialupstream3053880136/001/work/visible/plain.txt:1 - needle\n\n✅ Search completed."}]}
+=== NAME  TestSharedDifferential/upstream
+    differential_test.go:128: upstream stderr:
+--- PASS: TestSharedDifferential (1.25s)
+    --- PASS: TestSharedDifferential/native (0.02s)
+        --- PASS: TestSharedDifferential/native/file-page (0.00s)
+        --- PASS: TestSharedDifferential/native/edit (0.01s)
+            --- PASS: TestSharedDifferential/native/edit/exact (0.01s)
+            --- PASS: TestSharedDifferential/native/edit/ambiguous-refusal (0.00s)
+        --- PASS: TestSharedDifferential/native/fuzzy (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/threshold (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/below (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/rounded (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/non-BMP (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/combining (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/two-candidates (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/trim (0.00s)
+            --- PASS: TestSharedDifferential/native/fuzzy/CRLF (0.00s)
+        --- PASS: TestSharedDifferential/native/search (0.00s)
+    --- PASS: TestSharedDifferential/upstream (1.23s)
+        --- PASS: TestSharedDifferential/upstream/file-page (0.42s)
+        --- PASS: TestSharedDifferential/upstream/edit (0.01s)
+            --- PASS: TestSharedDifferential/upstream/edit/exact (0.00s)
+            --- PASS: TestSharedDifferential/upstream/edit/ambiguous-refusal (0.00s)
+        --- PASS: TestSharedDifferential/upstream/fuzzy (0.10s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/threshold (0.02s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/below (0.02s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/rounded (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/non-BMP (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/combining (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/two-candidates (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/trim (0.01s)
+            --- PASS: TestSharedDifferential/upstream/fuzzy/CRLF (0.01s)
+        --- PASS: TestSharedDifferential/upstream/search (0.10s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	2.694s
+
+=== /tmp/rel017-mac-verify.log ===
+Darwin arm64
+go version go1.27.5 darwin/arm64
+0f960d603ced1cf05e833b6216ba4ba447ce790a
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	15.148s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	1.923s
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	2.757s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	4.337s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	9.611s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	12.385s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	5.541s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	7.427s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	6.781s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	18.643s
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	5.958s
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	12.898s
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	4.874s
