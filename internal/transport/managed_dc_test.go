@@ -142,7 +142,8 @@ func TestManagedDCRegistry(t *testing.T) {
 		t.Helper()
 		r, err := call(name, args)
 		if err != nil || r == nil || r.IsError {
-			t.Fatalf("%s: %v %v", name, r, err)
+			body, _ := json.Marshal(r)
+			t.Fatalf("%s: %s %v", name, body, err)
 		}
 		return r
 	}

@@ -3,21 +3,54 @@
 // administrator or a mocked token. All fixtures and logs are disposable.
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const m = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
-const env = { ...process.env };
-const home = env.USERPROFILE;
-if (!home || path.basename(home).toLowerCase() !== m.account) {
-  throw new Error('ordinary user profile was not loaded');
-}
-const system = env.SystemRoot || 'C:\\Windows';
+// Start-Process -Credential can inherit the caller's environment even
+// when LoadUserProfile loads the target hive. Identify the real logon SID
+// and obtain its profile from Windows, never infer identity from USERPROFILE.
+const system = process.env.SystemRoot || 'C:\\Windows';
 const powershell = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const cmd = path.join(system, 'System32', 'cmd.exe');
+const identityScript = [
+  "$ErrorActionPreference='Stop'",
+  "$i=[Security.Principal.WindowsIdentity]::GetCurrent()",
+  "$p=[Security.Principal.WindowsPrincipal]::new($i)",
+  "$sid=$i.User.Value",
+  "$key='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\'+$sid",
+  "$profile=[Environment]::ExpandEnvironmentVariables((Get-ItemProperty -LiteralPath $key).ProfileImagePath)",
+  "$o=Get-CimInstance Win32_OperatingSystem",
+  "@{identity=$i.Name;sid=$sid;administrator=$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);profile=$profile;hiveLoaded=(Test-Path ('Registry::HKEY_USERS\\'+$sid));os=$o.Caption;version=$o.Version;architecture=$o.OSArchitecture} | ConvertTo-Json -Compress"
+].join('; ');
+const probe = spawnSync(powershell, ['-NoProfile','-NonInteractive','-Command',identityScript], { encoding:'utf8', timeout:30000, windowsHide:true });
+if (probe.status !== 0 || probe.error) throw new Error('Windows identity probe failed: '+(probe.stderr || probe.error || probe.status));
+const identity = JSON.parse(probe.stdout.replace(/^\uFEFF/,''));
+const actualHome = os.userInfo().homedir;
+const normalize = p => path.resolve(p).toLowerCase();
+console.log(JSON.stringify({ ...identity, actualHome, inheritedProfile:process.env.USERPROFILE }));
+fs.writeFileSync(path.join(m.results,'identity.json'), JSON.stringify({...identity,actualHome},null,2));
+if (identity.sid !== m.sid || identity.identity.split('\\').pop().toLowerCase() !== m.account ||
+    identity.administrator || !identity.hiveLoaded || !identity.profile || normalize(identity.profile) !== normalize(actualHome)) {
+  throw new Error('expected ordinary user SID and loaded Windows profile');
+}
+const home = identity.profile;
+const profileProbe = fs.mkdtempSync(path.join(home, 'rel020-profile-'));
+fs.rmdirSync(profileProbe);
+// Supply the verified profile to child programs, instead of inheriting the
+// administrator's home, npm cache or private PATH.
+const env = {};
+for (const key of ['SystemRoot','SystemDrive','windir','ProgramFiles','ProgramFiles(x86)','ProgramData','CommonProgramFiles','CommonProgramFiles(x86)','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS','PATHEXT']) {
+  if (process.env[key] !== undefined) env[key] = process.env[key];
+}
 const temp = path.join(m.root, 'tmp');
 fs.mkdirSync(temp, { recursive: true });
+const drive = path.parse(home).root.slice(0,-1);
 Object.assign(env, {
-  HOME: home, TEMP: temp, TMP: temp, TMPDIR: temp,
-  PATH: [path.dirname(m.node), path.dirname(m.git), ...(m.python ? [path.dirname(m.python)] : []), path.join(system, 'System32'), system, path.dirname(powershell), env.PATH || ''].join(';'),
+  USERNAME:m.account, USERDOMAIN:identity.identity.split('\\')[0], USERPROFILE:home,
+  HOME:home, HOMEDRIVE:drive, HOMEPATH:home.slice(drive.length),
+  APPDATA:path.join(home,'AppData','Roaming'), LOCALAPPDATA:path.join(home,'AppData','Local'),
+  TEMP: temp, TMP: temp, TMPDIR: temp, ComSpec:cmd,
+  PATH: [path.dirname(m.node), path.dirname(m.git), ...(m.python ? [path.dirname(m.python)] : []), path.join(system, 'System32'), system, path.dirname(powershell)].join(';'),
   PUPPETEER_SKIP_DOWNLOAD: 'true', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
   DESKTOP_COMMANDER_DISABLE_TELEMETRY: '1', DC_FLAG_URL: 'http://127.0.0.1:9/',
   GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: m.oracle.replaceAll('\\', '/'),
@@ -46,9 +79,6 @@ function run(name, exe, args, cwd, options = {}) {
   console.log(fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(x => /^(ok\s|PASS$|FAIL$|--- (PASS|FAIL|SKIP):|.*SKIPPED:)/.test(x)).slice(-12).join('\n'));
   return p.status === 0 && !p.error;
 }
-const identityScript = "$i=[Security.Principal.WindowsIdentity]::GetCurrent(); $p=[Security.Principal.WindowsPrincipal]::new($i); $o=Get-CimInstance Win32_OperatingSystem; Write-Output ('identity='+$i.Name); Write-Output ('administrator='+$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)); Write-Output ('os='+$o.Caption+' '+$o.Version+' '+$o.OSArchitecture); if($i.Name.Split('\\')[-1] -ne '"+m.account+"' -or $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){exit 1}";
-if (!run('identity', powershell, ['-NoProfile', '-NonInteractive', '-Command', identityScript], m.root)) process.exit(1);
-console.log(fs.readFileSync(path.join(m.results,'identity.log'),'utf8'));
 console.log('candidate=' + m.sha);
 let ok = true;
 for (const pkg of m.packages) {

@@ -44,10 +44,11 @@ try {
         packages = $packages; node = $node; git = $git; python = $python
         account = $account; sha = $env:GITHUB_SHA
     }
-    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'manifest.json') -Encoding utf8
     $password = ConvertTo-SecureString ("Cp!" + [Guid]::NewGuid().ToString('N') + "a7") -AsPlainText -Force
     $user = New-LocalUser -Name $account -Password $password -Description 'Disposable REL-020 standard-user fixture'
     $created = $true
+    $manifest.sid = $user.SID.Value
+    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'manifest.json') -Encoding utf8
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
     if (-not (Get-LocalGroupMember -Group $users | Where-Object SID -eq $user.SID)) {
         Add-LocalGroupMember -Group $users -Member $user
