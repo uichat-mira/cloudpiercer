@@ -1,0 +1,303 @@
+[1m[36m===== DESKTOP COMMANDER TEST RUNNER =====[0m
+[34mStarting test execution at 2026-12-15T00:54:46.552Z[0m
+
+
+[36m===== Running tests =====[0m
+
+[34mFound 14 test files:[0m
+  - ./test-read-file-line-breaks.js
+  - ./test-read-file-large-offsets.js
+  - ./test-write-file-line-count.js
+  - ./test-directory-creation.js
+  - ./test-list-directory-entries.js
+  - ./test-search-code-edge-cases.js
+  - ./test-search-hidden.js
+  - ./test-search-long-lines.js
+  - ./test-search-outcome.js
+  - ./test-search-stopped-not-failed.js
+  - ./test-process-exit.js
+  - ./test-process-pagination.js
+  - ./test-process-state-detection.js
+  - ./test-read-completed-process.js
+
+
+[36mRunning test module: ./test-read-file-line-breaks.js[0m
+✅ a 50-line file with lone-CR line breaks: 10 lines read, total 50, got 10 lines under "[Reading 10 lines from start (total: 50 lines, 40 remaining)]"
+✅ get_file_info on it says lineCount 50, got 50
+✅ LF, CRLF, lone CR, an empty line and a final CR: 6 lines read, total 6, got 6 lines under "[Reading 6 lines from start (total: 6 lines, 0 remaining)]"
+✅ offset -3 on a 11010100-byte lone-CR file returns its last 3 lines, got ["line 110099.","line 110100.","line 110101."] ([Reading last 3 lines])
+✅ offset 5000 length 2 on it returns lines 5001-5002, got ["line 5001...","line 5002..."] ([Reading 2 lines from line 5000])
+[32m✓ Test passed: ./test-read-file-line-breaks.js (315ms)[0m
+
+[36mRunning test module: ./test-read-file-large-offsets.js[0m
+✅ offset -3 on a 11010100-byte file ending in a newline returns its last 3 lines, got ["line 110099.","line 110100.","line 110101."] ([Reading last 3 lines])
+✅ setup: the byte 8 KB from the end is inside a character
+✅ offset -3 returns the last 3 lines' characters intact, got 3 lines with 0 U+FFFD ([Reading last 3 lines])
+✅ LF: offset 5000 length 3 on a 11010499-byte file returns L5001-L5003, got ["L5001.......","L5002.......","L5003......."] ([Reading 3 lines from line 5000])
+✅ CRLF: offset 5000 length 3 on a 11033695-byte file returns L5001-L5003, got ["L5001.......","L5002.......","L5003......."] ([Reading 3 lines from line 5000])
+✅ CR: offset 5000 length 3 on a 11010499-byte file returns L5001-L5003, got ["L5001.......","L5002.......","L5003......."] ([Reading 3 lines from line 5000])
+[32m✓ Test passed: ./test-read-file-large-offsets.js (304ms)[0m
+
+[36mRunning test module: ./test-write-file-line-count.js[0m
+✅ 50 lines ending in a newline: "(50 lines)" and no performance note, got "Successfully wrote to <file> (50 lines) "
+✅ 51 lines ending in a newline: "(51 lines)" and the performance note, got "Successfully wrote to <file> (51 lines) ✅ File written successfully! (51 lines)\n          "
+✅ LF, CRLF and lone-CR line breaks: "(4 lines)", got "Successfully wrote to <file> (4 lines) "
+[32m✓ Test passed: ./test-write-file-line-count.js (184ms)[0m
+
+[36mRunning test module: ./test-directory-creation.js[0m
+Cleaning up test directories...
+Cleanup complete.
+✓ Setup: created base test directory: /private/tmp/cloudpiercer-rel014.4CUxVw/dc/test/test_directories
+✓ Setup: set allowed directories to include: /private/tmp/cloudpiercer-rel014.4CUxVw/dc/test/test_directories
+=== Directory Creation Tests ===
+
+
+Test 1: Create directory with existing parent
+
+Test 2: Create directory with non-existent parent
+
+Test 3: Create nested directory structure
+
+Verifying directory creation:
+✓ Verified: /private/tmp/cloudpiercer-rel014.4CUxVw/dc/test/test_directories/simple_dir exists and is a directory
+✓ Verified: /private/tmp/cloudpiercer-rel014.4CUxVw/dc/test/test_directories/nonexistent/test_dir exists and is a directory
+✓ Verified: /private/tmp/cloudpiercer-rel014.4CUxVw/dc/test/test_directories/nested/path/structure exists and is a directory
+
+✅ All tests passed!
+Cleaning up test directories...
+Cleanup complete.
+✓ Teardown: test directories cleaned up
+[32m✓ Test passed: ./test-directory-creation.js (183ms)[0m
+
+[36mRunning test module: ./test-list-directory-entries.js[0m
+✓ a linked folder is a [DIR] and is listed into
+✓ a linked folder is listed where it pointed when it was checked
+✓ a file path is listed as that file, not [DENIED]
+✅ list_directory lists linked folders and files as what they are
+[32m✓ Test passed: ./test-list-directory-entries.js (178ms)[0m
+
+[36mRunning test module: ./test-search-code-edge-cases.js[0m
+[34mStarting search functionality edge case tests...[0m
+[34mSetting up edge case tests...[0m
+[33mTesting empty and whitespace files...[0m
+[32m✓ Empty files test passed[0m
+[33mTesting very long lines...[0m
+[32m✓ Long lines test passed[0m
+[33mTesting special characters and Unicode...[0m
+[32m✓ Special characters test passed[0m
+[33mTesting binary files handling...[0m
+[32m✓ Binary files test passed[0m
+[33mTesting large file performance...[0m
+[32m✓ Large files test passed (115ms)[0m
+[33mTesting concurrent searches...[0m
+[32m✓ Concurrent searches test passed[0m
+[33mTesting very short timeout...[0m
+[32m✓ Very short timeout test passed[0m
+[33mTesting invalid file patterns...[0m
+[32m✓ Invalid file patterns test passed[0m
+[33mTesting zero max results...[0m
+[32m✓ Zero max results test passed[0m
+[33mTesting large context lines...[0m
+[32m✓ Large context lines test passed[0m
+[33mTesting path traversal security...[0m
+[32m✓ Path traversal security test passed[0m
+[33mTesting many small files...[0m
+[32m✓ Many small files test passed[0m
+[33mTesting filePattern with multiple values...[0m
+[32m✓ FilePattern with multiple values test passed[0m
+[32m✅ All search functionality edge case tests passed![0m
+[32m✓ Test passed: ./test-search-code-edge-cases.js (2948ms)[0m
+
+[36mRunning test module: ./test-search-hidden.js[0m
+Testing which hidden files searches find, with and without includeHidden...
+✓ file search, glob pattern "*.txt": 5 results without hidden files, 8 with them
+✓ file search, glob pattern "*": 22 results without hidden files, 22 with them
+✓ file search, substring pattern "hidden": 5 results without hidden files, 5 with them
+✓ file search, exact filename ".hidden.txt": 1 results without hidden files, 1 with them
+✓ file search, exact filename ".env": 2 results without hidden files, 3 with them
+✓ file search, glob pattern ".git*": 2 results without hidden files, 2 with them
+✓ file search, substring pattern ".hidden-": 2 results without hidden files, 2 with them
+✓ file search, exact filename inside a hidden directory "inner.txt": 0 results without hidden files, 1 with them
+✓ content search, no filePattern: 3 results without hidden files, 14 with them
+✓ content search, filePattern "*.txt": 5 results without hidden files, 8 with them
+✓ content search, filePattern ".env": 2 results without hidden files, 3 with them
+✓ content search, filePattern "*.txt|.env": 7 results without hidden files, 11 with them
+✓ content search, filePattern ".*|!.env": 5 results without hidden files, 5 with them
+✓ content search, filePattern "*.xlsx|*.docx": 5 results without hidden files, 8 with them
+✓ content search, filePattern ".*.xlsx|.*.docx": 3 results without hidden files, 4 with them
+✓ file search in a hidden directory, glob pattern "*": 7 results without hidden files, 7 with them
+✓ content search in a hidden directory, filePattern "*.xlsx|*.docx": 3 results without hidden files, 3 with them
+✅ Hidden file search tests passed
+[32m✓ Test passed: ./test-search-hidden.js (4427ms)[0m
+
+[36mRunning test module: ./test-search-long-lines.js[0m
+✓ a session keeps only what its answers show of a 1 MB line
+✓ a line over half of V8's longest string is skipped and the answer names its file
+✅ Long-line search tests passed
+[32m✓ Test passed: ./test-search-long-lines.js (3361ms)[0m
+
+[36mRunning test module: ./test-search-outcome.js[0m
+✓ 1. time limit, nothing found: the answer says the time limit stopped it
+✓ 1. the 1.5 s default of an exact-filename file search says so too
+✓ 1, 7. a search that found nothing: no "Showing results 0--1"
+✓ 2. stop_search: the answer says the search was stopped on request
+✓ 3. maxResults reached: the answer says there may be more
+✓ 4. ripgrep ended unexpectedly after matches: completed, but some files couldn't be searched
+✓ 4. an Excel file that can't be read: completed, but some files couldn't be searched
+✓ 4. a folder the DOCX search can't list: completed, but some files couldn't be searched
+✓ 4. a folder the DOCX search may not list: the permissions warning, as for ripgrep's
+✓ 5. ripgrep ended unexpectedly, nothing found, nothing said: an error answer
+✓ 6. exit code 2 for a bad glob while the Office search runs: an error answer with ripgrep's message
+✓ 6. exit code 2 that is not about permissions, nothing found: an error answer with ripgrep's message
+✓ 6. exit code 2 that is not about permissions, after a match: completed, but some files couldn't be searched
+✓ 6. exit code 2 for a folder ripgrep may not read: the permissions warning, as before
+✓ 7. an empty page past the end: no "Showing results 5-4"
+✓ 8, 11. pages of a running search: what is there so far, and whether more is coming
+✓ 9, 10. get_more_search_results: context rows unlike matches, matches counted with their rows
+✓ 9, 10. start_search: context rows unlike matches, matches counted with their rows
+✓ 12. inputs that aren't whole numbers in range are rejected, with what is expected
+✓ 13. a finished search's runtime stops at its end
+✓ 13. a tail read (negative offset) keeps a finished session, as other reads do
+✓ 14. start_search answers a search that failed before it answered with the failure
+✅ Each search answers with its one outcome
+[32m✓ Test passed: ./test-search-outcome.js (12488ms)[0m
+
+[36mRunning test module: ./test-search-stopped-not-failed.js[0m
+✓ a search stopped by its time limit, after ripgrep reported a folder it may not read: completed, not an error
+✅ A search stopped by its time limit is not a failed one
+[32m✓ Test passed: ./test-search-stopped-not-failed.js (1358ms)[0m
+
+[36mRunning test module: ./test-process-exit.js[0m
+
+--- output written after the exit is readable ---
+ok
+
+--- a read after the exit moves forward ---
+ok
+
+--- an unfinished line is returned again only when it changed ---
+ok
+
+--- split UTF-8 stays whole on stdout and stderr ---
+ok
+
+--- every exit is reported as finished ---
+ok
+
+--- "Error:" in the output of a running process is not an exit ---
+ok
+
+--- interact_with_process returns when the process exits ---
+ok
+
+--- read_process_output returns when the process exits ---
+ok
+
+--- a line ending in ">" is not a prompt ---
+ok
+
+--- a killed process is reported with its signal ---
+force_terminate ended it with signal SIGTERM
+ok
+
+--- a process error while the process runs keeps its session ---
+ok
+
+✅ process exit tests passed
+[32m✓ Test passed: ./test-process-exit.js (12386ms)[0m
+
+[36mRunning test module: ./test-process-pagination.js[0m
+🚀 Starting process pagination tests...
+
+
+📋 Test 1: Basic new output behavior (offset=0) for running process...
+  First read got 2 tick lines
+  Second read got 2 tick lines
+✅ Test 1 passed: New output behavior works correctly
+
+📋 Test 2: Absolute position (positive offset)...
+✅ Test 2 passed: Absolute position works correctly
+
+📋 Test 3: Tail behavior (negative offset)...
+✅ Test 3 passed: Tail behavior works correctly
+
+📋 Test 4: Length limit enforcement...
+✅ Test 4 passed: Length limit works correctly
+
+📋 Test 5: Runtime info for completed processes...
+✅ Test 5 passed: Runtime info works correctly
+
+📋 Test 6: interact_with_process output truncation...
+✅ Test 6 passed: 1500 lines truncated to 1000 with a read_process_output hint
+
+📋 Test 7: Re-reading output with absolute offset...
+✅ Test 7 passed: Re-reading with absolute offset works
+
+📋 Test 8: Line counts for output ending in a newline...
+✅ Test 8 passed: counts leave out the empty line after a trailing newline
+
+🎉 All pagination tests passed!
+[32m✓ Test passed: ./test-process-pagination.js (4213ms)[0m
+
+[36mRunning test module: ./test-process-state-detection.js[0m
+
+--- python prompt on stderr delivered before the rest of stdout ---
+interact_with_process returned after 3000ms with status waiting_for_input
+ok: prompt detected by interact_with_process and read_process_output
+
+--- shell prompt on stderr delivered before the rest of stdout ---
+interact_with_process returned after 3002ms with status waiting_for_input
+ok: prompt detected by interact_with_process and read_process_output
+
+--- stdout delivered before the stderr prompt (the usual order) ---
+interact_with_process returned after 3001ms with status waiting_for_input
+ok: prompt detected
+
+--- stdout output arriving in a later turn than the prompt was written after it ---
+ok: not reported as waiting for input
+
+--- read_process_output's state check on a session holding 3000000 lines ---
+read_process_output tail reads: 0.0, 0.0, 0.0, 0.0, 0.2ms (median 0.0ms; joining the 33000008 chars takes 55.4ms)
+ok: state check cost independent of the buffer size
+
+--- one interaction printing 750000 lines over 10000ms ---
+event loop busy 8.6% (885ms of 10311ms; 5.4% taking the stream in unpolled), status waiting_for_input
+ok: event loop mostly idle
+
+✅ process state detection tests passed
+[32m✓ Test passed: ./test-process-state-detection.js (31830ms)[0m
+
+[36mRunning test module: ./test-read-completed-process.js[0m
+Testing read_process_output on completed process...
+✅ Successfully read from completed process
+✅ Retrieved echo output: [Reading 1 new lines (total: 1 lines)]
+
+SUCCESS MESSAGE
+✅ Process completed with exit code 0 (runtime: 1.06s)
+Testing immediate completion...
+✅ Successfully read from immediately completed process
+
+🎉 All tests passed - read_process_output works on completed processes!
+[32m✓ Test passed: ./test-read-completed-process.js (2958ms)[0m
+
+[1m[36m===== TEST SUMMARY =====[0m
+
+[1mOverall Results:[0m
+  Total tests:     14
+  [32m✓ Passed:        14[0m
+  [32m✗ Failed:        0[0m
+  [32m⚠️  Skipped checks: 0[0m
+  Total duration:  77133ms (77.1s)
+
+[1mPerformance Summary:[0m
+  Average test duration: 5510ms
+  Fastest test: ./test-list-directory-entries.js (178ms)
+  Slowest test: ./test-process-state-detection.js (31830ms)
+
+[32m[1m🎉 ALL TESTS PASSED! 🎉[0m
+[32mAll 14 tests completed successfully.[0m
+
+[36m===== Test run completed =====[0m
+
+Reports: ../upstream-core-results/junit.xml, results.json, results.tap
+[34mTotal execution time: 77162ms (77.2s)[0m

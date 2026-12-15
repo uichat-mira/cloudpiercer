@@ -1,0 +1,142 @@
+{
+  "suite": "suite",
+  "node": "v26.13.1",
+  "platform": "darwin",
+  "started": "2026-12-15T00:54:46.561Z",
+  "summary": {
+    "files": 14,
+    "passed": 14,
+    "failed": 0,
+    "skippedChecks": 0,
+    "duration": 77150
+  },
+  "files": [
+    {
+      "file": "./test-read-file-line-breaks.js",
+      "path": "test/test-read-file-line-breaks.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 315,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-read-file-large-offsets.js",
+      "path": "test/test-read-file-large-offsets.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 304,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-write-file-line-count.js",
+      "path": "test/test-write-file-line-count.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 184,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-directory-creation.js",
+      "path": "test/test-directory-creation.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 183,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-list-directory-entries.js",
+      "path": "test/test-list-directory-entries.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 178,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-search-code-edge-cases.js",
+      "path": "test/test-search-code-edge-cases.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 2948,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-search-hidden.js",
+      "path": "test/test-search-hidden.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 4427,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-search-long-lines.js",
+      "path": "test/test-search-long-lines.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 3361,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-search-outcome.js",
+      "path": "test/test-search-outcome.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 12488,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-search-stopped-not-failed.js",
+      "path": "test/test-search-stopped-not-failed.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 1358,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-process-exit.js",
+      "path": "test/test-process-exit.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 12386,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-process-pagination.js",
+      "path": "test/test-process-pagination.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 4213,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-process-state-detection.js",
+      "path": "test/test-process-state-detection.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 31830,
+      "skipped": [],
+      "tests": []
+    },
+    {
+      "file": "./test-read-completed-process.js",
+      "path": "test/test-read-completed-process.js",
+      "success": true,
+      "exitCode": 0,
+      "duration": 2958,
+      "skipped": [],
+      "tests": []
+    }
+  ],
+  "excluded": []
+}
