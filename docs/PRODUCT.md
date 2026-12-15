@@ -35,12 +35,12 @@
 | Go Server | 公网连接入口、设备注册表、授权校验、目标路由、并发请求关联与生命周期 |
 | Go Device | 出站反向连接、常驻与重连、本地 DC Provider 生命周期、执行边界 |
 | Desktop Commander | 直接集成成熟的 MIT 本地 MCP Provider（Node.js/stdio）；不仿制、不重写工具集 |
-| Mira ID (MID) | Mira 官方部署的账号与设备身份、绑定及应用授权；使用现行开放平台合同 |
+| Mira ID (MID) | Mira 官方实例可选身份来源；第一方终端复用现行开放平台合同 |
 | 标准 MCP | 消费端工具发现、调用、结果与适用的认证协议；不引入专用客户端传输协议 |
 
 沿用已经验证的 Go 官方 MCP SDK、MCP Streamable HTTP、HTTPS/WSS 443、TLS/mTLS、本地 stdio 与既有 Caddy 入口。2026-12-14 维护者确认：Server 正式发布采用 CI 构建 OCI 镜像、GHCR 分发、Docker Compose 主动拉取固定 digest 并启动；原生 Go Server 运行能力保留，Device 继续原生安装和系统常驻。现有 systemd 路径是迁移及回滚基线，不改变传输、身份与授权合同。具体交付与验收由 [REL-012](https://github.com/uichat-mira/cloudpiercer/issues/6) 负责。当前运行与验收证据以 [REL-010 集成记录](mid-integration.md) 为准，不以本产品决策文档替代运行状态。
 
-身份与产品授权体验参考观澜和狐邮已有实现，而不是另建账号系统。Mira 官方实例接入 [Mira ID 开放平台 V1](https://github.com/uichat-mira/cloud-auth/blob/dev/docs/open-platform-protocol-v1.md)；具体实现时先核对 MID 和参考应用的现行代码。MID 负责账号和设备身份及绑定；穿云负责资源路由、设备/工具执行授权与会话归属，不能将登录等同于设备访问权。Mira 终端复用既有服务发现和实例级凭据，标准 MCP 适配尽量薄。第三方客户端的标准 MCP OAuth、发现及授权兼容性需要验证，不能假定 MID 的第一方应用合同直接满足所有客户端。
+身份与产品授权体验参考观澜和狐邮已有实现，而不是另建账号系统。Mira 官方实例接入 [Mira ID 开放平台 V1](https://github.com/uichat-mira/cloud-auth/blob/dev/docs/open-platform-protocol-v1.md)；具体实现时先核对 MID 和参考应用的现行代码。MID 证明外部身份；穿云负责自身登录态、业务授权、PAT 生命周期、设备归属及资源路由。不能将登录等同于设备访问权。PAT 签发和消费不依赖身份提供方；上游普通会话失效或服务撤权不等于穿云本地 PAT 撤权。Mira 终端复用既有服务发现和实例级凭据，标准 MCP 适配尽量薄。第三方客户端的标准 MCP OAuth、发现及授权兼容性需要验证，不能假定 MID 的第一方应用合同直接满足所有客户端。
 
 独立自托管仍不强制依赖 Mira 官方云；保留独立可信身份机制的边界，不因此再建设一套完整账号平台。具体实现与验收证据见 [REL-010 集成记录](mid-integration.md)。不同部署实例、消费者、设备和凭据必须可区分；官方 hosted 模式认证失败不得静默降级为 standalone。
 

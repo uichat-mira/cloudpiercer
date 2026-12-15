@@ -52,7 +52,7 @@
 <label class="field">确认新密码<input type="password" name="confirm" required minlength="12" maxlength="200" autocomplete="new-password"></label>
 <button>修改密码</button></form><p class="muted">改密将注销全部旧管理员会话。</p></div></section></div></main>
 {{else if eq .View "pat-result"}}
-<main class="owner-shell"><section class="section panel stack"><h1>个人访问令牌已签发</h1><p>请立即复制以下 MCP JSON。完整令牌仅在此显示一次。</p><label class="field">MCP 配置<textarea id="pat-config" data-secret readonly rows="11" spellcheck="false">{{.PATConfig}}</textarea></label><p class="muted">最长有效期：{{.PATExpiry}}。持续有效仍取决于 Mira ID 授权。</p><div class="actions"><button class="primary" data-copy-target="pat-config" type="button">复制 MCP 配置</button><a class="button" href="/pair/authorizations">返回授权管理</a></div><p class="muted" role="status" data-copy-status></p></section></main>
+<main class="owner-shell"><section class="section panel stack"><h1>个人访问令牌已签发</h1><p>请立即复制以下 MCP JSON。完整令牌仅在此显示一次。</p><label class="field">MCP 配置<textarea id="pat-config" data-secret readonly rows="11" spellcheck="false">{{.PATConfig}}</textarea></label><p class="muted">有效期：{{.PATExpiry}}</p><div class="actions"><button class="primary" data-copy-target="pat-config" type="button">复制 MCP 配置</button><a class="button" href="/pair/authorizations">返回授权管理</a></div><p class="muted" role="status" data-copy-status></p></section></main>
 {{else if eq .View "oauth-return"}}
 <main class="owner-shell"><section class="section panel stack"><h1>{{if eq .Title "继续 Mira ID 授权"}}继续 Mira ID 授权{{else}}正在返回客户端{{end}}</h1><p class="muted">{{if eq .Title "继续 Mira ID 授权"}}请在 Mira ID 确认长期授权。{{else}}授权操作已处理。若未自动跳转，请继续返回原客户端完成连接。{{end}}</p><div class="actions"><a class="button primary" id="oauth-return" href="{{.OAuthReturnURL}}" rel="noreferrer">{{if eq .Title "继续 Mira ID 授权"}}继续授权{{else}}返回客户端{{end}}</a></div></section></main>
 {{else if eq .View "oauth-consent"}}
@@ -108,9 +108,9 @@
 {{if .PATEnabled}}<div class="section-head"><div><p class="muted">{{len .Authorizations}} 项连接授权 · OAuth / PAT</p></div>{{if .HasBoundDevice}}<button class="primary" type="button" popovertarget="create-pat">创建令牌</button>{{else}}<a class="button" href="/pair/verify">先连接设备</a>{{end}}</div>
 {{if .HasBoundDevice}}<div popover id="create-pat" class="dialog" role="dialog" aria-labelledby="create-pat-title"><div class="device-head"><h2 id="create-pat-title">创建个人访问令牌</h2><button type="button" popovertarget="create-pat" popovertargetaction="hide" aria-label="关闭">×</button></div><form class="form" method="post" action="/pair/pat/create">
 <label class="field">名称<input name="name" required maxlength="80"></label>
-<div class="field"><label for="pat-days">有效期</label><select id="pat-days" name="days"><option value="7">7 天</option><option value="30">30 天</option><option value="90" selected>90 天</option><option value="365">365 天</option></select></div>
+<div class="field"><label for="pat-days">有效期</label><select id="pat-days" name="days"><option value="7">7 天</option><option value="30">30 天</option><option value="90" selected>90 天</option><option value="365">365 天</option><option value="0">永久有效</option></select></div>
 <fieldset class="selection"><legend>允许访问的设备</legend>{{range .Devices}}{{if .Bound}}<label class="choice"><input type="checkbox" name="device" value="{{.ID}}"><span>{{.ID}}</span><span class="status {{if .Online}}online{{end}}">{{.State}}</span></label>{{end}}{{end}}</fieldset>
-<p class="muted">下一步将在 Mira ID 确认长期授权。</p><button class="primary" type="submit">继续授权</button></form></div>{{end}}{{end}}
+<button class="primary" type="submit">签发令牌</button></form></div>{{end}}{{end}}
 {{range $i, $grant := .Authorizations}}<article class="panel stack"><div class="device-head"><h3>{{.Client}}</h3><span class="tag">{{if eq .Kind "pat"}}PAT{{else}}OAuth{{end}}{{if eq .Status "reauthorize"}} · 需重新授权{{end}}</span></div>
 <div class="grant-meta"><span>设备 · {{range $i,$id := .Devices}}{{if $i}}、{{end}}{{$id}}{{end}}</span><span>有效期至 · {{.Expires}}</span><span>最近使用 · {{.LastUsed}}</span></div>
 <button type="button" popovertarget="grant-{{$i}}">授权详情</button>

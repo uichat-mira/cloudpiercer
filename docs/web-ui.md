@@ -2,8 +2,8 @@
 
 REL-011-B 沿用 Go 单体、现有 MID PKCE 管理会话与独立部署管理认证。
 普通用户从首页进入同一管理登录流程；已有本地管理会话时重新打开根地址
-会进入工作台，实际读取资源前仍须通过 MID 实时回查。管理会话上限来自
-已验证的 MID 应用会话，不额外延长；本地退出即使上游已失效仍可执行，
+会进入工作台，管理请求仅校验穿云自身会话和资源归属。MID 仅在登录时验证身份；
+保留既有会话到期上限，穿云不保存管理登录的 MID 凭据。本地退出独立执行，
 不会撤销独立的 MID 服务授权或第三方客户端授权。Owner 保留独立身份，
 工作台底部仅显示次级入口。第三方 OAuth 仅在实际 Broker 启用时展示。
 客户端公开分发及单独发布授权见 [设备安装指南](device-install.md)。
@@ -16,7 +16,7 @@ REL-011-B 沿用 Go 单体、现有 MID PKCE 管理会话与独立部署管理�
 参考狐邮的语义 Token 层和观澜的轻量响应式导航、卡片及账号入口。
 穿云使用独立 THE PIERCE 色板与已批准图标（internal/webui/assets），不复制兄弟产品配色。
 Go embed 同源提供样式和图标，manifest iconUrl 指向 512 PNG；无客户端框架或脚本。
-原 Origin 校验、会话重验、退役台账和无脚本 CSP 保留；仅允许同源样式与图片。
+原 Origin 校验、本地会话有效性、退役台账和无脚本 CSP 保留；仅允许同源样式与图片。
 
 ## 本地浏览器验证
 
@@ -96,29 +96,35 @@ ordinary form submissions and no client framework or script CSP expansion.
 
 ## REL-025 / REL-026 — Unified authorization and product journeys
 
-The account-owned persistent broker supports a named personal access token
-(PAT) and OAuth in one authorization directory. PAT creation and replacement
-start a fresh MID offline_access PKCE flow, bound to the initiating live
-management session and same account. The server pins only explicitly selected
-owned devices and their current credential generations. Replacement commits the
-new grant and removal of the old grant in the same encrypted snapshot. The
-management API GET /pair/authorization/list exposes non-secret authorization
-metadata only; mutation uses the existing verified browser session, exact
-Origin and same-origin forms. The PAT result is returned only by the one-time
-callback; it is not retrieved from the list or a later request.
+The account-owned broker supports OAuth and named PATs in one authorization
+directory. Creation and replacement are synchronous, authenticated management
+operations; neither starts another MID consent. PATs pin explicitly selected
+owned device generations and have their own 7/30/90/365-day or permanent
+lifecycle. Replacement commits the new digest and old-grant removal atomically.
+The result is returned only on issuance; the list contains metadata, never
+the token. The permanent duration is days=0 and a zero time in the management
+projection, displayed as 永久有效.
 
-The product keeps separate devices, authorizations, MCP access, download and
-Owner routes. OAuth consent now allows explicit device selection; default
-selection is the displayed device set, and an empty or forged selection is
-denied. PAT is shown only where the owned durable broker is available.
-The browser offers 7/30/90/365 days (default 90), copies a complete MCP JSON
-configuration on the result page and supports separate replacement/revocation.
-MCP access displays actual OAuth, PAT and native MID entry points based on
-capability. The same-origin copy.js enhancement uses the Clipboard API, with
-manual text selection fallback; no framework, remote script or local storage.
-The credential result remains no-store/no-referrer and clears its displayed
-secret when leaving the page. Download continues to link actual candidate
-artifacts and installation guidance, not fictitious released packages.
+PAT issuance uses the authenticated Cloudpiercer subject, independent of
+how that subject logged in. Validation, expiry, rotation and revocation are
+local; no MID Access/Refresh token, status credential, service revision,
+network call or cache is needed. Local device ownership and pinned device
+generations are enforced at invocation. MID login remains an identity
+provider; standard delegated OAuth keeps its existing contract for now.
+Standalone account integration is a separate identity work item.
+
+Existing locally live legacy records migrate without network access, retaining
+digest, pins and issued expiry. Locally expired, revoked or ambiguous
+rotation records do not migrate. An upstream revocation that was never
+observed is not a local PAT revocation under the new contract. The v2 snapshot
+envelope prevents older binaries from silently deleting independent PATs.
+A rollback target must understand v2 before production activation; never
+restore a stale authorization snapshot after users have revoked tokens.
+
+The current Web pages retain existing routes. Origin, authenticated management
+session, device selection, one-time JSON copy, no-store and no-referrer are
+retained. OpenDesign owns visual redesign; this change only removes redundant
+PAT consent and adds the explicit permanent duration.
 
 Browser evidence is produced by TestMIDWebUIBrowser, TestWebUIBrowser,
 TestOwnerBrowser and TestBrokerBrowser. The hosted fixture uses real Go

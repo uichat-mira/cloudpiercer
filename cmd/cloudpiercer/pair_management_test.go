@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -433,7 +432,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		}
 		time.Sleep(2100 * time.Millisecond)
 		approval, err := q.Claim(newTicket.PollSecret, newReq)
-		if err != nil || approval.Subject != "account-foreign" || !p.validApproval(context.Background(), approval) {
+		if err != nil || approval.Subject != "account-foreign" || !p.validApproval(approval) {
 			t.Fatal("new account approval invalid", err)
 		}
 		if _, exists := b.slot("new-device"); exists {
@@ -479,7 +478,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	time.Sleep(2100 * time.Millisecond)
 	a, err := q.Claim(ticket.PollSecret, req)
-	if err != nil || a.Reference == "" || !p.validApproval(context.Background(), a) {
+	if err != nil || a.Reference == "" || !p.validApproval(a) {
 		t.Fatal("MID reference invalid", err)
 	}
 	if owned {
@@ -611,19 +610,51 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		}
 		cookie = login(303)
 	}
+	// The identity provider is unavailable or no longer accepts its session.
+	// Already authenticated local sessions remain valid until logout/expiry.
 	active.Store(false)
-	if p.validApproval(context.Background(), a) {
-		t.Fatal("revoked MID session remained authorized")
+	if w = request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 {
+		t.Fatal("valid local session lost access during upstream failure", w.Code)
+	}
+	if owned {
+		create := url.Values{"name": {"local fixture"}, "days": {"0"}, "device": {"win"}}
+		if w = request("POST", "/pair/pat/create", create, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "cp_pat_") {
+			t.Fatal("PAT creation depends on upstream identity", w.Code)
+		}
+		var patID string
+		for _, grant := range p.broker.Authorizations("account-owner") {
+			if grant.Kind == "pat" {
+				patID = grant.ID
+			}
+		}
+		if patID == "" {
+			t.Fatal("PAT not recorded")
+		}
+		if w = request("POST", "/pair/pat/replace", url.Values{"id": {patID}}, cookie, false); w.Code != 200 {
+			t.Fatal("PAT replacement depends on upstream identity", w.Code)
+		}
+	}
+	// Expire the local session and verify that neither cookie nor a pending
+	// pairing reference can authorize a later operation.
+	p.sessionMu.Lock()
+	for ref, session := range p.sessions {
+		session.expires = time.Now().Add(-time.Second)
+		p.sessions[ref] = session
+	}
+	p.sessionMu.Unlock()
+	if p.validApproval(a) {
+		t.Fatal("expired local session retained approval authority")
 	}
 	if w = request("POST", "/pair/revoke", form, cookie, false); w.Code != 403 {
-		t.Fatal("revoked MID session allowed management", w.Code)
+		t.Fatal("expired local session allowed management", w.Code)
 	}
 	if w := request("POST", "/pair/logout", nil, cookie, false); w.Code != 303 {
-		t.Fatal("revoked upstream session must still allow local logout", w.Code)
+		t.Fatal("expired session must still allow logout", w.Code)
 	}
 	if w := request("GET", "/", nil, cookie, false); w.Code != 200 {
-		t.Fatal("revoked upstream session survived local logout", w.Code)
+		t.Fatal("expired local session survived logout", w.Code)
 	}
+
 	if slot, _ := b.slot("win"); *slot.Pin != "" {
 		t.Fatal("auth fixture changed credential state")
 	}

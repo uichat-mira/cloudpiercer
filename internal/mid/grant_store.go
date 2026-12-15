@@ -14,9 +14,9 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/secretfile"
 )
 
-// The MID application bearer is required for online revalidation. Encrypt
-// the grant snapshot at rest with an instance-local key; never persist a
-// raw delegated access/refresh token. Upstream credentials and rotation markers are encrypted.
+// Encrypt the grant snapshot with an instance-local key. OAuth keeps upstream
+// credentials and rotation markers; PAT keeps only local authorization metadata.
+// Neither local access nor refresh tokens are stored in plaintext.
 type grantRecord struct {
 	ID, ClientID, Subject, Session               string
 	PATName                                      string
@@ -31,6 +31,26 @@ type grantRecord struct {
 	Access, Refresh                              [32]byte
 	Spent                                        [][32]byte
 }
+
+// A v2 envelope prevents a pre-PAT-decoupling binary from interpreting an
+// independent PAT as an expired MID session and silently deleting it.
+type grantSnapshot struct {
+	Version int           `json:"version"`
+	Grants  []grantRecord `json:"grants"`
+}
+
+func decodeGrantRecords(raw []byte) ([]grantRecord, error) {
+	var records []grantRecord
+	if err := json.Unmarshal(raw, &records); err == nil {
+		return records, nil
+	}
+	var snapshot grantSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil || snapshot.Version != 2 || snapshot.Grants == nil {
+		return nil, errors.New("invalid grant snapshot version")
+	}
+	return snapshot.Grants, nil
+}
+
 type grantStore struct {
 	path string
 	aead cipher.AEAD
@@ -98,8 +118,8 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 	if err != nil {
 		return nil, errors.New("OAuth grant state authentication failed")
 	}
-	var records []grantRecord
-	if json.Unmarshal(raw, &records) != nil || len(records) > maxGrants {
+	records, err := decodeGrantRecords(raw)
+	if err != nil || len(records) > maxGrants {
 		return nil, errors.New("invalid OAuth grant state")
 	}
 	now := time.Now()
@@ -109,13 +129,16 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		login := Login{Subject: r.Subject, ExpiresAt: r.ExpiresAt, token: r.Session, refresh: r.MIDRefresh, refreshExpiresAt: r.MIDRefreshExpiry, refreshAbsoluteExpiresAt: r.MIDAbsolute, serviceRevision: r.ServiceRevision}
 		deadline := login.deadline()
 		isPAT := r.PATName != ""
-		if isPAT {
+		legacyPAT := isPAT && r.Session != ""
+		if isPAT && !legacyPAT {
+			deadline = r.AccessExpiry
+		} else if legacyPAT {
 			deadline = minTime(deadline, r.AccessExpiry)
 		}
 		if !r.RefreshExpiry.IsZero() {
 			deadline = minTime(deadline, r.RefreshExpiry)
 		}
-		if !deadline.After(now) {
+		if !(isPAT && !legacyPAT && r.PATDays == 0 && deadline.IsZero()) && !deadline.After(now) {
 			continue
 		}
 		c := b.clients[r.ClientID]
@@ -123,18 +146,31 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 			continue
 		}
 		if !challengePattern.MatchString(r.ID) || ids[r.ID] || !identity(r.Subject) ||
-			!appTokenPattern.MatchString(r.Session) || r.ExpiresAt.After(now.Add(3601*time.Second)) ||
-			r.AccessExpiry.IsZero() || len(r.Pins) == 0 ||
+			((!isPAT || legacyPAT) && (!appTokenPattern.MatchString(r.Session) || r.ExpiresAt.After(now.Add(3601*time.Second)) || r.AccessExpiry.IsZero())) || len(r.Pins) == 0 ||
 			r.Access == ([32]byte{}) || (r.RefreshPending && login.refresh == "") {
 			return nil, errors.New("invalid stored OAuth grant")
 		}
 		if isPAT {
 			if r.ClientID != "" || !validPATName(r.PATName) || !validPATDays(r.PATDays) ||
-				r.AccessExpiry.After(login.absoluteDeadline()) || login.refresh == "" ||
-				!validLongLogin(login) || login.serviceRevision < 1 || r.Refresh != ([32]byte{}) ||
-				len(r.Spent) != 0 || !r.RefreshExpiry.IsZero() || r.LastUsed.After(now.Add(time.Minute)) {
+				r.Refresh != ([32]byte{}) || len(r.Spent) != 0 ||
+				!r.RefreshExpiry.IsZero() || r.LastUsed.After(now.Add(time.Minute)) {
 				return nil, errors.New("invalid stored personal access grant")
 			}
+			if !legacyPAT {
+				if (r.PATDays == 0) != r.AccessExpiry.IsZero() ||
+					r.Session != "" || !r.ExpiresAt.IsZero() || r.MIDRefresh != "" ||
+					!r.MIDRefreshExpiry.IsZero() || !r.MIDAbsolute.IsZero() || r.ServiceRevision != 0 || r.RefreshPending {
+					return nil, errors.New("invalid stored independent personal access grant")
+				}
+			} else if r.PATDays == 0 || r.AccessExpiry.After(login.absoluteDeadline()) || !validLongLogin(login) || login.serviceRevision < 1 {
+				return nil, errors.New("invalid stored legacy personal access grant")
+			}
+			// An ambiguous legacy rotation was not a usable authorization.
+			// Only locally live legacy records migrate; no upstream call.
+			if legacyPAT && r.RefreshPending {
+				continue
+			}
+			login = Login{Subject: r.Subject}
 		} else if c == nil || r.PATDays != 0 || r.LastUsed.After(now.Add(time.Minute)) || r.AccessExpiry.After(deadline) ||
 			c.refresh != (r.Refresh != ([32]byte{})) ||
 			(login.refresh != "" && (!c.refresh || !validLongLogin(login) || login.serviceRevision < 1)) {
@@ -157,9 +193,9 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		}
 		absolute := login.absoluteDeadline()
 		if isPAT {
-			absolute = minTime(absolute, r.AccessExpiry)
+			absolute = r.AccessExpiry
 		}
-		ctx, cancel := context.WithDeadline(context.Background(), absolute)
+		ctx, cancel := patContext(context.Background(), absolute)
 		g := &grant{id: r.ID, patName: r.PATName, patDays: r.PATDays, lastUsed: r.LastUsed, pins: r.Pins, client: c, login: login, handler: h, ctx: ctx, cancel: cancel, access: r.Access, refresh: r.Refresh, accessExpiry: r.AccessExpiry, spent: r.Spent, refreshExpiry: r.RefreshExpiry, refreshPending: r.RefreshPending}
 		b.grants[g] = true
 		b.access[g.access] = g
@@ -171,6 +207,9 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		}
 	}
 	if err := b.saveGrantChange(nil, nil); err != nil {
+		for g := range b.grants {
+			g.cancel()
+		}
 		return nil, err
 	}
 	return b, nil
@@ -185,7 +224,7 @@ func (b *Broker) saveGrantChange(old, next *grant) error {
 	}
 	records := make([]grantRecord, 0, len(b.grants))
 	add := func(g *grant) {
-		if g == nil || g.access == ([32]byte{}) || !g.deadline().After(time.Now()) || g.ctx.Err() != nil {
+		if g == nil || g.access == ([32]byte{}) || !g.live(time.Now()) || g.ctx.Err() != nil {
 			return
 		}
 		clientID := ""
@@ -200,7 +239,14 @@ func (b *Broker) saveGrantChange(old, next *grant) error {
 		}
 	}
 	add(next)
-	raw, err := json.Marshal(records)
+	var snapshot any = records
+	for _, r := range records {
+		if r.PATName != "" {
+			snapshot = grantSnapshot{Version: 2, Grants: records}
+			break
+		}
+	}
+	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		return err
 	}

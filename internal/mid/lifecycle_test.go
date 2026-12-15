@@ -29,6 +29,7 @@ type longIssuerFixture struct {
 	readProxyStatus        int
 	refreshStatus          int
 	exchanges              int
+	requests               int
 }
 
 func (f *longIssuerFixture) edit(fn func(*longIssuerFixture)) {
@@ -37,6 +38,7 @@ func (f *longIssuerFixture) edit(fn func(*longIssuerFixture)) {
 	fn(f)
 }
 func (f *longIssuerFixture) exchangeCount() int { f.mu.Lock(); defer f.mu.Unlock(); return f.exchanges }
+func (f *longIssuerFixture) requestCount() int  { f.mu.Lock(); defer f.mu.Unlock(); return f.requests }
 
 func fixtureToken(prefix string) string {
 	return prefix + "." + randomValue()[:22] + "." + randomValue()
@@ -45,6 +47,7 @@ func fixtureToken(prefix string) string {
 func (f *longIssuerFixture) serve(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.requests++
 	const origin = "https://piercer.example"
 	const appID = "app-long-fixture"
 	identity := func() appIdentity {

@@ -623,7 +623,7 @@ func (b *Broker) cleanup() {
 		}
 	}
 	for g := range b.grants {
-		if g.ctx.Err() != nil || !g.deadline().After(now) || (g.client != nil && !g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
+		if g.ctx.Err() != nil || !g.live(now) || (g.client != nil && !g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
 			b.drop(g)
 		}
 	}
@@ -869,37 +869,45 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 		}
 		var expiry time.Time
 		if g != nil {
-			expiry = minTime(g.accessExpiry, g.deadline())
+			if g.patName != "" {
+				expiry = g.accessExpiry
+			} else {
+				expiry = minTime(g.accessExpiry, g.deadline())
+			}
 		}
 		b.mu.Unlock()
 		fail := func() {
 			w.Header().Set("WWW-Authenticate", b.Challenge()+`, error="invalid_token"`)
 			http.Error(w, "unauthorized", 401)
 		}
-		if g == nil || !expiry.After(time.Now()) || g.ctx.Err() != nil {
+		notExpired := func() bool { return expiry.IsZero() || expiry.After(time.Now()) }
+		if g == nil || !notExpired() || g.ctx.Err() != nil {
 			fail()
 			return
 		}
-		if err := b.ensureGrant(r.Context(), g); err != nil {
-			if errors.Is(err, errGrantInvalid) {
-				fail()
-			} else {
-				w.Header().Set("Retry-After", "5")
-				http.Error(w, "authorization service temporarily unavailable", http.StatusServiceUnavailable)
+		// PAT is a local bearer credential. Only delegated OAuth needs MID.
+		if g.patName == "" {
+			if err := b.ensureGrant(r.Context(), g); err != nil {
+				if errors.Is(err, errGrantInvalid) {
+					fail()
+				} else {
+					w.Header().Set("Retry-After", "5")
+					http.Error(w, "authorization service temporarily unavailable", http.StatusServiceUnavailable)
+				}
+				return
 			}
-			return
 		}
 		b.mu.Lock()
-		valid := b.access[h] == g && g.ctx.Err() == nil && g.deadline().After(time.Now())
-		if valid && expiry.After(time.Now()) {
+		valid := b.access[h] == g && g.ctx.Err() == nil && g.live(time.Now())
+		if valid && notExpired() {
 			b.touchGrant(g)
 		}
 		b.mu.Unlock()
-		if !valid || !expiry.After(time.Now()) {
+		if !valid || !notExpired() {
 			fail()
 			return
 		}
-		ctx, cancel := context.WithDeadline(r.Context(), expiry)
+		ctx, cancel := patContext(r.Context(), expiry)
 		defer cancel()
 		stop := context.AfterFunc(g.ctx, cancel)
 		defer stop()

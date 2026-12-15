@@ -61,7 +61,7 @@ func (b *Broker) Authorizations(subject string) []Authorization {
 	return out
 }
 
-// RevokeAuthorization consumes an independently verified MID subject from
+// RevokeAuthorization consumes the authenticated subject from
 // the management route. A foreign ID is indistinguishable from an unknown ID.
 func (b *Broker) RevokeAuthorization(subject, id string) error {
 	if !identity(subject) || !challengePattern.MatchString(id) {

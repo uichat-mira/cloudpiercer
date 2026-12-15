@@ -156,7 +156,7 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, a.manifest(), 200)
 	case "/":
 		// A known local session only selects the destination. The management
-		// handler still performs the authoritative MID readback before disclosure.
+		// handler checks the locally established management session.
 		if a.managementSession != nil && a.managementSession(r) {
 			http.Redirect(w, r, "/pair/verify", http.StatusSeeOther)
 			return
@@ -336,21 +336,12 @@ type Login struct {
 	serviceRevision                            int64
 }
 
-func (a *Application) checkLogin(ctx context.Context, l Login) bool {
-	return a.validateLogin(ctx, l) == nil
-}
-
 // BeginManagementLogin shares the existing MID authorization-code/PKCE flow.
 // The callback receives only a verified application session.
 func (a *Application) BeginManagementLogin(w http.ResponseWriter, r *http.Request, complete func(http.ResponseWriter, *http.Request, Login)) {
 	a.begin(w, r, complete)
 }
 
-// RevalidateManagementLogin does not issue a resource credential. The caller
-// must still enforce its independent device management policy.
-func (a *Application) RevalidateManagementLogin(ctx context.Context, login Login) bool {
-	return a.checkLogin(ctx, login)
-}
 func (a *Application) AllowsAccount(subject string) bool {
 	return identity(subject) && a.allowed(subject)
 }

@@ -51,14 +51,15 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.getByRole("link",{name:"授权",exact:true}).click();
       await checkLayout();
       if(account==="browser-owner"){
+        // Prove the real browser management path is local after login.
+        assert.equal((await context.request.post(issuer+"/fixture/down")).status(),204);
         // One selected device out of two, no hidden expansion.
         await page.getByRole("button",{name:"创建令牌",exact:true}).click();
         await page.getByLabel("名称",{exact:true}).fill("Browser fixture PAT");
         await page.getByLabel("有效期",{exact:true}).selectOption("30");
         await page.locator('#create-pat input[name=device][value="fixture-online"]').check();
         await page.screenshot({path:out+"/hosted-pat-create-"+width+".png"});
-        await page.getByRole("button",{name:"继续授权",exact:true}).click();
-        await page.getByRole("link",{name:account,exact:true}).click();
+        await page.getByRole("button",{name:"签发令牌",exact:true}).click();
         await page.getByRole("heading",{name:"个人访问令牌已签发",exact:true}).waitFor();
         await checkLayout();
         await page.screenshot({path:out+"/hosted-pat-result-"+width+".png",fullPage:true,mask:[page.locator("#pat-config")]});
@@ -83,7 +84,6 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         await page.screenshot({path:out+"/hosted-authorizations-"+width+".png",fullPage:true});
         await page.getByRole("button",{name:"授权详情",exact:true}).click();
         await page.getByRole("button",{name:"更换令牌（旧令牌失效）",exact:true}).click();
-        await page.getByRole("link",{name:account,exact:true}).click();
         await page.getByRole("heading",{name:"个人访问令牌已签发",exact:true}).waitFor();
         const rotated=JSON.parse(await page.locator("#pat-config").inputValue()).mcpServers.cloudpiercer.headers.Authorization;
         assert.equal(rotated.startsWith("Bearer cp_pat_") && rotated!==auth,true);
@@ -97,6 +97,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         await page.getByRole("button",{name:"确认撤销授权",exact:true}).click();
         await page.getByText("暂无有效的第三方授权。",{exact:true}).waitFor();
         assert.equal((await (await context.request.get(origin+"/pair/authorization/list")).json()).length,0);
+        assert.equal((await context.request.post(issuer+"/fixture/up")).status(),204);
       } else {
         assert.equal(await page.getByRole("button",{name:"创建令牌",exact:true}).count(),0);
         assert.equal((await (await context.request.get(origin+"/pair/authorization/list")).json()).length,0);
@@ -123,11 +124,13 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       if(account==="browser-empty"){
         assert.equal((await context.request.post(issuer+"/fixture/revoke-empty")).status(),204);
-        const rejected=await context.request.post(origin+"/pair/approve",{headers:{Origin:origin},form:{code}});
-        assert.equal(rejected.status(),403);
-        assert.match(await rejected.text(),/登录已失效/);
+        // Upstream revocation is not a local browser logout; a new login
+        // will still require valid upstream authentication.
+        assert.equal((await context.request.get(origin+"/pair/verify")).status(),200);
         await page.getByRole("button",{name:"退出",exact:true}).click();
         await page.getByRole("link",{name:"使用 Mira ID 登录",exact:true}).waitFor();
+        const rejected=await context.request.post(origin+"/pair/approve",{headers:{Origin:origin},form:{code}});
+        assert.equal(rejected.status(),403);
       } else {
         await page.getByRole("button",{name:"退出",exact:true}).click();
         await page.getByRole("link",{name:"使用 Mira ID 登录",exact:true}).waitFor();

@@ -56,14 +56,19 @@ func (l Login) deadline() time.Time {
 	return l.ExpiresAt
 }
 func (g *grant) deadline() time.Time {
-	d := g.login.deadline()
 	if g.patName != "" {
-		d = minTime(d, g.accessExpiry)
+		return g.accessExpiry
 	}
+	d := g.login.deadline()
 	if !g.refreshExpiry.IsZero() {
 		d = minTime(d, g.refreshExpiry)
 	}
 	return d
+}
+
+// Only a PAT may explicitly have no time-based expiry.
+func (g *grant) live(now time.Time) bool {
+	return (g.patName != "" && g.patDays == 0 && g.accessExpiry.IsZero()) || g.deadline().After(now)
 }
 
 func validLongLogin(l Login) bool {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -279,7 +278,7 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 			data.PATEnabled = p.owned && p.broker.PATEnabled()
 			data.OAuthConfig = mcpConfig(p.origin+"/mcp", "")
 			for _, g := range p.broker.Authorizations(subject) {
-				data.Authorizations = append(data.Authorizations, webui.Authorization{ID: g.ID, Client: g.Client, Callback: g.Callback, Kind: g.Kind, Status: g.Status, AbsoluteExpires: g.AbsoluteExpiresAt.UTC().Format("2006-01-02 15:04 UTC"), LastUsed: formatLastUsed(g.LastUsed), Devices: g.Devices, Expires: g.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")})
+				data.Authorizations = append(data.Authorizations, webui.Authorization{ID: g.ID, Client: g.Client, Callback: g.Callback, Kind: g.Kind, Status: g.Status, AbsoluteExpires: formatAuthorizationExpiry(g.AbsoluteExpiresAt), LastUsed: formatLastUsed(g.LastUsed), Devices: g.Devices, Expires: formatAuthorizationExpiry(g.ExpiresAt)})
 			}
 		}
 	}
@@ -365,7 +364,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "pairing unavailable", 404)
 			return
 		}
-		if !p.validApproval(r.Context(), a) {
+		if !p.validApproval(a) {
 			http.Error(w, "management authorization expired", 403)
 			return
 		}
@@ -374,8 +373,8 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "device issuance failed", 503)
 			return
 		}
-		// Check the live MID session again at the durable commit boundary.
-		if p.app != nil && !p.validApproval(r.Context(), a) {
+		// Check the local management session at the durable commit boundary.
+		if p.app != nil && !p.validApproval(a) {
 			http.Error(w, "management authorization expired", 403)
 			return
 		}
@@ -398,12 +397,12 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	subject := p.owner
 	if p.owned {
-		login, ok := p.session(reference)
+		session, ok := p.session(reference)
 		if !ok {
-			http.Error(w, "MID management session required", 403)
+			http.Error(w, "management session required", 403)
 			return
 		}
-		subject = login.Subject
+		subject = session.subject
 	}
 	if r.URL.Path == "/pair/authorization/list" && r.Method == "GET" && r.URL.RawQuery == "" {
 		if p.broker == nil || p.app == nil {
@@ -452,7 +451,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/pair/pat/create" || r.URL.Path == "/pair/pat/replace" {
-		p.beginPAT(w, r, subject, reference)
+		p.issuePAT(w, r, subject)
 		return
 	}
 	if r.URL.Path == "/pair/authorization/revoke" {
@@ -526,11 +525,11 @@ func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
 const managementCookie = "__Host-cloudpiercer-pair"
 
 type pairSession struct {
-	login   mid.Login
+	subject string
 	expires time.Time
 }
 
-func (p *pairHTTP) session(reference string) (mid.Login, bool) {
+func (p *pairHTTP) session(reference string) (pairSession, bool) {
 	p.sessionMu.Lock()
 	defer p.sessionMu.Unlock()
 	now := time.Now()
@@ -540,32 +539,33 @@ func (p *pairHTTP) session(reference string) (mid.Login, bool) {
 		}
 	}
 	s, ok := p.sessions[reference]
-	return s.login, ok
+	return s, ok
 }
-func (p *pairHTTP) validApproval(ctx context.Context, a pairing.Approval) bool {
+func (p *pairHTTP) validApproval(a pairing.Approval) bool {
 	if !p.canPair(a.Subject, a.DeviceID) {
 		return false
 	}
 	if p.app == nil {
 		return a.Reference == ""
 	}
-	login, ok := p.session(a.Reference)
-	return ok && login.Subject == a.Subject && p.app.RevalidateManagementLogin(ctx, login)
+	session, ok := p.session(a.Reference)
+	return ok && session.subject == a.Subject
 }
 
-// managementReference identifies an existing browser session, not authority.
-func (p *pairHTTP) managementReference(r *http.Request) (string, mid.Login, bool) {
+// managementReference resolves a valid local browser session; login proof was
+// checked when the session was created, not on every management operation.
+func (p *pairHTTP) managementReference(r *http.Request) (string, pairSession, bool) {
 	if r.Header.Get("Authorization") != "" {
-		return "", mid.Login{}, false
+		return "", pairSession{}, false
 	}
 	cookies := r.CookiesNamed(managementCookie)
 	if len(cookies) != 1 || len(cookies[0].Value) > 128 {
-		return "", mid.Login{}, false
+		return "", pairSession{}, false
 	}
 	digest := sha256.Sum256([]byte(cookies[0].Value))
 	ref := hex.EncodeToString(digest[:])
-	login, ok := p.session(ref)
-	return ref, login, ok && (p.owned || login.Subject == p.owner)
+	session, ok := p.session(ref)
+	return ref, session, ok && (p.owned || session.subject == p.owner)
 }
 func (p *pairHTTP) hasManagementSession(r *http.Request) bool {
 	_, _, ok := p.managementReference(r)
@@ -590,7 +590,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		http.Error(w, "MID browser session required", 403)
 		return "", false
 	}
-	if ref, login, ok := p.managementReference(r); ok && p.app.RevalidateManagementLogin(r.Context(), login) {
+	if ref, _, ok := p.managementReference(r); ok {
 		return ref, true
 	}
 	if !managementGET(r) {
@@ -615,8 +615,8 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		hash := sha256.Sum256([]byte(value))
 		ref := hex.EncodeToString(hash[:])
 		now := time.Now()
-		// Use the actual verified MID expiry, not a second arbitrary
-		// five-minute browser session. Every request still revalidates MID.
+		// Preserve the existing bounded browser-session lifetime;
+		// only the verified subject is retained locally.
 		expires := login.ExpiresAt
 		p.sessionMu.Lock()
 		for k, s := range p.sessions {
@@ -629,12 +629,19 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 			http.Error(w, "management session capacity reached", 503)
 			return
 		}
-		p.sessions[ref] = pairSession{login: login, expires: expires}
+		p.sessions[ref] = pairSession{subject: login.Subject, expires: expires}
 		p.sessionMu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: managementCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires})
 		http.Redirect(w, r, target, 303)
 	})
 	return "", false
+}
+
+func formatAuthorizationExpiry(t time.Time) string {
+	if t.IsZero() {
+		return "永久有效"
+	}
+	return t.UTC().Format("2006-01-02 15:04 UTC")
 }
 
 func formatLastUsed(t time.Time) string {
@@ -643,7 +650,7 @@ func formatLastUsed(t time.Time) string {
 	}
 	return t.UTC().Format("2006-01-02 15:04 UTC")
 }
-func (p *pairHTTP) beginPAT(w http.ResponseWriter, r *http.Request, subject, reference string) {
+func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject string) {
 	if p.app == nil || p.broker == nil || !p.owned {
 		http.NotFound(w, r)
 		return
@@ -677,19 +684,13 @@ func (p *pairHTTP) beginPAT(w http.ResponseWriter, r *http.Request, subject, ref
 		}
 		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Back: "/pair/authorizations"})
 	}
-	err := p.broker.BeginPAT(w, r, subject, request, func(w http.ResponseWriter, r *http.Request, result mid.PATResult, err error) {
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true, PATConfig: mcpConfig(p.origin+"/mcp", result.Token), PATExpiry: result.ExpiresAt.UTC().Format(time.RFC3339)})
-	}, func(r *http.Request) bool {
-		ref, login, ok := p.managementReference(r)
-		return ok && ref == reference && login.Subject == subject && p.app.RevalidateManagementLogin(r.Context(), login)
-	})
+	result, err := p.broker.IssuePAT(subject, request)
 	if err != nil {
 		fail(w, err)
+		return
 	}
+	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true,
+		PATConfig: mcpConfig(p.origin+"/mcp", result.Token), PATExpiry: formatAuthorizationExpiry(result.ExpiresAt)})
 }
 
 func mcpConfig(endpoint, token string) string {

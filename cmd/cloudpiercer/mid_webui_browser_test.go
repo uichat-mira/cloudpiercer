@@ -52,13 +52,25 @@ func TestMIDWebUIBrowser(t *testing.T) {
 	var mu sync.Mutex
 	codes := map[string]authCode{}
 	revoked := map[string]bool{}
+	upstreamDown := false
 	identity := func(subject string) map[string]any {
 		return map[string]any{"issuer": mid.Issuer, "subject": subject, "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
 	}
 	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		if upstreamDown && strings.HasPrefix(r.URL.Path, "/v1/") {
+			http.Error(w, "fixture unavailable", 503)
+			return
+		}
 		switch r.URL.Path {
+		case "/fixture/down", "/fixture/up":
+			if r.Method != "POST" {
+				http.Error(w, "method", 405)
+				return
+			}
+			upstreamDown = r.URL.Path == "/fixture/down"
+			w.WriteHeader(204)
 		case "/v1/oauth/authorize":
 			q := r.URL.Query()
 			if q.Get("redirect_uri") != origin+mid.CallbackPath || q.Get("code_challenge_method") != "S256" {
@@ -103,8 +115,13 @@ func TestMIDWebUIBrowser(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(out)
 		case "/v1/oauth/application-session/services":
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			subject, ok := longTokens[token]
-			if !ok || revoked[subject] {
+			subject := longTokens[token]
+			for account, access := range tokens {
+				if token == access {
+					subject = account
+				}
+			}
+			if subject == "" || revoked[subject] {
 				w.WriteHeader(401)
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return

@@ -75,10 +75,13 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 	midIdle := time.Now().Add(90 * 24 * time.Hour).UTC().Truncate(time.Second)
 	expiry := time.Now().Add(20 * time.Minute).UTC().Truncate(time.Second)
 	var midChallenge atomic.Value
+	var managementLogin atomic.Bool
 	var revoked atomic.Bool
+	var issuerRequests atomic.Int64
 	var subject atomic.Value
 	subject.Store("account-a")
 	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		issuerRequests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		identity := map[string]any{"issuer": mid.Issuer, "subject": subject.Load().(string), "audience": origin + "/oauth-client", "appId": appID, "expiresAt": expiry}
 		switch r.URL.Path {
@@ -93,6 +96,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				return
 			}
 			out := map[string]any{"access_token": midToken, "token_type": "Bearer", "expires_in": 1200, "scope": "offline_access", "refresh_token": midRefresh, "refreshExpiresAt": midIdle, "refreshAbsoluteExpiresAt": midAbsolute}
+			if managementLogin.Load() {
+				for _, key := range []string{"scope", "refresh_token", "refreshExpiresAt", "refreshAbsoluteExpiresAt"} {
+					delete(out, key)
+				}
+			}
 			for k, v := range identity {
 				out[k] = v
 			}
@@ -371,39 +379,38 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		if got := broker.Authorizations("account-a"); len(got) != 1 || len(got[0].Devices) != 1 || got[0].Devices[0] != "a" || len(broker.Authorizations("account-b")) != 0 {
 			t.Fatalf("restored authorization directory incorrect: %v", got)
 		}
-		// Mint a distinct static bearer via the real broker + MID PKCE
-		// callback, then run the same MCP SDK against the actual provider.
-		// The upstream issuer is still the isolated protocol fixture.
+		// Simulate an ordinary verified management login once, then issue and
+		// rotate static bearers synchronously, without another consent flow.
+		var login mid.Login
+		start := httptest.NewRecorder()
+		application.BeginManagementLogin(start, httptest.NewRequest("GET", origin+"/pair/verify", nil),
+			func(_ http.ResponseWriter, _ *http.Request, l mid.Login) { login = l })
+		loc, e := url.Parse(start.Header().Get("Location"))
+		if e != nil || start.Code != 303 || loc.Query().Get("scope") != "" {
+			t.Fatal("management login must not ask for offline access")
+		}
+		midChallenge.Store(loc.Query().Get("code_challenge"))
+		managementLogin.Store(true)
+		cb := httptest.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)
+		for _, cookie := range start.Result().Cookies() {
+			cb.AddCookie(cookie)
+		}
+		application.ServeHTTP(httptest.NewRecorder(), cb)
+		managementLogin.Store(false)
+		if login.Subject != "account-a" {
+			t.Fatal("management login failed")
+		}
 		issuePAT := func(replace string) mid.PATResult {
 			t.Helper()
-			var result mid.PATResult
-			var issuedErr error
-			startReq := httptest.NewRequest("POST", origin+"/pair/pat/create", nil)
-			start := httptest.NewRecorder()
-			request := mid.PATRequest{Name: "Static fixture", Days: 30, Devices: []string{"a"}, ReplaceID: replace}
-			err := broker.BeginPAT(start, startReq, "account-a", request, func(_ http.ResponseWriter, _ *http.Request, p mid.PATResult, e error) { result, issuedErr = p, e }, func(*http.Request) bool { return true })
-			if err != nil || start.Code != 200 {
-				t.Fatal("PAT start", err, start.Code)
-			}
-			loc, e := url.Parse(strings.TrimPrefix(start.Header().Get("Refresh"), "0; url="))
-			if e != nil || loc.Query().Get("scope") != "offline_access" {
-				t.Fatal("PAT must request independent MID offline consent")
-			}
-			midChallenge.Store(loc.Query().Get("code_challenge"))
-			cb, _ := http.NewRequest("GET", origin+mid.CallbackPath+"?"+url.Values{"state": {loc.Query().Get("state")}, "code": {code}}.Encode(), nil)
-			for _, cookie := range start.Result().Cookies() {
-				cb.AddCookie(cookie)
-			}
-			resp, e := browser.Do(cb)
-			if e != nil {
-				t.Fatal(e)
-			}
-			resp.Body.Close()
-			if issuedErr != nil || result.Token == "" {
-				t.Fatal("PAT issuance failed", issuedErr)
+			result, err := broker.IssuePAT(login.Subject, mid.PATRequest{Name: "Static fixture", Days: 30, Devices: []string{"a"}, ReplaceID: replace})
+			if err != nil || result.Token == "" {
+				t.Fatal("direct PAT issuance failed", err)
 			}
 			return result
 		}
+		// After successful login the identity provider can be unavailable.
+		beforePAT := issuerRequests.Load()
+		revoked.Store(true)
 		pat := issuePAT("")
 		// Use a client with no OAuth handler, just a static HTTP header.
 		patCall := func(token string) {
@@ -446,7 +453,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		}
 		restart()
 		check(replacement.Token, 401)
-		t.Log("PAT static MCP discovery/read, restart, replace and independent revoke verified")
+		if issuerRequests.Load() != beforePAT {
+			t.Fatal("PAT traffic depended on MID")
+		}
+		revoked.Store(false)
+		t.Log("PAT static MCP discovery/read, restart, replace and independent revoke verified without MID calls")
 		// The same SDK session must continue to invoke its approved device.
 		r := call("call_device_tool", map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}})
 		raw, _ := json.Marshal(r)
