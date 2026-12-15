@@ -31,6 +31,7 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 	g := &Grant{Tools: cfg.Tools, dirs: dirs}
 	g.searches = &searchStore{
 		owner:     g,
+		stateDir:  cfg.StateDir,
 		running:   make(map[string]*runningSearch),
 		snapshots: make(map[string]*searchSnapshot),
 	}
@@ -45,13 +46,13 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 // callers must finish first. Files returned by Open or CreateNew have
 // independent lifetimes and must be closed by users.
 func (g *Grant) Close() error {
+	var err error
 	if g.searches != nil {
 		if g.searches.owner != g {
 			return os.ErrPermission
 		}
-		g.searches.close()
+		err = g.searches.close()
 	}
-	var err error
 	for _, dir := range g.dirs {
 		err = errors.Join(err, dir.Close())
 	}

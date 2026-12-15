@@ -86,7 +86,7 @@ func TestPortableGrantRoundTrip(t *testing.T) {
 	if err := g.StopSearch(ctx, run.ID); err != nil {
 		t.Fatal(err)
 	}
-	if ids, err := g.ListSearches(ctx); err != nil || len(ids) != 0 {
+	if ids, err := g.ListSearches(ctx); err != nil || !slices.Equal(ids, []string{run.ID}) {
 		t.Fatal(ids, err)
 	}
 	final, err := os.Stat(filepath.Join(root, dst))

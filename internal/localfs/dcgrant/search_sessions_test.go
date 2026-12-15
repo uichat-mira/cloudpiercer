@@ -164,8 +164,8 @@ func TestSearchSessionOwnership(t *testing.T) {
 	if err := owner.StopSearch(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.GetMoreSearchResults(ctx, id, 0, nil); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal(err)
+	if p, err := owner.GetMoreSearchResults(ctx, id, 0, nil); err != nil || !p.IsComplete || p.Outcome != "completed" {
+		t.Fatal(p, err)
 	}
 	if err := other.Close(); err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func TestSearchSessionStablePage(t *testing.T) {
 
 func TestSearchSessionExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		g, _ := directoryGrant(t, searchTools...)
+		g, root := directoryGrant(t, searchTools...)
 		ctx := t.Context()
 		id, err := g.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 		if err != nil {
@@ -262,11 +262,21 @@ func TestSearchSessionExpiry(t *testing.T) {
 		}
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if _, err := g.GetMoreSearchResults(ctx, id, 0, nil); !errors.Is(err, fs.ErrNotExist) {
+		if ids, err := g.ListSearches(ctx); err != nil || len(ids) != 2 || !slices.Contains(ids, id) || !slices.Contains(ids, newer) {
+			t.Fatal(ids, err)
+		}
+		time.Sleep(4 * time.Minute)
+		synctest.Wait()
+		checkGone(t, g, id)
+		checkGone(t, g, newer)
+		entries, err := os.ReadDir(filepath.Join(filepath.Dir(root), "state"))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if ids, err := g.ListSearches(ctx); err != nil || !slices.Equal(ids, []string{newer}) {
-			t.Fatalf("%q %v", ids, err)
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), "search-") {
+				t.Fatal("expired search left disk files", entry.Name())
+			}
 		}
 	})
 }
@@ -300,7 +310,7 @@ func TestSearchSessionCapacity(t *testing.T) {
 	}
 	wg.Wait()
 	ids, err := g.ListSearches(ctx)
-	if err != nil || len(ids) != 8 {
+	if err != nil || len(ids) < 8 || len(ids) > 16 {
 		t.Fatalf("%q %v", ids, err)
 	}
 	if err := g.StopSearch(ctx, ids[0]); err != nil {
@@ -311,7 +321,7 @@ func TestSearchSessionCapacity(t *testing.T) {
 	}
 }
 
-func TestSearchSessionRetentionLimits(t *testing.T) {
+func TestSearchSessionRetentionBeyondOldLimits(t *testing.T) {
 	g, root := directoryGrant(t, searchTools...)
 	for _, tc := range []struct {
 		suffix       string
@@ -329,11 +339,28 @@ func TestSearchSessionRetentionLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if id, err := g.StartFileSearch(t.Context(), ".", localfs.FileQuery{Pattern: "*" + tc.suffix}); id != "" || !errors.Is(err, localfs.ErrSearchLimit) {
-			t.Fatalf("%s: %q %v", tc.suffix, id, err)
+		id, err := g.StartFileSearch(t.Context(), ".", localfs.FileQuery{Pattern: "*" + tc.suffix})
+		if err != nil {
+			t.Fatal(tc.suffix, err)
+		}
+		seen := map[string]bool{}
+		for offset := 0; offset < tc.count; offset += 100 {
+			page, err := g.GetMoreSearchResults(t.Context(), id, offset, new(100))
+			if err != nil || !page.IsComplete || page.TotalResults != tc.count || page.TotalMatches != tc.count || page.ReturnedCount != min(100, tc.count-offset) || page.HasMoreResults != (offset+100 < tc.count) {
+				t.Fatal(tc.suffix, offset, page, err)
+			}
+			for _, row := range page.Rows {
+				if seen[row.File] || !strings.HasSuffix(row.File, tc.suffix) {
+					t.Fatal(row)
+				}
+				seen[row.File] = true
+			}
+		}
+		if len(seen) != tc.count {
+			t.Fatal(len(seen))
 		}
 	}
-	if ids, err := g.ListSearches(t.Context()); err != nil || len(ids) != 0 {
-		t.Fatalf("%q %v", ids, err)
+	if ids, err := g.ListSearches(t.Context()); err != nil || len(ids) != 2 {
+		t.Fatal(ids, err)
 	}
 }

@@ -37,6 +37,17 @@ func checkGone(t *testing.T, g *dcgrant.Grant, id string) {
 	}
 }
 
+func checkRetained(t *testing.T, g *dcgrant.Grant, id, outcome string, matches, rows int) {
+	t.Helper()
+	p, err := g.GetMoreSearchResults(t.Context(), id, 0, nil)
+	if err != nil || !p.IsComplete || p.Outcome != outcome || p.TotalMatches != matches || p.TotalResults != rows {
+		t.Fatalf("retained: %+v %v", p, err)
+	}
+	if ids, err := g.ListSearches(t.Context()); err != nil || !slices.Contains(ids, id) {
+		t.Fatal(ids, err)
+	}
+}
+
 func TestSearchActiveBegin(t *testing.T) {
 	g, root := activeGrant(t)
 	ctx := t.Context()
@@ -56,7 +67,7 @@ func TestSearchActiveBegin(t *testing.T) {
 	if err := g.StopSearch(ctx, run.ID); err != nil {
 		t.Fatal(err)
 	}
-	checkGone(t, g, run.ID)
+	checkRetained(t, g, run.ID, "completed", 1, 3)
 	if err := run.Wait(); err != nil {
 		t.Fatalf("completion changed after release: %v", err)
 	}
@@ -70,11 +81,14 @@ func TestSearchActiveBegin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "bad.txt"), []byte(strings.Repeat("hit\n", 1025)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	failed, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{Pattern: "hit"})
-	if err != nil || !errors.Is(failed.Wait(), localfs.ErrSearchLimit) {
-		t.Fatalf("scan failure: begin=%v wait=%v", err, failed.Wait())
+	large, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{Pattern: "hit"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	checkGone(t, g, failed.ID)
+	if err := large.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	checkRetained(t, g, large.ID, "completed", 1026, 1028)
 }
 
 func TestSearchActiveStopAndIsolation(t *testing.T) {
@@ -139,7 +153,7 @@ func TestSearchActiveStopAndIsolation(t *testing.T) {
 		if err := first.Wait(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("stopped: %v", err)
 		}
-		checkGone(t, owner, first.ID)
+		checkRetained(t, owner, first.ID, "stopped", 0, 0)
 		releaseSecond()
 		if err := second.Wait(); err != nil {
 			t.Fatal(err)
@@ -217,7 +231,11 @@ func TestSearchActiveDeadlines(t *testing.T) {
 				if err := run.Wait(); !errors.Is(err, want) {
 					t.Fatalf("wait: got %v want %v", err, want)
 				}
-				checkGone(t, g, run.ID)
+				outcome := "stopped"
+				if want == context.DeadlineExceeded {
+					outcome = "timed_out"
+				}
+				checkRetained(t, g, run.ID, outcome, 0, 0)
 				for range 8 {
 					if _, err := g.StartFileSearch(t.Context(), root, localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 						t.Fatalf("capacity not recovered: %v", err)
@@ -232,13 +250,13 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g, root := activeGrant(t)
 		ctx := t.Context()
-		// Completed and running sessions share one quota.
+		// Retained results do not consume an active worker slot.
 		if _, err := g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 			t.Fatal(err)
 		}
-		var runs [7]dcgrant.SearchRun
-		var canceled [7]<-chan struct{}
-		var release [7]func()
+		var runs [8]dcgrant.SearchRun
+		var canceled [8]<-chan struct{}
+		var release [8]func()
 		for i := range runs {
 			runs[i], canceled[i], release[i] = g.HoldTextScan(t, ctx, root)
 		}
@@ -260,7 +278,7 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 		if err := runs[0].Wait(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("worker outlived stop: %v", err)
 		}
-		checkGone(t, g, runs[0].ID)
+		checkRetained(t, g, runs[0].ID, "stopped", 0, 0)
 		if _, err := g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 			t.Fatalf("slot not reclaimed: %v", err)
 		}
@@ -326,8 +344,8 @@ func TestSearchActiveToolGrants(t *testing.T) {
 func TestSearchActiveStopRace(t *testing.T) {
 	g, root := activeGrant(t)
 	ctx := t.Context()
-	// Both orderings are valid. The ID must be gone after Stop returns,
-	// even when the scanner already had results ready to publish.
+	// Both orderings are valid. Stop must preserve the visible prefix and
+	// report the actual terminal outcome, even if it races completion.
 	completed, stopped := 0, 0
 	for i := range 24 {
 		var run dcgrant.SearchRun
@@ -342,34 +360,33 @@ func TestSearchActiveStopRace(t *testing.T) {
 		}
 		done := make(chan error, 1)
 		go func() { done <- g.StopSearch(ctx, run.ID) }()
-		page, err := g.GetMoreSearchResults(ctx, run.ID, 0, nil)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			t.Fatal(err)
-		case page.IsComplete:
-			if page.TotalMatches != 1 || page.ReturnedCount != 1 || len(page.Rows) != 1 || page.HasMoreResults {
-				t.Fatalf("inconsistent snapshot: %+v", page)
-			}
-		default:
-			if page.TotalResults != 0 || len(page.Rows) != 0 || !page.HasMoreResults {
-				t.Fatalf("partial publication: %+v", page)
-			}
+		before, err := g.GetMoreSearchResults(ctx, run.ID, 0, nil)
+		if err != nil || before.TotalResults > 1 || before.ReturnedCount != len(before.Rows) {
+			t.Fatal(before, err)
 		}
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
+		after, err := g.GetMoreSearchResults(ctx, run.ID, 0, nil)
+		if err != nil || !after.IsComplete || after.HasMoreResults || after.TotalResults < before.TotalResults || after.TotalResults > 1 || !slices.Equal(before.Rows, after.Rows[:len(before.Rows)]) {
+			t.Fatal(before, after, err)
+		}
 		switch err := run.Wait(); {
 		case err == nil:
 			completed++
+			if after.Outcome != "completed" || after.TotalMatches != 1 {
+				t.Fatal(after)
+			}
 		case errors.Is(err, context.Canceled):
 			stopped++
+			if after.Outcome != "stopped" {
+				t.Fatal(after)
+			}
 		default:
 			t.Fatal(err)
 		}
-		checkGone(t, g, run.ID)
 	}
-	t.Logf("completed before stop=%d, canceled before publication=%d", completed, stopped)
+	t.Logf("completed before stop=%d, stopped=%d", completed, stopped)
 }
 
 func TestSearchActivePublicationOrder(t *testing.T) {
@@ -391,9 +408,13 @@ func TestSearchActivePublicationOrder(t *testing.T) {
 		if err := published.Wait(); err != nil {
 			t.Fatalf("completion lost: %v", err)
 		}
-		checkGone(t, g, published.ID)
+		checkRetained(t, g, published.ID, "completed", 1, 1)
 
 		canceled, publish := g.HoldReadyScan(t, ctx, root)
+		live, err := g.GetMoreSearchResults(ctx, canceled.ID, 0, nil)
+		if err != nil || live.IsComplete || !live.HasMoreResults || live.TotalMatches != 1 || live.TotalResults != 1 || len(live.Rows) != 1 || live.Rows[0].File != "note.txt" {
+			t.Fatal(live, err)
+		}
 		done := stop(canceled)
 		publish()
 		if err := <-done; err != nil {
@@ -402,7 +423,7 @@ func TestSearchActivePublicationOrder(t *testing.T) {
 		if err := canceled.Wait(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("stop lost: %v", err)
 		}
-		checkGone(t, g, canceled.ID)
+		checkRetained(t, g, canceled.ID, "stopped", 1, 1)
 
 		// A later shutdown must not rewrite an earlier stop or deadline.
 		stopped, releaseStop := g.HoldReadyScan(t, ctx, root)

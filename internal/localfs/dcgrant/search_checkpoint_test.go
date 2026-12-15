@@ -58,12 +58,13 @@ func (g *Grant) HoldReadyScan(t *testing.T, ctx context.Context, root string) (S
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap, err := work.scanSnapshot()
-	if err != nil || len(snap.rows) == 0 {
-		work.finish(snap, err)
+	err = work.scanRows()
+	snap := work.handle.scan.snapshot
+	if err != nil || snap.rows.count == 0 {
+		work.finish(err)
 		t.Fatalf("expected prepared rows: %v, %v", snap, err)
 	}
-	release := sync.OnceFunc(func() { work.finish(snap, nil) })
+	release := sync.OnceFunc(func() { work.finish(nil) })
 	t.Cleanup(release)
 	return work.handle, release
 }

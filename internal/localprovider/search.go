@@ -40,15 +40,17 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	if err := decode(ctx, req, &a); err != nil {
 		return answer("", err)
 	}
-	if a.Pattern == "" || a.Path == "" || a.ContextLines != nil && *a.ContextLines < 0 || a.MaxResults != nil && *a.MaxResults < 0 {
+	if a.Pattern == "" || a.Path == "" || a.ContextLines != nil && *a.ContextLines < 0 || a.MaxResults != nil && *a.MaxResults < 0 || a.Timeout != nil && *a.Timeout < 0 {
 		return answer("", fs.ErrInvalid)
 	}
-	if a.Origin != "llm" || a.Timeout != nil || a.EarlyTermination != nil && *a.EarlyTermination {
+	if a.Origin != "llm" && a.Origin != "ui" {
 		return answer("", errors.ErrUnsupported)
 	}
 
-	// Finish within the request lifetime. Only dcgrant keeps the snapshot.
-	var id, kind string
+	// The grant owns the published session after the first response.
+	var run dcgrant.SearchRun
+	var kind string
+	opt := dcgrant.SearchOptions{Detached: true, TimeoutMS: a.Timeout, EarlyTermination: a.EarlyTermination}
 	maxResults := 0
 	if a.MaxResults != nil {
 		maxResults = *a.MaxResults
@@ -57,14 +59,14 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	switch a.Type {
 	case "files":
 		kind = "file"
-		id, err = op.grant.StartFileSearch(ctx, a.Path, localfs.FileQuery{Pattern: a.Pattern, FilePattern: a.FilePattern, IncludeHidden: a.IncludeHidden, CaseSensitive: !a.IgnoreCase, Literal: a.Literal, MaxResults: maxResults})
+		run, err = op.grant.BeginFileSearch(ctx, a.Path, localfs.FileQuery{Pattern: a.Pattern, FilePattern: a.FilePattern, IncludeHidden: a.IncludeHidden, CaseSensitive: !a.IgnoreCase, Literal: a.Literal, MaxResults: maxResults}, opt)
 	case "content":
 		kind = "content"
-		id, err = op.grant.StartTextSearch(ctx, a.Path, localfs.TextQuery{
+		run, err = op.grant.BeginTextSearch(ctx, a.Path, localfs.TextQuery{
 			Pattern: a.Pattern, FilePattern: a.FilePattern,
 			IncludeHidden: a.IncludeHidden, ContextLines: a.ContextLines,
 			CaseSensitive: !a.IgnoreCase, Literal: a.Literal, MaxResults: maxResults,
-		})
+		}, opt)
 	default:
 		return answer("", fs.ErrInvalid)
 	}
@@ -72,20 +74,29 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 		return answer("", err)
 	}
 
+	id := run.ID
+	_ = run.AwaitInitial(ctx)
 	page, err := op.preview(ctx, id)
 	if err != nil {
 		return answer("", err)
 	}
+	if page != nil && page.Outcome == "failed" {
+		return answerWithFallback("", errors.New("search failed"), "Search failed: local operation failed.")
+	}
 	// The gateway binds only the first line of the first text item. Do not
 	// include the root, internal structured facts or invented runtime data.
 	var out strings.Builder
-	fmt.Fprintf(&out, "Started %s search session: %s\nStatus: COMPLETED\n", kind, id)
+	status := "RUNNING"
+	if page != nil && page.IsComplete {
+		status = "COMPLETED"
+	}
+	fmt.Fprintf(&out, "Started %s search session: %s\nStatus: %s\n", kind, id, status)
 	if page != nil {
 		writeTotal(&out, *page)
 		if page.ReturnedCount > 0 {
 			out.WriteString("\nInitial results:\n")
 			writeRows(&out, page.Rows)
-			if page.HasMoreResults {
+			if page.TotalResults > page.ReturnedCount {
 				fmt.Fprintf(&out, "... and %d more results\n", page.TotalResults-page.ReturnedCount)
 			}
 		}
@@ -93,7 +104,7 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	if page != nil {
 		writeSearchEnd(&out, *page)
 	} else {
-		out.WriteString("\n✅ Search completed.")
+		out.WriteString("\n🔄 Search in progress. Use get_more_search_results to get more results.")
 	}
 	return answer(out.String(), nil)
 }
@@ -110,7 +121,7 @@ func (op operations) preview(ctx context.Context, id string) (*dcgrant.SearchPag
 	}
 	if canceled := ctx.Err(); canceled != nil {
 		if slices.Contains(op.grant.Tools, "stop_search") {
-			_ = op.grant.StopSearch(context.WithoutCancel(ctx), id)
+			_ = op.grant.DiscardUnpublishedSearch(context.WithoutCancel(ctx), id)
 		}
 		return nil, canceled
 	}
@@ -130,20 +141,31 @@ func (op operations) page(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		return answer("", fs.ErrInvalid)
 	}
 	page, err := op.grant.GetMoreSearchResults(ctx, a.ID, a.Offset, a.Length)
+	if errors.Is(err, dcgrant.ErrSearchPageLimit) {
+		return answerWithFallback("", err, "Search page exceeds response budget. Request a smaller length or tail.")
+	}
 	if err != nil {
 		return answer("", err)
 	}
+	if page.Outcome == "failed" {
+		return answer("", errors.New("search failed"))
+	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "Search session: %s\n", a.ID)
-	if !page.IsComplete {
-		// A concurrent list_searches can reveal the ID while start is waiting.
-		out.WriteString("Status: IN PROGRESS\nStill running: no snapshot yet.")
-		return answer(out.String(), nil)
+	if page.IsComplete {
+		out.WriteString("Status: COMPLETED\n")
+	} else {
+		out.WriteString("Status: IN PROGRESS\n")
 	}
-	out.WriteString("Status: COMPLETED\n")
 	writeTotal(&out, page)
 	n := page.ReturnedCount
 	switch {
+	case !page.IsComplete && n == 0:
+		fmt.Fprintf(&out, "\nStill running: %d results so far", page.TotalResults)
+		if a.Offset >= 0 {
+			fmt.Fprintf(&out, ", none at offset %d yet", a.Offset)
+		}
+		out.WriteString(".")
 	case page.TotalResults == 0:
 		out.WriteString("\nNo matches found.")
 	case n == 0:
@@ -156,18 +178,33 @@ func (op operations) page(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		}
 		out.WriteString("\nResults:\n")
 		writeRows(&out, page.Rows)
-		if page.HasMoreResults {
+		if a.Offset >= 0 && a.Offset+n < page.TotalResults {
 			fmt.Fprintf(&out, "\n📖 More results available. Use get_more_search_results with offset: %d", a.Offset+n)
+		} else if !page.IsComplete {
+			out.WriteString("\nStill running: more may come.")
 		}
 	}
-	writeSearchEnd(&out, page)
+	if page.IsComplete {
+		writeSearchEnd(&out, page)
+	}
 	return answer(out.String(), nil)
 }
 
 func writeSearchEnd(out *strings.Builder, page dcgrant.SearchPage) {
-	if page.MaxResults > 0 && page.TotalMatches >= page.MaxResults {
+	switch page.Outcome {
+	case "":
+		out.WriteString("\n🔄 Search in progress. Use get_more_search_results to get more results.")
+	case "timed_out":
+		fmt.Fprintf(out, "\n⏱️ Stopped after %d ms: results may be incomplete.", page.TimeoutMS)
+	case "stopped":
+		out.WriteString("\n⏹️ Stopped on request: results may be incomplete.")
+	case "max_results":
 		fmt.Fprintf(out, "\nStopped at maxResults (%d): there may be more.", page.MaxResults)
-	} else {
+	case "partial":
+		out.WriteString("\n⚠️ Completed, but some files couldn't be searched: local operation failed.")
+	case "failed":
+		out.WriteString("\nSearch failed: local operation failed.")
+	default:
 		out.WriteString("\n✅ Search completed.")
 	}
 }

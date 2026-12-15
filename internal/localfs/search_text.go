@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -311,12 +312,11 @@ func (s *textScan) file(ctx context.Context, root *os.Root, child string) error 
 	}
 	file := filepath.ToSlash(child)
 	reader := bufio.NewReaderSize(f, 64*1024)
-	// Compact context previews are enough to render the original response.
-	// The buffer bound is the existing result budget, not a five-line cap.
-	// If requested context would exceed that budget, fail explicitly.
-	capRows := min(s.window, maxSearchRows+1)
-	pending := make([]TextRow, 0, min(capRows, 64))
-	head, count, trailing := 0, 0, 0
+	// A second cursor replays only previously unreported leading lines.
+	// This permits arbitrary context windows without retaining the window
+	// in memory. ReadAt does not move the primary scanner's file offset.
+	leading := bufio.NewReaderSize(io.NewSectionReader(f, 0, math.MaxInt64), 64*1024)
+	nextLeading, reported, trailing := 1, 0, 0
 	for n := 1; ; n++ {
 		line, err := readSearchLine(ctx, reader)
 		if err != nil && err != io.EOF {
@@ -334,16 +334,21 @@ func (s *textScan) file(ctx context.Context, root *os.Root, child string) error 
 		}
 		indices := s.term.FindIndex(line)
 		if !capped && indices != nil {
-			if count > len(pending) {
-				return ErrSearchLimit
-			}
-			for i := 0; i < len(pending); i++ {
-				if err := s.emit(pending[(head+i)%len(pending)]); err != nil {
-					return err
+			if s.window > 0 {
+				start := max(reported+1, n-s.window)
+				for nextLeading < n {
+					prev, err := readSearchLine(ctx, leading)
+					if err != nil {
+						return err
+					}
+					if nextLeading >= start {
+						if err := s.emit(TextRow{File: file, Line: nextLeading, Match: searchPreview(prev, true), Context: true}); err != nil {
+							return err
+						}
+					}
+					nextLeading++
 				}
 			}
-			pending = pending[:0]
-			head, count = 0, 0
 			match := line[indices[0]:indices[1]]
 			if len(match) == 0 {
 				match = line
@@ -352,6 +357,7 @@ func (s *textScan) file(ctx context.Context, root *os.Root, child string) error 
 				return err
 			}
 			s.matches++
+			reported = n
 			trailing = s.window
 			if s.maxMatches > 0 && s.matches >= s.maxMatches && trailing == 0 {
 				return errSearchSatisfied
@@ -360,18 +366,10 @@ func (s *textScan) file(ctx context.Context, root *os.Root, child string) error 
 			if err := s.emit(TextRow{File: file, Line: n, Match: searchPreview(line, true), Context: true}); err != nil {
 				return err
 			}
+			reported = n
 			trailing--
 			if capped && trailing == 0 {
 				return errSearchSatisfied
-			}
-		} else if capRows > 0 {
-			row := TextRow{File: file, Line: n, Match: searchPreview(line, true), Context: true}
-			count = min(s.window, count+1)
-			if len(pending) < capRows {
-				pending = append(pending, row)
-			} else {
-				pending[head] = row
-				head = (head + 1) % capRows
 			}
 		}
 		if err == io.EOF {

@@ -31,6 +31,11 @@ type FileQuery struct {
 	IncludeHidden, CaseSensitive, Literal bool
 }
 
+// ExactFilename uses the same extension and wildcard rule as DC v0.3.5.
+func (q FileQuery) ExactFilename() bool {
+	return filenameExtension.MatchString(q.Pattern) && (q.Literal || !strings.ContainsAny(q.Pattern, "*?[]{}"))
+}
+
 type filePlan struct {
 	glob          string
 	filters       []string

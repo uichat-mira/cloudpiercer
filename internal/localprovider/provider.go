@@ -102,16 +102,16 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 			t.Description = "Exact replacement in an existing local text file; an exact miss returns read-only fuzzy advice. Supply old_string and new_string."
 			s.AddTool(t, op.edit)
 		case "start_search":
-			t.Description = "Search a granted directory for filenames or a granted directory/file for content using regex or literal matching. Returns a bounded snapshot."
+			t.Description = "Search a granted directory for filenames or a granted directory/file for content using regex or literal matching. Returns a live search session."
 			s.AddTool(t, op.start)
 		case "get_more_search_results":
-			t.Description = "Read a page from a local search snapshot. Paths are relative to the search root."
+			t.Description = "Read a page from a live or completed local search. Paths are relative to the search root."
 			s.AddTool(t, op.page)
 		case "list_searches":
 			t.Description = "List search IDs for this grant."
 			s.AddTool(t, op.list)
 		case "stop_search":
-			t.Description = "Stop a local search or release its snapshot."
+			t.Description = "Stop a local search, retaining its results until expiry."
 			s.AddTool(t, op.stop)
 		default:
 			return nil, errors.ErrUnsupported

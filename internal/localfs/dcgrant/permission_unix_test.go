@@ -14,7 +14,7 @@ import (
 )
 
 // Use the current ordinary user's OS denial, including in Termux private
-// storage. A failed scan must publish neither partial hits nor a snapshot.
+// storage. Direct reads fail; live searches retain the verified prefix.
 func TestUnprivilegedScanPermission(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("requires an ordinary OS user")
@@ -40,11 +40,12 @@ func TestUnprivilegedScanPermission(t *testing.T) {
 	if err := run.Wait(); !errors.Is(err, fs.ErrPermission) || strings.Contains(err.Error(), root) {
 		t.Fatal(err)
 	}
-	if _, err := g.GetMoreSearchResults(ctx, run.ID, 0, nil); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal(err)
+	p, err := g.GetMoreSearchResults(ctx, run.ID, 0, nil)
+	if err != nil || !p.IsComplete || p.Outcome != "partial" || p.TotalMatches != 1 || len(p.Rows) != 1 || p.Rows[0].File != "a.txt" {
+		t.Fatal(p, err)
 	}
-	if ids, err := g.ListSearches(ctx); err != nil || len(ids) != 0 {
+	if ids, err := g.ListSearches(ctx); err != nil || len(ids) != 1 || ids[0] != run.ID {
 		t.Fatal(ids, err)
 	}
-	t.Log("read denied, no partial rows, failed search removed")
+	t.Log("read denied; live session retained only verified accessible row and partial outcome")
 }
