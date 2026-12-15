@@ -1,0 +1,43 @@
+name: REL-020 Windows standard-user acceptance
+on:
+  push:
+    branches: [beta]
+    paths:
+      - '.github/workflows/rel020-windows.yml'
+      - 'scripts/test-rel020-windows.ps1'
+      - 'scripts/test-rel020-windows.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standard-user:
+    if: github.ref == 'refs/heads/beta'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.2'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: wonderwhy-er/DesktopCommanderMCP
+          ref: d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b
+          path: .rel020-oracle
+          persist-credentials: false
+      - name: Native and fixed-source oracle under disposable standard account
+        shell: pwsh
+        run: ./scripts/test-rel020-windows.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rel020-standard-user-evidence
+          path: |
+            \${{ runner.temp }}/rel020-evidence/
+          if-no-files-found: error
+          retention-days: 30
