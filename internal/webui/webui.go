@@ -46,6 +46,7 @@ type Authorization struct {
 type Page struct {
 	PATConfig, PATExpiry, OAuthConfig                                         string
 	Account                                                                   string
+	ServerRevision, ServerModified                                            string
 	SignedIn                                                                  bool
 	PATEnabled, DelegationEnabled, HasBoundDevice                             bool
 	Authorizations                                                            []Authorization

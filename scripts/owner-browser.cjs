@@ -26,6 +26,8 @@ const fixture = "fixture-owner-browser-password";
     await page.getByRole("button",{name:"初始化",exact:true}).click();
     await page.getByRole("heading",{name:"应用管理"}).waitFor();
     await layout();
+    assert.equal(await page.locator(".settings-account strong").textContent(),"admin");
+    assert.equal(await page.locator(".settings-account .tag").textContent(),"实例管理员");
     await page.screenshot({path:out+"/owner-app-390.png",fullPage:true});
     await page.setViewportSize({width:1280,height:900});
     await layout();

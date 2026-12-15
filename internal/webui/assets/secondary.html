@@ -16,6 +16,7 @@
 <button type="submit" class="primary">登录</button></form></section></main>
 {{else if eq .View "owner-app"}}
 <main class="owner-shell"><h1>应用管理</h1>
+{{template "account-card" .}}
 {{if .OwnerNotice}}<p role="status">{{.OwnerNotice}}</p>{{end}}
 <div class="layout"><section class="section"><h2>实例信息</h2><div class="panel stack">
 {{if .Hosted}}

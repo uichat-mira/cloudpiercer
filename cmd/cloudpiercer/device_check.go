@@ -50,11 +50,8 @@ func deviceCheck(ctx context.Context, args []string) error {
 	return nil
 }
 
-func version(args []string) error {
-	if len(args) != 0 {
-		return errors.New("version takes no arguments")
-	}
-	revision, modified := "unknown", "unknown"
+func buildIdentity() (revision, modified string) {
+	revision, modified = "unknown", "unknown"
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, setting := range info.Settings {
 			switch setting.Key {
@@ -65,6 +62,14 @@ func version(args []string) error {
 			}
 		}
 	}
+	return revision, modified
+}
+
+func version(args []string) error {
+	if len(args) != 0 {
+		return errors.New("version takes no arguments")
+	}
+	revision, modified := buildIdentity()
 	fmt.Printf("cloudpiercer revision=%s modified=%s platform=%s/%s dc=%s\n", revision, modified, runtime.GOOS, runtime.GOARCH, dc.Version)
 	return nil
 }

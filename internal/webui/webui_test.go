@@ -390,3 +390,36 @@ func TestCompactAuthorizationDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsPresentation(t *testing.T) {
+	revision := strings.Repeat("a", 40)
+	for _, tc := range []struct {
+		name, role string
+		hosted     bool
+	}{{"alice", "Mira ID", true}, {"local-owner", "本地实例", false}} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: "manage", Section: "settings", Account: tc.name, Hosted: tc.hosted, SignedIn: tc.hosted, Managed: true, AuthOrigin: "https://mid.example", Endpoint: "https://hidden.example/mcp", ServerRevision: revision, ServerModified: "true"})
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		_, body, ok := strings.Cut(w.Body.String(), `<div class="settings">`)
+		if !ok {
+			t.Fatal("settings missing")
+		}
+		for _, want := range []string{tc.name, tc.role, `data-theme-select`, `value="system"`, `value="light"`, `value="dark"`, IconPath, "穿云 Cloudpiercer", "无形之智，触及万物。", `data-server-revision="` + revision + `"`, "含本地修改", "MIT 许可证"} {
+			if !strings.Contains(body, want) {
+				t.Fatal("missing setting", want)
+			}
+		}
+		for _, old := range []string{"hidden.example", "登录方式", "会话", "管理 Mira ID", "下载客户端", "data-theme-choice"} {
+			if strings.Contains(body, old) {
+				t.Fatal("obsolete setting", old)
+			}
+		}
+	}
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Section: "settings", ServerRevision: "unknown"})
+	if !strings.Contains(w.Body.String(), "修订未知") || strings.Contains(w.Body.String(), "data-server-revision") {
+		t.Fatal("unknown build identity must not be fabricated")
+	}
+}

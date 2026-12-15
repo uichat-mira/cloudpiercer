@@ -428,6 +428,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			data.Section, data.Title = "connection", "MCP 接入"
 		case "/pair/settings":
 			data.Section, data.Title = "settings", "设置"
+			data.ServerRevision, data.ServerModified = buildIdentity()
 		case "/pair/verify":
 			data.Code = r.URL.Query().Get("code")
 		}
