@@ -1,0 +1,24 @@
+fc66b90fd195a6029b8160d25ae1a7251dc22f0d
+5b94d74a04f18874613e0fc051e7372660a33e29
+go version go1.27.5 windows/amd64
+all modules verified
+MOD_VERIFY_EXIT=0
+VET_EXIT=0
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.115s
+--- PASS: TestFuzzyDistanceLibrary (0.02s)
+--- PASS: TestFuzzyFormerWorkLimit (1.01s)
+--- PASS: TestEditOracle (0.42s)
+--- PASS: TestEditExactText (0.17s)
+--- PASS: TestEditExactRefusal (0.02s)
+--- PASS: TestEditExactFailure (0.04s)
+--- PASS: TestEditExactConcurrent (0.08s)
+--- PASS: TestEditExactPreview (0.02s)
+--- PASS: TestEditFuzzyExamples (0.12s)
+--- PASS: TestEditFuzzyLimits (0.02s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	4.352s
+--- PASS: TestSharedDifferential (0.05s)
+--- PASS: TestEditsThroughSDK (0.12s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.905s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.112s
+TEST_EXIT=0
+BUILD_EXIT=0
