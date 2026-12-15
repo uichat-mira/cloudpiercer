@@ -106,3 +106,44 @@ func TestWindowsRefuseLinkedReplacement(t *testing.T) {
 		t.Fatal(files, err)
 	}
 }
+
+// A normal NTFS file may explicitly opt in/out of indexing independently
+// of its parent. Replacing its bytes must not discard that attribute.
+func TestWindowsWritePreservesIndexing(t *testing.T) {
+	g, root := directoryGrant(t, "read_file", "write_file")
+	for _, tc := range []struct {
+		name  string
+		attrs uint32
+	}{
+		{"indexed.txt", windows.FILE_ATTRIBUTE_ARCHIVE},
+		{"not-indexed.txt", windows.FILE_ATTRIBUTE_ARCHIVE | windows.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seed(t, root, tc.name, "old")
+			p, err := windows.UTF16PtrFromString(filepath.Join(root, tc.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := windows.SetFileAttributes(p, tc.attrs); err != nil {
+				t.Fatal(err)
+			}
+			before, err := windows.GetFileAttributes(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := g.WriteFile(t.Context(), tc.name, "new", new("rewrite")); err != nil {
+				t.Fatal(err)
+			}
+			after, err := windows.GetFileAttributes(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if before&windows.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED != after&windows.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED {
+				t.Fatalf("index flag changed %#x -> %#x", before, after)
+			}
+			if got, err := os.ReadFile(filepath.Join(root, tc.name)); err != nil || string(got) != "new" {
+				t.Fatal(string(got), err)
+			}
+		})
+	}
+}

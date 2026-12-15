@@ -207,7 +207,7 @@ func TestEditExactFailure(t *testing.T) {
 		want                             error
 	}{
 		{"invalid.txt", "a\xff", "a", "b", errors.ErrUnsupported},
-		{"nul.txt", "a\x00", "a", "b", errors.ErrUnsupported},
+		{"embedded-nul.txt", "a\x00", "a", "b", errors.ErrUnsupported},
 		{"new.txt", "a", "a", "\x00", errors.ErrUnsupported},
 		{"invalid-old.txt", "a", "\xff", "b", errors.ErrUnsupported},
 		{"empty.txt", "a", "", "b", fs.ErrInvalid},

@@ -1,0 +1,3 @@
+# Frozen catalog evidence is hashed byte-for-byte, also on Windows.
+/docs/evidence/rel014/catalog.json text eol=lf
+/internal/localprovider/catalog.json text eol=lf
