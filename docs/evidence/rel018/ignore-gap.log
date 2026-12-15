@@ -1,0 +1,17 @@
+=== RUN   TestREL018IgnoreGapProbe
+=== RUN   TestREL018IgnoreGapProbe/native
+    search_lifecycle_test.go:146: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_GD2NIVBHZNHJ2RDHBFLTVV3S67\nStatus: RUNNING\nTotal results: 1 match\n\nInitial results:\n📄 git-skip.txt:1 - NEEDLE\n\n🔄 Search in progress. Use get_more_search_results to get more results."}],"resultType":"complete"}
+    search_lifecycle_test.go:150: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_GD2NIVBHZNHJ2RDHBFLTVV3S67\nStatus: COMPLETED\nTotal results: 4 matches\nShowing results 0-3\n\nResults:\n📄 git-skip.txt:1 - NEEDLE\n📄 keep.txt:1 - NEEDLE\n📄 rg-skip.txt:1 - NEEDLE\n📄 skip.txt:1 - NEEDLE\n\n✅ Search completed."}],"resultType":"complete"}
+    search_lifecycle_test.go:153: ignore rules: got ["📄 git-skip.txt:1 - NEEDLE" "📄 keep.txt:1 - NEEDLE" "📄 rg-skip.txt:1 - NEEDLE" "📄 skip.txt:1 - NEEDLE"] want only keep.txt
+=== RUN   TestREL018IgnoreGapProbe/upstream
+    search_lifecycle_test.go:142: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+    search_lifecycle_test.go:146: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_1_1797314233410\nPattern: \"NEEDLE\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018IgnoreGapProbeupstream2488103750/001/work\nStatus: RUNNING\nRuntime: 230ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    search_lifecycle_test.go:150: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797314233410\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018IgnoreGapProbeupstream2488103750/001/work/keep.txt:1 - NEEDLE\n\nStill running: more may come."}]}
+    search_lifecycle_test.go:150: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797314233410\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 1 match\nShowing results 0-0\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-396111186/TestREL018IgnoreGapProbeupstream2488103750/001/work/keep.txt:1 - NEEDLE\n\n✅ Search completed."}]}
+    differential_test.go:129: upstream stderr:
+--- FAIL: TestREL018IgnoreGapProbe (1.32s)
+    --- FAIL: TestREL018IgnoreGapProbe/native (0.01s)
+    --- PASS: TestREL018IgnoreGapProbe/upstream (1.31s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.919s
+FAIL
