@@ -1,0 +1,27 @@
+Windows DC process 3444; exact candidate and tree read from test log:
+f3aeb24d746380adb3e2c9467593ab96ec96e1fc
+e7c9cbf70bbe1e7fbf2d7d77dd6fef8f4ae033b0
+go version go1.27.5 windows/amd64
+all modules verified
+go vet ./... exited zero (PowerShell emitted NativeCommandError wrapper for dependency-download stderr; subsequent test commands and final marker were reached).
+go test -count=1 ./internal/localfs ./internal/localfs/dcgrant ./internal/localprovider ./internal/dc
+ok  github.com/uichat-mira/cloudpiercer/internal/localfs 0.106s
+ok  github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant 4.140s
+ok  github.com/uichat-mira/cloudpiercer/internal/localprovider 3.860s
+ok  github.com/uichat-mira/cloudpiercer/internal/dc 0.101s
+go test -count=1 -v ./internal/localprovider -run '^TestREL018IgnoreDifferential$'
+--- PASS: TestREL018IgnoreDifferential (0.35s)
+    --- PASS: TestREL018IgnoreDifferential/native (0.35s)
+        --- PASS: TestREL018IgnoreDifferential/native/precedence (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/explicit-glob (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/negative-glob (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/ancestor-rules (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/no-git (0.00s)
+        --- PASS: TestREL018IgnoreDifferential/native/file-glob (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/ignore-glob-edges (0.05s)
+        --- PASS: TestREL018IgnoreDifferential/native/explicit-file (0.00s)
+PASS
+ok  github.com/uichat-mira/cloudpiercer/internal/localprovider 0.438s
+REL018_WINDOWS_VALIDATION_OK
+Process completed with exit code 0 (runtime: 47.77s)
+No Node oracle or Unix permission test on this platform.
