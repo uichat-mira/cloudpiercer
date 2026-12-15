@@ -27,16 +27,26 @@ func TestREL018IgnoreDifferential(t *testing.T) {
 				cs, root = upstreamSession(t)
 			}
 			for name, data := range map[string]string{
-				"repo/.git/info/exclude": "exclude.txt\n",
-				"repo/.gitignore":        "git-skip.txt\nblocked/\n/root-only.txt\n*.tmp\n!keep.tmp\n",
-				"repo/.ignore":           "ignore-skip.txt\n!git-skip.txt\n",
-				"repo/.rgignore":         "git-skip.txt\nrg-skip.txt\n",
-				"repo/nested/.gitignore": "!git-skip.txt\n",
-				"repo/nested/.ignore":    "!ignore-skip.txt\n",
-				"repo/nested/.rgignore":  "!rg-skip.txt\n",
-				"plain/.gitignore":       "plain.txt\n",
-				"edge/.ignore":           "tree/**\n!tree/keep.txt\n\\#hash.txt\n\\!bang.txt\n{one,two}.txt\n# comment\n",
-				"plain/.ignore":          "skip.txt\n",
+				"repo/.git/info/exclude":                 "exclude.txt\n",
+				"repo/.gitignore":                        "git-skip.txt\nblocked/\n/root-only.txt\n*.tmp\n!keep.tmp\n",
+				"repo/.ignore":                           "ignore-skip.txt\n!git-skip.txt\n",
+				"repo/.rgignore":                         "git-skip.txt\nrg-skip.txt\n",
+				"repo/nested/.gitignore":                 "!git-skip.txt\n",
+				"repo/nested/.ignore":                    "!ignore-skip.txt\n",
+				"repo/nested/.rgignore":                  "!rg-skip.txt\n",
+				"plain/.gitignore":                       "plain.txt\n",
+				"edge/.ignore":                           "tree/**\n!tree/keep.txt\n\\#hash.txt\n\\!bang.txt\n{one,two}.txt\n# comment\n",
+				"plain/.ignore":                          "skip.txt\n",
+				"outer/.git/info/exclude":                "exclude-outer.txt\n",
+				"outer/.gitignore":                       "gitignore-outer.txt\n",
+				"outer/.ignore":                          "ignore-outer.txt\n",
+				"outer/.rgignore":                        "rgignore-outer.txt\n",
+				"outer/sub/.git/info/exclude":            "exclude-inner.txt\n",
+				"outer/sub/.gitignore":                   "gitignore-inner.txt\n",
+				"linked/.git":                            "gitdir: " + filepath.Join(root, "metadata", "worktrees", "linked") + "\n",
+				"metadata/worktrees/linked/commondir":    "../..\n",
+				"metadata/info/exclude":                  "exclude.txt\n",
+				"metadata/worktrees/linked/info/exclude": "local.txt\n",
 			} {
 				seed(t, root, name, data)
 			}
@@ -46,6 +56,11 @@ func TestREL018IgnoreDifferential(t *testing.T) {
 				"repo/nested/ignore-skip.txt", "repo/nested/rg-skip.txt", "repo/blocked/keep.txt",
 				"repo/a.tmp", "repo/keep.tmp", "plain/plain.txt", "plain/skip.txt",
 				"edge/tree/keep.txt", "edge/tree/drop.txt", "edge/#hash.txt", "edge/!bang.txt", "edge/{one,two}.txt", "edge/one.txt",
+				"outer/sub/exclude-outer.txt", "outer/sub/gitignore-outer.txt",
+				"outer/sub/ignore-outer.txt", "outer/sub/rgignore-outer.txt",
+				"outer/sub/exclude-inner.txt", "outer/sub/gitignore-inner.txt",
+				"outer/sub/ignore-inner.txt", "outer/sub/rgignore-inner.txt",
+				"linked/exclude.txt", "linked/local.txt", "linked/keep.txt",
 			} {
 				seed(t, root, name, "HIT\n")
 			}
@@ -61,6 +76,9 @@ func TestREL018IgnoreDifferential(t *testing.T) {
 				{"no-git", "plain", "content", "HIT", nil, []string{"plain/plain.txt"}},
 				{"file-glob", "repo", "files", "*.txt", nil, []string{"repo/exclude.txt", "repo/git-skip.txt", "repo/ignore-skip.txt", "repo/keep.txt", "repo/nested/git-skip.txt", "repo/nested/ignore-skip.txt", "repo/nested/rg-skip.txt", "repo/nested/root-only.txt", "repo/rg-skip.txt", "repo/root-only.txt"}},
 				{"ignore-glob-edges", "edge", "content", "HIT", nil, []string{"edge/{one,two}.txt", "edge/tree/keep.txt"}},
+				{"nested-git", "outer", "content", "HIT", nil, []string{"outer/sub/exclude-outer.txt", "outer/sub/gitignore-outer.txt", "outer/sub/ignore-inner.txt", "outer/sub/rgignore-inner.txt"}},
+				{"nested-git-direct", "outer/sub", "content", "HIT", nil, []string{"outer/sub/exclude-outer.txt", "outer/sub/gitignore-outer.txt", "outer/sub/ignore-inner.txt", "outer/sub/rgignore-inner.txt"}},
+				{"linked-worktree", "linked", "content", "HIT", nil, []string{"linked/keep.txt", "linked/local.txt"}},
 				{"explicit-file", "repo/git-skip.txt", "content", "HIT", nil, []string{"repo/git-skip.txt"}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
