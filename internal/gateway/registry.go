@@ -332,7 +332,7 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 // Resolve authorization and the current pin at invocation time, including on
 // an already established consumer connection. Never cache a device grant.
 func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context) []string, pin func(context.Context, string) (transport.Principal, bool), owner func(context.Context) string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, nil)
 	target := func(ctx context.Context, id string) (*transport.Session, error) {
 		if id == "" {
 			return nil, errors.New("explicit device_id required")

@@ -413,11 +413,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		revoked.Store(true)
 		pat := issuePAT("")
 		// Use a client with no OAuth handler, just a static HTTP header.
-		patCall := func(token string) {
+		patCall := func(token, version string) {
 			t.Helper()
 			httpClient := *public.Client()
 			httpClient.Transport = delegatedBearer{token: token, base: httpClient.Transport}
-			ps, e := mcp.NewClient(&mcp.Implementation{Name: "static bearer fixture", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: resource, HTTPClient: &httpClient, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+			ps, e := mcp.NewClient(&mcp.Implementation{Name: "static bearer fixture", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: resource, HTTPClient: &httpClient, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: version})
 			if e != nil {
 				t.Fatal("static MCP initialization failed", e)
 			}
@@ -436,9 +436,11 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				t.Fatal("PAT accessed foreign device")
 			}
 		}
-		patCall(pat.Token)
+		patCall(pat.Token, "2026-07-28")
+		patCall(pat.Token, "2025-11-25")
 		restart()
-		patCall(pat.Token)
+		patCall(pat.Token, "2026-07-28")
+		patCall(pat.Token, "2025-11-25")
 		if got := broker.Authorizations("account-a"); len(got) != 2 || len(broker.Authorizations("account-b")) != 0 {
 			t.Fatal("PAT not in unified owner ledger")
 		}
@@ -447,7 +449,8 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		}
 		replacement := issuePAT(pat.ID)
 		check(pat.Token, 401)
-		patCall(replacement.Token)
+		patCall(replacement.Token, "2026-07-28")
+		patCall(replacement.Token, "2025-11-25")
 		if err := broker.RevokeAuthorization("account-a", replacement.ID); err != nil {
 			t.Fatal(err)
 		}

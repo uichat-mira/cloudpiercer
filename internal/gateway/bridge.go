@@ -387,7 +387,7 @@ func New(ctx context.Context, open OpenFunc) (*mcp.Server, error) {
 	if r.Generation != "" {
 		return nil, errors.New("managed DC requires explicit registry routing")
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28"}})
+	s := mcp.NewServer(&mcp.Implementation{Name: "cloudpiercer", Version: "0.0.1"}, nil)
 	for _, tool := range r.Tools {
 		if tool == nil || tool.Name == "" || tool.InputSchema == nil {
 			return nil, errors.New("invalid provider tool")

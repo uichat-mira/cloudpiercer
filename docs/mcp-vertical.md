@@ -2,7 +2,7 @@
 
 ## Scope and protocol
 
-Go SDK github.com/modelcontextprotocol/go-sdk v1.9.1 provides the standard Streamable HTTP MCP gateway (2026-07-28) and stdio client for a local MCP provider. The device maintains one provider session. Each gateway catalog request or tool invocation travels over a single on-demand, mutually authenticated TLS work stream. The bounded internal request/response frames are not a public MCP protocol.
+Go SDK github.com/modelcontextprotocol/go-sdk v1.9.1 provides the standard Streamable HTTP MCP gateway (using the SDK’s native protocol negotiation, including 2026-07-28 and 2025-11-25) and stdio client for a local MCP provider. The device maintains one provider session. Each gateway catalog request or tool invocation travels over a single on-demand, mutually authenticated TLS work stream. The bounded internal request/response frames are not a public MCP protocol.
 
 Provider grants are enforced at the device; the gateway registers only the provider's granted tool definitions, preserving their schemas. No tool grants are inferred from connection identity. The caller of the gateway must authenticate and authorize the consumer and select the appropriate transport session before serving it. The catalog is a snapshot; session replacement, catalog changes and authorization changes require explicit handling before a public deployment.
 
