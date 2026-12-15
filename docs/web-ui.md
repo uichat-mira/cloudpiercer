@@ -1,8 +1,7 @@
 # REL-011 · 穿云 Web 界面
 
 REL-011-B 沿用 Go 单体、现有 MID PKCE 管理会话与独立部署管理认证。
-普通用户从首页进入同一管理登录流程；已有本地管理会话时重新打开根地址
-会进入工作台，管理请求仅校验穿云自身会话和资源归属。MID 仅在登录时验证身份；
+普通用户从首页进入同一管理登录流程；已有本地管理会话时公共首页、下载、连接方法和私有化部署页展示真实登录态、我的设备与退出入口，管理请求仅校验穿云自身会话和资源归属。MID 仅在登录时验证身份；
 保留既有会话到期上限，穿云不保存管理登录的 MID 凭据。本地退出独立执行，
 不会撤销独立的 MID 服务授权或第三方客户端授权。Owner 保留独立身份，
 工作台底部仅显示次级入口。第三方 OAuth 仅在实际 Broker 启用时展示。
@@ -148,3 +147,22 @@ the new public routes, settings, icons and versioned assets.
 
 Local fixed-port preview scaffolding is kept outside the repository; opt-in
 browser tests use ephemeral listeners and execute their assertions normally.
+
+## REL-032 / REL-033
+
+公共产品页复用已验证的本地会话呈现登录状态、账户设置和退出，不改变会话有效期或授权。登录时通过 MID OPS-063 的 application-session/profile 读取权威用户名并校验 subject，随既有本地会话缓存；不保留 MID access token，不显示 UUID。资料读取失败显式提示重试。MID 尚无独立昵称或头像数据。账户中心使用 MID /account。后台四页共享宽版容器，MCP 接入单页提供服务地址、OAuth 配置弹窗和既有令牌/关联服务管理入口。
+
+
+### 真实 MID 跨仓验证（REL-032）
+
+准备已构建 contracts、安装锁定依赖的 cloud-auth checkout（含 OPS-063），
+指定 API 工作目录及 Node 24 的绝对路径，沿用上文 Chrome/Playwright 环境：
+
+    CLOUDPIERCER_REAL_MID_API=/absolute/path/to/cloud-auth/apps/api \
+    CLOUDPIERCER_REAL_MID_NODE=/absolute/path/to/node24 \
+      go test -count=1 -v ./cmd/cloudpiercer -run '^TestRealMIDAccountProfile$'
+
+此 opt-in 测试启动实际 MID Fastify 路由、SQLite、真实应用登记、OAuth PKCE
+及资料 API；两个隔离测试账号经过真实授权与资料读取，在 1280/390 浏览器
+视口验证四个公共入口、后台账号、账户管理链接及退出。使用生产同版本源码，
+不接触生产账号、数据或凭据。不代表穿云生产部署或真实生产账号验收。

@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"encoding/json"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,7 @@ import (
 
 func TestEmbeddedAssets(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	request := func(method, path string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -52,9 +53,57 @@ func TestEmbeddedAssets(t *testing.T) {
 	}
 }
 
+func TestWebAppManifest(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{}, nil)
+	get := func(method, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w
+	}
+	const path = "/brand/cloudpiercer/site.webmanifest"
+	w := get("GET", path)
+	var manifest struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		ShortName string `json:"short_name"`
+		StartURL  string `json:"start_url"`
+		Scope     string `json:"scope"`
+		Display   string `json:"display"`
+		Icons     []struct{ Src, Sizes, Type, Purpose string }
+	}
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/manifest+json" || w.Header().Get("Cache-Control") != "no-cache" || json.Unmarshal(w.Body.Bytes(), &manifest) != nil || manifest.ID != "/" || manifest.Name != "穿云 Cloudpiercer" || manifest.ShortName != "穿云" || manifest.StartURL != "/" || manifest.Scope != "/" || manifest.Display != "standalone" || len(manifest.Icons) != 2 {
+		t.Fatal("invalid web app manifest")
+	}
+	for _, icon := range manifest.Icons {
+		w := get("GET", icon.Src)
+		img, err := png.Decode(bytes.NewReader(w.Body.Bytes()))
+		if w.Code != 200 || err != nil || icon.Type != "image/png" || icon.Purpose != "any" {
+			t.Fatal("invalid manifest icon", icon.Src, err)
+		}
+		if (icon.Sizes == "192x192" && img.Bounds().Dx() == 192 && img.Bounds().Dy() == 192) || (icon.Sizes == "512x512" && img.Bounds().Dx() == 512 && img.Bounds().Dy() == 512) {
+			continue
+		}
+		t.Fatal("wrong manifest icon dimensions", icon.Src)
+	}
+	if w := get("HEAD", path); w.Code != 200 || w.Body.Len() != 0 {
+		t.Fatal("manifest HEAD")
+	}
+	if w := get("POST", path); w.Code != 405 {
+		t.Fatal("manifest mutation")
+	}
+	for _, view := range []string{"home", "download", "guide", "self-host", "manage"} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: view})
+		if !strings.Contains(w.Body.String(), `rel="manifest" href="`+path+`"`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "manifest-src 'self'") {
+			t.Fatal("manifest missing or blocked", view)
+		}
+	}
+}
+
 func TestVersionedPresentationAssets(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	page := httptest.NewRecorder()
 	Render(page, 200, Page{View: "home", Title: "穿云"})
 	for _, name := range []string{"theme.css", "copy.js"} {
@@ -115,7 +164,7 @@ func TestProductNavigation(t *testing.T) {
 		return w.Body.String()
 	}
 	home := render(Page{View: "home", Hosted: true, Managed: true, OwnerEnabled: true})
-	for _, want := range []string{"href=\"/pair/verify\">登录</a>", "登录", "安装客户端", "下载客户端", "实例管理员入口", "/download"} {
+	for _, want := range []string{"href=\"/pair/verify\">登录</a>", "登录", "下载客户端", "实例管理员入口", "/download"} {
 		if !strings.Contains(home, want) {
 			t.Fatalf("missing home entry %q", want)
 		}
@@ -185,7 +234,7 @@ func TestConsentCallbackPolicy(t *testing.T) {
 
 func TestPublicConnectionGuide(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/connect", nil))
 	if w.Code != 200 {
@@ -205,7 +254,7 @@ func TestPublicConnectionGuide(t *testing.T) {
 
 func TestPublicSelfHost(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/self-host", nil))
 	if w.Code != 200 {
@@ -224,19 +273,42 @@ func TestPublicSelfHost(t *testing.T) {
 }
 
 func TestOrganizationCredit(t *testing.T) {
-	mux := http.NewServeMux()
-	Register(mux, Page{})
 	w := httptest.NewRecorder()
-	Render(w, 200, Page{View: "home"})
-	for _, want := range []string{"Mira Organization", "https://github.com/uichat-mira", "/brand/cloudpiercer/mira-organization.png"} {
-		if !strings.Contains(w.Body.String(), want) {
-			t.Fatalf("missing %q", want)
+	Render(w, 200, Page{View: "home", OwnerEnabled: true})
+	body := w.Body.String()
+	_, foot, ok := strings.Cut(body, `<footer class="pubfoot">`)
+	if !ok {
+		t.Fatal("footer missing")
+	}
+	foot, _, _ = strings.Cut(foot, "</footer>")
+	if foot != `<a href="https://github.com/uichat-mira" target="_blank" rel="noopener noreferrer">Developed by Tomz · Mira Organization</a>` {
+		t.Fatal("footer must only contain the developer credit", foot)
+	}
+}
+
+func TestSharedAccountDrawer(t *testing.T) {
+	for _, section := range []string{"", "connection", "authorizations", "settings", "pairing"} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: "manage", Section: section, Title: "fixture title", Hosted: true, Managed: true, SignedIn: true, OwnerEnabled: true, Account: "真实账户", AuthOrigin: "https://mid.example", DelegationEnabled: true})
+		body := w.Body.String()
+		for _, want := range []string{`popovertarget="nav-drawer"`, `class="account-name">真实账户`, `href="https://mid.example/account"`, `action="/pair/logout"`, `aria-label="移动端导航"`} {
+			if !strings.Contains(body, want) {
+				t.Fatal(section, want)
+			}
+		}
+		if strings.Count(body, `href="/owner"`) != 1 || strings.Count(body, `action="/pair/logout"`) != 1 || strings.Contains(body, "topbar__title") || strings.Contains(body, "owner-link") {
+			t.Fatal("duplicate navigation", section)
 		}
 	}
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Managed: true, Account: "local-user"})
+	if strings.Contains(w.Body.String(), `action="/pair/logout"`) || strings.Contains(w.Body.String(), "管理 Mira ID") || !strings.Contains(w.Body.String(), `class="account-name">local-user`) {
+		t.Fatal("local identity presentation")
+	}
 	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/brand/cloudpiercer/mira-organization.png", nil))
-	if _, err := png.Decode(bytes.NewReader(w.Body.Bytes())); w.Code != 200 || err != nil {
-		t.Fatal(w.Code, err)
+	Render(w, 200, Page{View: "owner-app", Hosted: true, Managed: true, OwnerEnabled: true})
+	if strings.Count(w.Body.String(), `action="/owner/logout"`) != 1 || strings.Contains(w.Body.String(), `action="/pair/logout"`) || !strings.Contains(w.Body.String(), `class="account-name">admin`) {
+		t.Fatal("owner identity presentation")
 	}
 }
 
@@ -254,7 +326,7 @@ func TestPublicHeaderLogin(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := http.NewServeMux()
-			Register(mux, tc.nav)
+			Register(mux, tc.nav, nil)
 			for _, route := range []string{"/", "/download", "/connect", "/self-host"} {
 				w := httptest.NewRecorder()
 				if route == "/" {
@@ -280,5 +352,74 @@ func TestPublicHeaderLogin(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCompactAuthorizationDetails(t *testing.T) {
+	callback := "https://client.example/" + strings.Repeat("callback-", 24)
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Section: "authorizations", Hosted: true, Managed: true, SignedIn: true, Account: "fixture", DelegationEnabled: true, Authorizations: []Authorization{
+		{ID: "oauth-fixture", Client: "Long OAuth client", Kind: "oauth", Status: "reauthorize", Callback: callback, Devices: []string{"device-a", "device-b"}, Expires: "current-expiry", AbsoluteExpires: "absolute-expiry", LastUsed: "last-use"},
+		{ID: "pat-fixture", Client: "PAT fixture", Kind: "pat", Devices: []string{"device-c"}, Expires: "permanent", AbsoluteExpires: "permanent", LastUsed: "never"},
+	}})
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	body := w.Body.String()
+	_, rows, ok := strings.Cut(body, `class="set-card authz-list"`)
+	if !ok {
+		t.Fatal("authorization list missing")
+	}
+	rows, _, ok = strings.Cut(rows, "</section>")
+	if !ok {
+		t.Fatal("authorization list boundary missing")
+	}
+	for _, want := range []string{"Long OAuth client", "PAT fixture", "需重新授权", `data-auth-kind="oauth"`, `data-auth-kind="pat"`, `popovertarget="grant-0"`, `popovertarget="grant-1"`} {
+		if !strings.Contains(rows, want) {
+			t.Fatal("missing row", want)
+		}
+	}
+	for _, detail := range []string{callback, "device-a", "current-expiry", "absolute-expiry", "last-use", "授权详情"} {
+		if strings.Contains(rows, detail) {
+			t.Fatal("details in compact list", detail)
+		}
+	}
+	for _, want := range []string{callback, "device-a、device-b", "current-expiry", "absolute-expiry", "last-use", `action="/pair/pat/replace"`, `action="/pair/authorization/revoke"`} {
+		if !strings.Contains(body, want) {
+			t.Fatal("missing detail", want)
+		}
+	}
+}
+
+func TestSettingsPresentation(t *testing.T) {
+	revision := strings.Repeat("a", 40)
+	for _, tc := range []struct {
+		name, role string
+		hosted     bool
+	}{{"alice", "Mira ID", true}, {"local-owner", "本地实例", false}} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: "manage", Section: "settings", Account: tc.name, Hosted: tc.hosted, SignedIn: tc.hosted, Managed: true, AuthOrigin: "https://mid.example", Endpoint: "https://hidden.example/mcp", ServerRevision: revision, ServerModified: "true"})
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		_, body, ok := strings.Cut(w.Body.String(), `<div class="settings">`)
+		if !ok {
+			t.Fatal("settings missing")
+		}
+		for _, want := range []string{tc.name, tc.role, `data-theme-select`, `value="system"`, `value="light"`, `value="dark"`, IconPath, "穿云 Cloudpiercer", "无形之智，触及万物。", `data-server-revision="` + revision + `"`, "含本地修改", "MIT 许可证"} {
+			if !strings.Contains(body, want) {
+				t.Fatal("missing setting", want)
+			}
+		}
+		for _, old := range []string{"hidden.example", "登录方式", "会话", "管理 Mira ID", "下载客户端", "data-theme-choice"} {
+			if strings.Contains(body, old) {
+				t.Fatal("obsolete setting", old)
+			}
+		}
+	}
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Section: "settings", ServerRevision: "unknown"})
+	if !strings.Contains(w.Body.String(), "修订未知") || strings.Contains(w.Body.String(), "data-server-revision") {
+		t.Fatal("unknown build identity must not be fabricated")
 	}
 }

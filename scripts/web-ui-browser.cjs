@@ -1,8 +1,35 @@
 // Invoked by the opt-in Go fixture. No production credential or endpoint.
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const { chromium } = require(process.env.CLOUDPIERCER_PLAYWRIGHT_MODULE);
 const [origin, code, fingerprint, out] = process.argv.slice(2);
 (async () => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "cloudpiercer-install-"));
+  let installContext;
+  try {
+    installContext = await chromium.launchPersistentContext(profile, {executablePath: process.env.CLOUDPIERCER_CHROME, headless:true,viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const page = installContext.pages()[0] || await installContext.newPage();
+    await page.goto(origin);
+    const cdp = await installContext.newCDPSession(page);
+    const appManifest = await cdp.send("Page.getAppManifest");
+    assert.ok(appManifest.url.endsWith("/brand/cloudpiercer/site.webmanifest"));
+    assert.deepEqual(appManifest.errors,[]);
+    const installability = await cdp.send("Page.getInstallabilityErrors");
+    assert.deepEqual(installability.installabilityErrors,[]);
+    console.log("CHROMIUM_WEB_APP_MANIFEST_INSTALLABILITY_OK");
+    await page.locator(".nav-drawer-trigger").tap();
+    await page.locator("#nav-drawer").getByRole("link",{name:"下载",exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.screenshot({path:out+"/touch-drawer-390.png",animations:"disabled"});
+    await page.locator("#nav-drawer").getByRole("button",{name:"关闭菜单"}).tap();
+    await page.locator("#nav-drawer").waitFor({state:"hidden"});
+    console.log("CHROMIUM_MOBILE_TOUCH_NAVIGATION_OK");
+  } finally {
+    if(installContext) await installContext.close();
+    await fs.rm(profile,{recursive:true,force:true});
+  }
   const browser = await chromium.launch({ executablePath: process.env.CLOUDPIERCER_CHROME, headless: true });
   try {
     const anonymous = await browser.newContext();
@@ -24,12 +51,21 @@ const [origin, code, fingerprint, out] = process.argv.slice(2);
       assert.match(await page.locator("#install-windows").textContent(), /install\.ps1/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "download overflow");
       await page.screenshot({ path: out + "/download-" + width + ".png", fullPage: true });
-      await page.getByRole("link", { name: "登录", exact: true }).click();
+      await page.locator(".nav-drawer-trigger").click();
+      await page.locator("#nav-drawer").getByRole("link", { name: "登录", exact: true }).click();
       await page.getByRole("heading", { name: "我的设备" }).waitFor();
       assert.equal(await page.locator("#devices .status.online").count(), 1);
       assert.equal(await page.getByText("未配对", { exact: true }).count(), 1);
+      assert.equal(await page.locator(".device").filter({hasText:"未配对"}).getByRole("button",{name:"撤销设备",exact:true}).count(),0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "management overflow");
       await page.screenshot({ path: out + "/devices-" + width + ".png", fullPage: true });
+      await page.getByRole("link",{name:"设置",exact:true}).click();
+      assert.equal(await page.locator(".settings-account strong").textContent(),"owner");
+      assert.equal(await page.locator(".settings-account .tag").textContent(),"本地实例");
+      await page.getByLabel("显示模式").selectOption("light");
+      await page.waitForFunction(()=>document.documentElement.dataset.theme==="light");
+      await page.screenshot({path:out+"/local-settings-"+width+".png",fullPage:true,animations:"disabled"});
+      await page.getByRole("link",{name:"设备",exact:true}).click();
       await page.getByRole("button", { name: "添加设备",exact:true }).click();
       assert.equal(await page.locator("#add-device").evaluate(el=>el.matches(":popover-open")),true);
       await page.getByLabel("设备短码").fill(code);

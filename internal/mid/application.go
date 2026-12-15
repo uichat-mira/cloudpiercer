@@ -42,7 +42,7 @@ type Application struct {
 	appID, origin, authOrigin string
 	revision                  int64
 	managementUI              bool
-	managementSession         func(*http.Request) bool
+	managementSession         func(*http.Request) string
 	secret                    [32]byte
 	registrationFile          string
 	registrationMu            sync.Mutex
@@ -96,7 +96,7 @@ func randomValue() string {
 }
 
 // EnableManagementUI is called once at startup when pairing is configured.
-func (a *Application) EnableManagementUI(session func(*http.Request) bool) {
+func (a *Application) EnableManagementUI(session func(*http.Request) string) {
 	a.managementUI = true
 	a.managementSession = session
 }
@@ -105,7 +105,7 @@ func (a *Application) EnableOwnerUI()            { a.ownerUI = true }
 func (a *Application) AuthOrigin() string        { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
-	webui.Register(mux, webui.Page{Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI})
+	webui.Register(mux, webui.Page{Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, AuthOrigin: a.authOrigin}, a.managementSession)
 	for _, path := range []string{ManifestPath, ProofPath, StartPath, CallbackPath, "/"} {
 		mux.Handle(path, a)
 	}
@@ -155,13 +155,12 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ManifestPath:
 		jsonReply(w, a.manifest(), 200)
 	case "/":
-		// A known local session only selects the destination. The management
-		// handler checks the locally established management session.
-		if a.managementSession != nil && a.managementSession(r) {
-			http.Redirect(w, r, "/pair/verify", http.StatusSeeOther)
-			return
+		data := webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp", AuthOrigin: a.authOrigin}
+		if a.managementSession != nil {
+			data.Account = a.managementSession(r)
+			data.SignedIn = data.Account != ""
 		}
-		webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp"})
+		webui.Render(w, http.StatusOK, data)
 	case StartPath:
 		a.start(w, r)
 	case CallbackPath:

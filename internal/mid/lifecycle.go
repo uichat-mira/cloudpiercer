@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -117,6 +118,24 @@ func (a *Application) validateLogin(ctx context.Context, l Login) error {
 		return errGrantInvalid
 	}
 	return nil
+}
+
+// ManagementProfile reads display data only after the application identity was
+// validated. The caller retains no MID access credential in its local session.
+func (a *Application) ManagementProfile(ctx context.Context, l Login) (string, error) {
+	var profile struct {
+		Subject  string `json:"subject"`
+		Username string `json:"preferred_username"`
+		Name     string `json:"name,omitempty"`
+		Picture  string `json:"picture,omitempty"`
+	}
+	if err := a.exchange(ctx, "GET", "/v1/oauth/application-session/profile", "", l.token, &profile); err != nil {
+		return "", classifyRead(err)
+	}
+	if profile.Subject != l.Subject || strings.TrimSpace(profile.Username) == "" {
+		return "", errGrantInvalid
+	}
+	return profile.Username, nil
 }
 
 // Only the canonical MID service binding is accepted. Pin the grant revision

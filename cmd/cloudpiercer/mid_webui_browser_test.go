@@ -113,6 +113,14 @@ func TestMIDWebUIBrowser(t *testing.T) {
 				out["refreshAbsoluteExpiresAt"] = time.Now().Add(365 * 24 * time.Hour).UTC().Truncate(time.Second)
 			}
 			_ = json.NewEncoder(w).Encode(out)
+		case "/v1/oauth/application-session/profile":
+			for subject, token := range tokens {
+				if !revoked[subject] && r.Header.Get("Authorization") == "Bearer "+token {
+					_ = json.NewEncoder(w).Encode(map[string]string{"subject": subject, "preferred_username": "display-" + subject})
+					return
+				}
+			}
+			http.Error(w, "fixture revoked", 401)
 		case "/v1/oauth/application-session/services":
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			subject := longTokens[token]
@@ -199,7 +207,7 @@ func TestMIDWebUIBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.EnableOwnerUI()
-	app.EnableManagementUI(p.hasManagementSession)
+	app.EnableManagementUI(p.managementAccount)
 	app.Register(mux)
 	policy, ok := reg.DelegationPolicy(func(transport.Principal) (*transport.Session, bool) { return nil, false }, true)
 	if !ok {
@@ -228,7 +236,7 @@ func TestMIDWebUIBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", "../../scripts/mid-web-ui-browser.cjs", origin, authOrigin, ticket.UserCode, out)
 	log, err := cmd.CombinedOutput()

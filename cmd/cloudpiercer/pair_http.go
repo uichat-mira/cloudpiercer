@@ -272,6 +272,7 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp", Account: subject}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
+		data.SignedIn = true
 		if p.broker != nil {
 			data.DelegationEnabled = true
 			data.PATEnabled = p.owned && p.broker.PATEnabled()
@@ -413,6 +414,9 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if managementGET(r) {
 		data := p.managementPage(subject)
+		if p.app != nil {
+			data.Account = p.managementAccount(r)
+		}
 		switch r.URL.Path {
 		case "/pair/authorizations":
 			if !data.DelegationEnabled {
@@ -424,6 +428,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			data.Section, data.Title = "connection", "MCP 接入"
 		case "/pair/settings":
 			data.Section, data.Title = "settings", "设置"
+			data.ServerRevision, data.ServerModified = buildIdentity()
 		case "/pair/verify":
 			data.Code = r.URL.Query().Get("code")
 		}
@@ -501,7 +506,12 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/pair/revoke" {
 		title, message = "设备已撤销", "原设备凭据已失效。再次连接需要重新配对。"
 	}
-	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, Back: "/pair/verify"})
+	authOrigin := ""
+	account := p.managementAccount(r)
+	if p.app != nil {
+		authOrigin = p.app.AuthOrigin()
+	}
+	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: authOrigin, Back: "/pair/verify"})
 }
 
 func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
@@ -526,8 +536,9 @@ func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
 const managementCookie = "__Host-cloudpiercer-pair"
 
 type pairSession struct {
-	subject string
-	expires time.Time
+	subject  string
+	username string
+	expires  time.Time
 }
 
 func (p *pairHTTP) session(reference string) (pairSession, bool) {
@@ -568,9 +579,12 @@ func (p *pairHTTP) managementReference(r *http.Request) (string, pairSession, bo
 	session, ok := p.session(ref)
 	return ref, session, ok && (p.owned || session.subject == p.owner)
 }
-func (p *pairHTTP) hasManagementSession(r *http.Request) bool {
-	_, _, ok := p.managementReference(r)
-	return ok
+func (p *pairHTTP) managementAccount(r *http.Request) string {
+	_, session, ok := p.managementReference(r)
+	if !ok {
+		return ""
+	}
+	return session.username
 }
 func managementGET(r *http.Request) bool {
 	if r.Method != http.MethodGet {
@@ -612,12 +626,17 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 			http.Error(w, "device management not authorized", 403)
 			return
 		}
+		username, err := p.app.ManagementProfile(r.Context(), login)
+		if err != nil {
+			webui.Render(w, http.StatusBadGateway, webui.Page{Title: "账户资料获取失败", Message: "Mira ID 未返回有效账户资料，请重新登录。", Hosted: true, Managed: true, Back: "/pair/verify"})
+			return
+		}
 		value := rand.Text()
 		hash := sha256.Sum256([]byte(value))
 		ref := hex.EncodeToString(hash[:])
 		now := time.Now()
 		// Preserve the existing bounded browser-session lifetime;
-		// only the verified subject is retained locally.
+		// retain only the verified subject and display username locally.
 		expires := login.ExpiresAt
 		p.sessionMu.Lock()
 		for k, s := range p.sessions {
@@ -630,7 +649,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 			http.Error(w, "management session capacity reached", 503)
 			return
 		}
-		p.sessions[ref] = pairSession{subject: login.Subject, expires: expires}
+		p.sessions[ref] = pairSession{subject: login.Subject, username: username, expires: expires}
 		p.sessionMu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: managementCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires})
 		http.Redirect(w, r, target, 303)
@@ -675,6 +694,7 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 		}
 		request = mid.PATRequest{Name: strings.TrimSpace(r.PostForm.Get("name")), Days: days, Devices: r.PostForm["device"]}
 	}
+	account := p.managementAccount(r)
 	fail := func(w http.ResponseWriter, err error) {
 		status := 400
 		if errors.Is(err, mid.ErrAuthorizationNotFound) {
@@ -683,14 +703,14 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 		if errors.Is(err, mid.ErrPATUnavailable) {
 			status = 503
 		}
-		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Back: "/pair/authorizations"})
+		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(), Back: "/pair/authorizations"})
 	}
 	result, err := p.broker.IssuePAT(subject, request)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true,
+	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(),
 		PATConfig: mcpConfig(p.origin+"/mcp", result.Token), PATExpiry: formatAuthorizationExpiry(result.ExpiresAt)})
 }
 

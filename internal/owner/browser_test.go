@@ -20,7 +20,7 @@ func TestOwnerBrowser(t *testing.T) {
 	}
 	o, _, _ := fixture(t)
 	mux := http.NewServeMux()
-	webui.Register(mux, webui.Page{OwnerEnabled: true})
+	webui.Register(mux, webui.Page{OwnerEnabled: true}, nil)
 	o.Register(mux)
 	srv := httptest.NewUnstartedServer(http.NewCrossOriginProtection().Handler(mux))
 	o.origin = "https://" + srv.Listener.Addr().String()
