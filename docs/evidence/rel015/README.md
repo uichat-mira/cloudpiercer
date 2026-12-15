@@ -16,8 +16,8 @@
 
 - **原版已解决、Go 尚未等价**：上游 test-symlink-security.js 的内部绝对链接与内部 dangling link 校验通过；Go os.Root 明确不跟随绝对符号链接，即使目标在授权根内。临时 Go overlay 在 TestUnixLinkEscape 加入根内绝对文件链接读取断言，真实返回 unsupported operation，退出 1（[证据](macos-absolute-link-gap.log)）。未把失败断言改为通过标准。内部绝对 dangling link 的实际写行为未验，不从 validatePath 的绿灯推断写语义。此差异不适用上游未解决问题的豁免，仍需验证兼容方案，同时保留绑定对象及 TOCTOU 边界。未采用不受 Root 约束的路径重开、未新造通用解析器。
 - 既有相对链接和已配置的根别名可用，Go 的文件授权始终来自真实显式 grant；原版 unrestricted root、空 allowedDirectories 的语义不替换穿云既定保护路径/显式授权合同；原版 HOME 测试不证明 Go 支持任意宿主 HOME。
-- Windows 设备通过穿云在线，Node 22.23.3 和 Git 可用；Go 不在 PATH，检查常见路径未发现。独立 E:\tomz\cloudpiercer-rel015-beta 目录尝试克隆当前 beta，GitHub:443 连接失败，未下载/安装 Go，未修改系统环境。没有实际工作机 Go 测试结果。
-- 为消除 Windows 编译即通过的误判，现有 beta CI 新增 Windows 原生 filesystem/grant 测试 job，仍仅 dev 发布、prod 部署。需查看真实 job 结果和跳过项；托管 Windows 不等于 Tomz 的 Windows 真机。Termux 离线，本轮未测。
+- 首轮 Windows 环境历史记录（后续已解决，见下节）：设备通过穿云在线，Node 22.23.3 和 Git 可用；Go 不在 PATH，检查常见路径未发现。独立 E:\tomz\cloudpiercer-rel015-beta 目录尝试克隆当前 beta，GitHub:443 连接失败，未下载/安装 Go，未修改系统环境。没有实际工作机 Go 测试结果。
+- 为消除 Windows 编译即通过的误判，现有 beta CI 新增 Windows 原生 filesystem/grant 测试 job，仍仅 dev 发布、prod 部署。其实际失败见下节；托管 Windows 不等于 Tomz 的 Windows 真机。Termux 离线，本轮未测。
 
 ## 复跑入口
 
@@ -30,3 +30,11 @@ go test -count=1 -v ./internal/localfs/... ./internal/dc
 ```
 
 证据仅支持本轮修复与已执行的测试层次。REL-015 未最终验收或关闭，未操作生产。
+
+## Windows 工作机实际复验（环境续接）
+
+通过穿云 windows 连接 PC-20260104NIFC：官方 Go 1.27.5 windows/amd64 MSI 按 go.dev 发布元数据校验 SHA-256 `aa4ca18ae9a33bf7b2ef598cd761df627b8b20f1eca38b9e45ea57e65fd3d164` 后系统级安装，MSI 退出 0，机器 PATH 已包含 Go。既有 CP 进程仍继承旧 PATH，且隔离环境无 LOCALAPPDATA；本次在测试子进程追加 Go bin 并指定独立 GOCACHE，未重启服务或修改授权。Git 克隆 beta 精确提交 `065495292fd215d089b37fd4b0dcb2a5e279dc46`，依赖下载及 go mod verify 成功。
+
+[Windows 真机路径日志](windows-path-tests.log)：TestRoots、TestPrepare、TestCheckedDirectory、TestValidateTargetsKeepsConfiguredNames、TestPortableGrantBoundaries、TestWindowsGrantPaths、TestAuthorizedJunction、TestWindowsJunctionBoundaries 八个顶层测试均通过，退出 0。不是全仓 Windows 测试通过。
+
+[此前 beta Windows CI](https://github.com/uichat-mira/cloudpiercer/actions/runs/49440840747/job/152189574802) 实际失败：文件写入、编辑等出现 Invalid access to memory location，并发追加结果不完整；继续按 REL-016/017/020 对应合同处理，不归因于环境。修正此前新增 Windows job 未纳入 Mira Gate 的遗漏；beta 要求该 job success，其他分支要求 skipped。仍保留授权根内部绝对链接的已知兼容差异，不宣称 REL-015 最终验收。

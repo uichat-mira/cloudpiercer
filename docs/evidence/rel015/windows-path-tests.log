@@ -1,0 +1,58 @@
+065495292fd215d089b37fd4b0dcb2a5e279dc46
+go version go1.27.5 windows/amd64
+all modules verified
+=== RUN   TestCheckedDirectory
+=== RUN   TestCheckedDirectory/same_object
+=== RUN   TestCheckedDirectory/different_object
+--- PASS: TestCheckedDirectory (0.00s)
+    --- PASS: TestCheckedDirectory/same_object (0.00s)
+    --- PASS: TestCheckedDirectory/different_object (0.00s)
+=== RUN   TestValidateTargetsKeepsConfiguredNames
+--- PASS: TestValidateTargetsKeepsConfiguredNames (0.01s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.088s
+=== RUN   TestRoots
+=== RUN   TestRoots/relative_link_inside_workspace
+=== RUN   TestRoots/relative
+=== RUN   TestRoots/absolute
+=== RUN   TestRoots/preserve_existing_file
+=== RUN   TestRoots/create
+=== RUN   TestRoots/ungranted_sibling
+=== RUN   TestRoots/owner_closes_borrowed_handle
+--- PASS: TestRoots (0.00s)
+    --- PASS: TestRoots/relative_link_inside_workspace (0.00s)
+    --- PASS: TestRoots/relative (0.00s)
+    --- PASS: TestRoots/absolute (0.00s)
+    --- PASS: TestRoots/preserve_existing_file (0.00s)
+    --- PASS: TestRoots/create (0.00s)
+    --- PASS: TestRoots/ungranted_sibling (0.00s)
+    --- PASS: TestRoots/owner_closes_borrowed_handle (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.062s
+=== RUN   TestWindowsGrantPaths
+--- PASS: TestWindowsGrantPaths (0.02s)
+=== RUN   TestAuthorizedJunction
+--- PASS: TestAuthorizedJunction (0.02s)
+=== RUN   TestWindowsJunctionBoundaries
+--- PASS: TestWindowsJunctionBoundaries (0.02s)
+=== RUN   TestPortableGrantBoundaries
+--- PASS: TestPortableGrantBoundaries (0.01s)
+=== RUN   TestPrepare
+=== RUN   TestPrepare/configuration
+=== RUN   TestPrepare/device_credential
+=== RUN   TestPrepare/provider_state
+=== RUN   TestPrepare/inside_provider_state
+=== RUN   TestPrepare/provider_install
+=== RUN   TestPrepare/node_executable
+=== RUN   TestPrepare/valid_grant_and_close
+--- PASS: TestPrepare (0.05s)
+    --- PASS: TestPrepare/configuration (0.01s)
+    --- PASS: TestPrepare/device_credential (0.01s)
+    --- PASS: TestPrepare/provider_state (0.01s)
+    --- PASS: TestPrepare/inside_provider_state (0.01s)
+    --- PASS: TestPrepare/provider_install (0.01s)
+    --- PASS: TestPrepare/node_executable (0.01s)
+    --- PASS: TestPrepare/valid_grant_and_close (0.01s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	0.217s
+TEST_EXIT=0

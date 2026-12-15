@@ -111,13 +111,19 @@ jobs:
     name: Mira Gate
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [check, publish]
+    needs: [check, beta-windows, publish]
     env:
       CHECK_RESULT: ${{ needs.check.result }}
+      WINDOWS_RESULT: ${{ needs.beta-windows.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
     steps:
       - run: |
           test "$CHECK_RESULT" = success
+          if [ "$GITHUB_REF" = refs/heads/beta ]; then
+            test "$WINDOWS_RESULT" = success
+          else
+            test "$WINDOWS_RESULT" = skipped
+          fi
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then
             test "$PUBLISH_RESULT" = success
           else
