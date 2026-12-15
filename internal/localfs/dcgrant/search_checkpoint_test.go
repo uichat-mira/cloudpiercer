@@ -32,7 +32,7 @@ func (c *scanCheckpoint) Err() error {
 // replacement scanner is installed on the grant.
 func (g *Grant) HoldTextScan(t *testing.T, ctx context.Context, dir string) (SearchRun, <-chan struct{}, func()) {
 	t.Helper()
-	work, err := g.prepareSearch(ctx, dir, "", &localfs.TextQuery{Pattern: "hit"})
+	work, err := g.prepareSearch(ctx, dir, localfs.FileQuery{Pattern: ""}, &localfs.TextQuery{Pattern: "hit"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func (g *Grant) HoldTextScan(t *testing.T, ctx context.Context, dir string) (Sea
 // publication decision. Stop must still be able to win at this point.
 func (g *Grant) HoldReadyScan(t *testing.T, ctx context.Context, root string) (SearchRun, func()) {
 	t.Helper()
-	work, err := g.prepareSearch(ctx, root, "*.txt", nil)
+	work, err := g.prepareSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

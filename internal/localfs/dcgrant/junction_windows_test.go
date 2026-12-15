@@ -126,7 +126,7 @@ func TestAuthorizedJunction(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	names, err := g.SearchFileNames(t.Context(), junction, "*.txt")
+	names, err := g.SearchFileNames(t.Context(), junction, localfs.FileQuery{Pattern: "*.txt"})
 	if err != nil || !slices.Equal(names, []string{"input.txt", "notes/单行.txt"}) {
 		t.Fatal(names, err)
 	}
@@ -172,7 +172,7 @@ func TestWindowsJunctionBoundaries(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(archive, "outside.txt")); err != nil || string(got) != "sample" {
 		t.Fatal("outside fixture changed", err)
 	}
-	names, err := g.SearchFileNames(ctx, ".", "*.txt")
+	names, err := g.SearchFileNames(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 	if err != nil || !slices.Equal(names, []string{"local.txt"}) {
 		t.Fatal(names, err)
 	}

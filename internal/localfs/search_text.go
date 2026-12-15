@@ -98,20 +98,9 @@ func (r *Roots) textSearchPlan(dir string, q TextQuery) (*os.Root, string, textP
 	if err != nil {
 		return nil, "", plan, fs.ErrInvalid
 	}
-	if len(q.FilePattern) > 4096 {
-		return nil, "", plan, fs.ErrInvalid
-	}
-	for _, entry := range strings.Split(q.FilePattern, "|") {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
-		glob := strings.TrimPrefix(entry, "!")
-		if glob == "" || !doublestar.ValidatePattern(glob) {
-			return nil, "", plan, fs.ErrInvalid
-		}
-		plan.filters = append(plan.filters, entry)
-		plan.positive = plan.positive || !strings.HasPrefix(entry, "!")
+	plan.filters, plan.positive, err = searchFilters(q.FilePattern)
+	if err != nil {
+		return nil, "", plan, err
 	}
 	info, err := root.Lstat(rel)
 	if err != nil {
@@ -123,6 +112,25 @@ func (r *Roots) textSearchPlan(dir string, q TextQuery) (*os.Root, string, textP
 	return root, rel, plan, nil
 }
 
+func searchFilters(pattern string) (filters []string, positive bool, err error) {
+	if len(pattern) > 4096 {
+		return nil, false, fs.ErrInvalid
+	}
+	for _, entry := range strings.Split(pattern, "|") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		glob := strings.TrimPrefix(entry, "!")
+		if glob == "" || !doublestar.ValidatePattern(glob) {
+			return nil, false, fs.ErrInvalid
+		}
+		filters = append(filters, entry)
+		positive = positive || !strings.HasPrefix(entry, "!")
+	}
+	return
+}
+
 // Ripgrep's positive and negative -g filters apply in order. Delegate
 // recursive glob matching to doublestar, not a second filesystem walker.
 func (p textPlan) selects(relative, name string) bool {
@@ -130,12 +138,7 @@ func (p textPlan) selects(relative, name string) bool {
 	for _, entry := range p.filters {
 		exclude := strings.HasPrefix(entry, "!")
 		glob := strings.TrimPrefix(entry, "!")
-		value := name
-		if strings.Contains(glob, "/") {
-			value = relative
-			glob = strings.TrimPrefix(glob, "/")
-		}
-		if ok, _ := doublestar.Match(glob, value); ok {
+		if matchesSearchGlob(glob, relative, name, true) {
 			allowed = !exclude
 		}
 	}

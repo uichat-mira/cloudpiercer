@@ -23,7 +23,7 @@ func TestSearchFileNamesDepthLimit(t *testing.T) {
 	if err := root.MkdirAll(strings.Repeat("d/", maxDepth), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.SearchFileNames(t.Context(), ".", "*.txt"); !errors.Is(err, errListLimit) || got != nil {
+	if got, err := r.SearchFileNames(t.Context(), ".", FileQuery{Pattern: "*.txt"}); !errors.Is(err, errListLimit) || got != nil {
 		t.Fatalf("expected limit error without partial hits, got %q, %v", got, err)
 	}
 }

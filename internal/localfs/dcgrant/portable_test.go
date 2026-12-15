@@ -62,7 +62,7 @@ func TestPortableGrantRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names, err := g.SearchFileNames(ctx, root, "*.txt"); err != nil || !slices.Equal(names, []string{dst}) {
+	if names, err := g.SearchFileNames(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); err != nil || !slices.Equal(names, []string{dst}) {
 		t.Fatal(names, err)
 	}
 	q := localfs.TextQuery{Pattern: "note b", FilePattern: "*.txt", ContextLines: new(1)}
@@ -113,7 +113,7 @@ func TestPortableGrantBoundaries(t *testing.T) {
 			t.Fatal(text, err)
 		}
 	}
-	if r, err := g.BeginFileSearch(ctx, sibling, "*.txt"); !errors.Is(err, fs.ErrPermission) || r.ID != "" {
+	if r, err := g.BeginFileSearch(ctx, sibling, localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, fs.ErrPermission) || r.ID != "" {
 		t.Fatal(r, err)
 	}
 	if r, err := g.BeginTextSearch(ctx, "content://fixture", localfs.TextQuery{Pattern: "word"}); !errors.Is(err, errors.ErrUnsupported) || r.ID != "" {
@@ -127,7 +127,7 @@ func TestPortableGrantBoundaries(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if r, err := g.BeginFileSearch(cancelled, ".", "*.txt"); !errors.Is(err, context.Canceled) || r.ID != "" {
+	if r, err := g.BeginFileSearch(cancelled, ".", localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, context.Canceled) || r.ID != "" {
 		t.Fatal(r, err)
 	}
 	if got, err := os.ReadFile(filepath.Join(root, "local.txt")); err != nil || string(got) != "sample" {

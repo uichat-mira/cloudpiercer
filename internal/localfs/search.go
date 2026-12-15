@@ -11,70 +11,117 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
-var (
-	simpleFilename    = regexp.MustCompile(`^[a-zA-Z0-9._ -]*\*?[a-zA-Z0-9._ -]*$`)
-	filenameExtension = regexp.MustCompile(`\.[a-zA-Z0-9]+$`)
-)
+var filenameExtension = regexp.MustCompile(`\.[a-zA-Z0-9]+$`)
 
-func (r *Roots) searchRoot(dir string) (*os.Root, error) {
-	root, rel, err := r.locate(dir)
-	if err != nil {
-		return nil, err
-	}
-	if rel != "." {
-		return nil, errors.ErrUnsupported
-	}
-	return root, nil
+// FileQuery mirrors the original DC file-search options. A positive
+// filePattern narrows the main filename glob rather than broadening it.
+type FileQuery struct {
+	Pattern, FilePattern                  string
+	IncludeHidden, CaseSensitive, Literal bool
 }
 
-// CheckFileSearch validates the grant and pattern before issuing a session ID.
-// The scan uses the same checks when it selects the directory handle.
-func (r *Roots) CheckFileSearch(dir, pattern string) error {
-	_, err := r.fileSearchRoot(dir, pattern)
+type filePlan struct {
+	glob          string
+	filters       []string
+	caseSensitive bool
+}
+
+func (r *Roots) CheckFileSearch(dir string, q FileQuery) error {
+	_, _, _, err := r.fileSearchPlan(dir, q)
 	return err
 }
 
-func (r *Roots) fileSearchRoot(dir, pattern string) (*os.Root, error) {
-	root, err := r.searchRoot(dir)
+func (r *Roots) fileSearchPlan(dir string, q FileQuery) (*os.Root, string, filePlan, error) {
+	var plan filePlan
+	root, rel, err := r.locate(dir)
 	if err != nil {
-		return nil, err
+		return nil, "", plan, err
 	}
-	if pattern == "" || len(pattern) > 255 {
-		return nil, fs.ErrInvalid
+	if q.Pattern == "" || len(q.Pattern) > 255 || !utf8.ValidString(q.Pattern) || strings.ContainsAny(q.Pattern, "\x00\r\n") {
+		return nil, "", plan, fs.ErrInvalid
 	}
-	if !simpleFilename.MatchString(pattern) {
-		return nil, errors.ErrUnsupported
+	name := q.Pattern
+	wildcard := !q.Literal && strings.ContainsAny(name, "*?[]{}")
+	if q.Literal {
+		name = strings.NewReplacer("\\", "\\\\", "*", "\\*", "?", "\\?", "[", "\\[", "]", "\\]", "{", "\\{", "}", "\\}").Replace(name)
 	}
-	return root, nil
+	if !wildcard && !filenameExtension.MatchString(q.Pattern) {
+		name = "*" + name + "*"
+	}
+	if !doublestar.ValidatePattern(name) {
+		return nil, "", plan, fs.ErrInvalid
+	}
+	filters, _, err := searchFilters(q.FilePattern)
+	if err != nil {
+		return nil, "", plan, err
+	}
+	info, err := root.Lstat(rel)
+	if err != nil {
+		return nil, "", plan, err
+	}
+	if !info.IsDir() {
+		return nil, "", plan, errors.ErrUnsupported
+	}
+	return root, rel, filePlan{glob: name, filters: filters, caseSensitive: q.CaseSensitive}, nil
 }
 
-// SearchFileNames returns slash-separated paths relative to one granted
-// directory. The caller must authorize start_search. Only a grant root can
-// start this first slice, so no request component is used to open a directory.
-func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]string, error) {
-	root, err := r.fileSearchRoot(dir, pattern)
+// Both content and file search use doublestar for glob syntax. A slash
+// anchors the filter to the path below the requested search directory.
+func matchesSearchGlob(glob, relative, name string, caseSensitive bool) bool {
+	value := name
+	if strings.Contains(glob, "/") {
+		value = relative
+		glob = strings.TrimPrefix(glob, "/")
+	}
+	if !caseSensitive {
+		glob = strings.ToLower(glob)
+		value = strings.ToLower(value)
+	}
+	ok, _ := doublestar.Match(glob, value)
+	return ok
+}
+
+func (p filePlan) selects(relative, name string) bool {
+	if !matchesSearchGlob(p.glob, relative, name, p.caseSensitive) {
+		return false
+	}
+	hasInclude, include := false, false
+	for _, filter := range p.filters {
+		if strings.HasPrefix(filter, "!") {
+			if matchesSearchGlob(strings.TrimPrefix(filter, "!"), relative, name, p.caseSensitive) {
+				return false
+			}
+		} else {
+			hasInclude = true
+			include = include || matchesSearchGlob(filter, relative, name, p.caseSensitive)
+		}
+	}
+	return !hasInclude || include
+}
+
+// SearchFileNames uses the same rooted walker as content search.
+func (r *Roots) SearchFileNames(ctx context.Context, dir string, q FileQuery) ([]string, error) {
+	root, rel, plan, err := r.fileSearchPlan(dir, q)
 	if err != nil {
 		return nil, err
 	}
-	glob := strings.ToLower(pattern)
-	if !strings.Contains(glob, "*") && !filenameExtension.MatchString(glob) {
-		glob = "*" + glob + "*"
-	}
-
 	var matches []string
 	remaining := maxText
-	// A positive glob can admit a dotfile without entering dot directories.
-	err = walkSearchFiles(ctx, root, searchVisibility{files: true}, func(child, name string) error {
-		ok, err := path.Match(glob, strings.ToLower(name))
-		if err != nil || !ok {
+	err = walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(child, name string) error {
+		relative, err := filepath.Rel(rel, child)
+		if err != nil {
 			return err
+		}
+		if !plan.selects(filepath.ToSlash(relative), name) {
+			return nil
 		}
 		remaining -= len(child)
 		if remaining < 0 {
@@ -90,12 +137,6 @@ func (r *Roots) SearchFileNames(ctx context.Context, dir, pattern string) ([]str
 }
 
 type searchVisibility struct{ dirs, files bool }
-
-// Directory visibility is separate from each search's file selection.
-// Keep the same grant and whole-tree listing budget across all visits.
-func walkSearchFiles(ctx context.Context, root *os.Root, includeHidden searchVisibility, visit func(child, name string) error) error {
-	return walkSearchTarget(ctx, root, ".", includeHidden, visit)
-}
 
 // Walk a validated directory or explicit file under the existing pinned root.
 func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, visit func(child, name string) error) error {

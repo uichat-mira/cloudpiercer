@@ -5,6 +5,7 @@ package localprovider
 import (
 	"context"
 	"errors"
+	"github.com/uichat-mira/cloudpiercer/internal/localfs"
 	"os"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ func TestCanceledPreview(t *testing.T) {
 	for _, tools := range [][]string{searchNames, {"start_search", "list_searches", "get_more_search_results"}} {
 		g, root := prepare(t, tools...)
 		seed(t, root, "file.txt", "hit")
-		id, err := g.StartFileSearch(t.Context(), ".", "*.txt")
+		id, err := g.StartFileSearch(t.Context(), ".", localfs.FileQuery{Pattern: "*.txt"})
 		if err != nil {
 			t.Fatal(err)
 		}

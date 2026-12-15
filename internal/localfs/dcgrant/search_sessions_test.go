@@ -68,7 +68,7 @@ func TestSearchSessionOracle(t *testing.T) {
 			var err error
 			switch row.Args.SearchType {
 			case "files":
-				id, err = g.StartFileSearch(ctx, root, row.Args.Pattern)
+				id, err = g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: row.Args.Pattern})
 			case "content":
 				id, err = g.StartTextSearch(ctx, root, row.Args.TextQuery)
 			default:
@@ -131,11 +131,11 @@ func TestSearchSessionOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close()
-	id, err := owner.StartFileSearch(ctx, ".", "*.txt")
+	id, err := owner.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherID, err := other.StartFileSearch(ctx, ".", "*.txt")
+	otherID, err := other.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 	if err != nil || id == otherID {
 		t.Fatalf("second grant: %q, %v", otherID, err)
 	}
@@ -176,7 +176,7 @@ func TestSearchSessionOwnership(t *testing.T) {
 	if _, err := other.ListSearches(ctx); !errors.Is(err, fs.ErrClosed) {
 		t.Fatal(err)
 	}
-	if _, err := other.StartFileSearch(ctx, ".", "*.txt"); !errors.Is(err, fs.ErrClosed) {
+	if _, err := other.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, fs.ErrClosed) {
 		t.Fatal(err)
 	}
 }
@@ -184,7 +184,7 @@ func TestSearchSessionOwnership(t *testing.T) {
 func TestSearchSessionPermissions(t *testing.T) {
 	ctx := t.Context()
 	g, root := directoryGrant(t, "start_search")
-	id, err := g.StartFileSearch(ctx, root, "*.txt")
+	id, err := g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestSearchSessionPermissions(t *testing.T) {
 	if _, err := read.StartTextSearch(ctx, ".", localfs.TextQuery{Pattern: "abc"}); !errors.Is(err, fs.ErrPermission) {
 		t.Fatal(err)
 	}
-	if _, err := g.StartFileSearch(ctx, filepath.Dir(root), "*.txt"); !errors.Is(err, fs.ErrPermission) {
+	if _, err := g.StartFileSearch(ctx, filepath.Dir(root), localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, fs.ErrPermission) {
 		t.Fatal(err)
 	}
 }
@@ -248,7 +248,7 @@ func TestSearchSessionExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g, _ := directoryGrant(t, searchTools...)
 		ctx := t.Context()
-		id, err := g.StartFileSearch(ctx, ".", "*.txt")
+		id, err := g.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -256,7 +256,7 @@ func TestSearchSessionExpiry(t *testing.T) {
 		if _, err := g.GetMoreSearchResults(ctx, id, 0, nil); err != nil {
 			t.Fatal(err)
 		}
-		newer, err := g.StartFileSearch(ctx, ".", "*.txt")
+		newer, err := g.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +276,7 @@ func TestSearchSessionCapacity(t *testing.T) {
 	ctx := t.Context()
 	expired, cancel := context.WithDeadline(ctx, time.Now().Add(-time.Second))
 	defer cancel()
-	if id, err := g.StartFileSearch(expired, ".", "*.txt"); id != "" || !errors.Is(err, context.DeadlineExceeded) {
+	if id, err := g.StartFileSearch(expired, ".", localfs.FileQuery{Pattern: "*.txt"}); id != "" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("%q %v", id, err)
 	}
 	if id, err := g.StartTextSearch(ctx, ".", localfs.TextQuery{}); id != "" || !errors.Is(err, fs.ErrInvalid) {
@@ -285,7 +285,7 @@ func TestSearchSessionCapacity(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 16 {
 		wg.Go(func() {
-			id, err := g.StartFileSearch(ctx, ".", "*.txt")
+			id, err := g.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"})
 			if errors.Is(err, localfs.ErrSearchLimit) && id == "" {
 				return
 			}
@@ -306,7 +306,7 @@ func TestSearchSessionCapacity(t *testing.T) {
 	if err := g.StopSearch(ctx, ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.StartFileSearch(ctx, ".", "*.txt"); err != nil {
+	if _, err := g.StartFileSearch(ctx, ".", localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -329,7 +329,7 @@ func TestSearchSessionRetentionLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if id, err := g.StartFileSearch(t.Context(), ".", "*"+tc.suffix); id != "" || !errors.Is(err, localfs.ErrSearchLimit) {
+		if id, err := g.StartFileSearch(t.Context(), ".", localfs.FileQuery{Pattern: "*" + tc.suffix}); id != "" || !errors.Is(err, localfs.ErrSearchLimit) {
 			t.Fatalf("%s: %q %v", tc.suffix, id, err)
 		}
 	}

@@ -44,8 +44,8 @@ func (g *Grant) lockSearches(ctx context.Context, tool string) (*searchStore, er
 }
 
 // StartFileSearch and StartTextSearch retain the synchronous snapshot API.
-func (g *Grant) StartFileSearch(ctx context.Context, dir, pattern string) (string, error) {
-	return waitForSnapshot(g.BeginFileSearch(ctx, dir, pattern))
+func (g *Grant) StartFileSearch(ctx context.Context, dir string, query localfs.FileQuery) (string, error) {
+	return waitForSnapshot(g.BeginFileSearch(ctx, dir, query))
 }
 
 func (g *Grant) StartTextSearch(ctx context.Context, dir string, query localfs.TextQuery) (string, error) {
@@ -64,17 +64,17 @@ func waitForSnapshot(run SearchRun, err error) (string, error) {
 
 // BeginFileSearch returns a live session ID. The caller's context remains
 // attached until the scan finishes, subject to the shorter local deadline.
-func (g *Grant) BeginFileSearch(ctx context.Context, dir, pattern string) (SearchRun, error) {
-	return g.beginSearch(ctx, dir, pattern, nil)
+func (g *Grant) BeginFileSearch(ctx context.Context, dir string, query localfs.FileQuery) (SearchRun, error) {
+	return g.beginSearch(ctx, dir, query, nil)
 }
 
 // BeginTextSearch has the same lifetime and grant requirements as BeginFileSearch.
 func (g *Grant) BeginTextSearch(ctx context.Context, dir string, query localfs.TextQuery) (SearchRun, error) {
-	return g.beginSearch(ctx, dir, "", &query)
+	return g.beginSearch(ctx, dir, localfs.FileQuery{}, &query)
 }
 
-func (g *Grant) beginSearch(ctx context.Context, dir, pattern string, query *localfs.TextQuery) (SearchRun, error) {
-	work, err := g.prepareSearch(ctx, dir, pattern, query)
+func (g *Grant) beginSearch(ctx context.Context, dir string, fileQuery localfs.FileQuery, query *localfs.TextQuery) (SearchRun, error) {
+	work, err := g.prepareSearch(ctx, dir, fileQuery, query)
 	if err != nil {
 		return SearchRun{}, err
 	}
@@ -83,15 +83,16 @@ func (g *Grant) beginSearch(ctx context.Context, dir, pattern string, query *loc
 }
 
 type searchWork struct {
-	store        *searchStore
-	files        *localfs.Roots
-	handle       SearchRun
-	ctx          context.Context
-	dir, pattern string
-	query        *localfs.TextQuery
+	store     *searchStore
+	files     *localfs.Roots
+	handle    SearchRun
+	ctx       context.Context
+	dir       string
+	fileQuery localfs.FileQuery
+	query     *localfs.TextQuery
 }
 
-func (g *Grant) prepareSearch(ctx context.Context, dir, pattern string, query *localfs.TextQuery) (*searchWork, error) {
+func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs.FileQuery, query *localfs.TextQuery) (*searchWork, error) {
 	s, err := g.lockSearches(ctx, "start_search")
 	if err != nil {
 		return nil, err
@@ -108,7 +109,7 @@ func (g *Grant) prepareSearch(ctx context.Context, dir, pattern string, query *l
 		return nil, err
 	}
 	if query == nil {
-		if err := g.Files.CheckFileSearch(dir, pattern); err != nil {
+		if err := g.Files.CheckFileSearch(dir, fileQuery); err != nil {
 			return nil, localError(err)
 		}
 	} else {
@@ -140,7 +141,7 @@ func (g *Grant) prepareSearch(ctx context.Context, dir, pattern string, query *l
 	s.running[id] = scan
 	return &searchWork{
 		store: s, files: g.Files, handle: SearchRun{ID: id, scan: scan}, ctx: ctx,
-		dir: strings.Clone(dir), pattern: strings.Clone(pattern), query: query,
+		dir: strings.Clone(dir), fileQuery: localfs.FileQuery{Pattern: strings.Clone(fileQuery.Pattern), FilePattern: strings.Clone(fileQuery.FilePattern), IncludeHidden: fileQuery.IncludeHidden, CaseSensitive: fileQuery.CaseSensitive, Literal: fileQuery.Literal}, query: query,
 	}, nil
 }
 
@@ -180,7 +181,7 @@ func (w *searchWork) finish(snapshot *searchSnapshot, err error) {
 func (w *searchWork) scanSnapshot() (*searchSnapshot, error) {
 	var snap searchSnapshot
 	if w.query == nil {
-		files, err := w.files.SearchFileNames(w.ctx, w.dir, w.pattern)
+		files, err := w.files.SearchFileNames(w.ctx, w.dir, w.fileQuery)
 		if err != nil {
 			return nil, err
 		}

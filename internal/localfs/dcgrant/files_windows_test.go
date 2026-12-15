@@ -33,7 +33,7 @@ func TestWindowsGrantPaths(t *testing.T) {
 		if got, err := g.ReadFile(ctx, p, 0, nil); !errors.Is(err, fs.ErrPermission) || got != "" {
 			t.Fatal(p, got, err)
 		}
-		if r, err := g.BeginFileSearch(ctx, p, "*.txt"); !errors.Is(err, fs.ErrPermission) || r.ID != "" {
+		if r, err := g.BeginFileSearch(ctx, p, localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, fs.ErrPermission) || r.ID != "" {
 			t.Fatal(p, r, err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestWindowsHiddenAttributes(t *testing.T) {
 			}
 		}
 	}
-	if got, err := g.SearchFileNames(t.Context(), ".", "*.txt"); err != nil || !slices.Equal(got, []string{"dim.txt", "plain.txt"}) {
+	if got, err := g.SearchFileNames(t.Context(), ".", localfs.FileQuery{Pattern: "*.txt"}); err != nil || !slices.Equal(got, []string{"dim.txt", "plain.txt"}) {
 		t.Fatal(got, err)
 	}
 }

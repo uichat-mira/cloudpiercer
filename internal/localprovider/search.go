@@ -43,7 +43,7 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	if a.Pattern == "" || a.Path == "" || a.ContextLines != nil && *a.ContextLines < 0 {
 		return answer("", fs.ErrInvalid)
 	}
-	if a.Origin != "llm" || a.MaxResults != nil || a.Timeout != nil || a.EarlyTermination != nil {
+	if a.Origin != "llm" || a.MaxResults != nil || a.Timeout != nil || a.EarlyTermination != nil && *a.EarlyTermination {
 		return answer("", errors.ErrUnsupported)
 	}
 
@@ -52,11 +52,8 @@ func (op operations) start(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	var err error
 	switch a.Type {
 	case "files":
-		if a.IncludeHidden || a.FilePattern != "" || !a.IgnoreCase || a.Literal {
-			return answer("", errors.ErrUnsupported)
-		}
 		kind = "file"
-		id, err = op.grant.StartFileSearch(ctx, a.Path, a.Pattern)
+		id, err = op.grant.StartFileSearch(ctx, a.Path, localfs.FileQuery{Pattern: a.Pattern, FilePattern: a.FilePattern, IncludeHidden: a.IncludeHidden, CaseSensitive: !a.IgnoreCase, Literal: a.Literal})
 	case "content":
 		kind = "content"
 		id, err = op.grant.StartTextSearch(ctx, a.Path, localfs.TextQuery{

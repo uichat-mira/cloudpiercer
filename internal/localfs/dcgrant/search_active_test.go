@@ -60,7 +60,7 @@ func TestSearchActiveBegin(t *testing.T) {
 		t.Fatalf("completion changed after release: %v", err)
 	}
 
-	if r, err := g.BeginFileSearch(ctx, filepath.Dir(root), "*.txt"); !errors.Is(err, fs.ErrPermission) || r.ID != "" {
+	if r, err := g.BeginFileSearch(ctx, filepath.Dir(root), localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, fs.ErrPermission) || r.ID != "" {
 		t.Fatalf("outside root: %q %v", r.ID, err)
 	}
 	if r, err := g.BeginTextSearch(ctx, ".", localfs.TextQuery{}); !errors.Is(err, fs.ErrInvalid) || r.ID != "" {
@@ -192,7 +192,7 @@ func TestSearchActiveDeadlines(t *testing.T) {
 				}
 				checkGone(t, g, run.ID)
 				for range 8 {
-					if _, err := g.StartFileSearch(t.Context(), root, "*.txt"); err != nil {
+					if _, err := g.StartFileSearch(t.Context(), root, localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 						t.Fatalf("capacity not recovered: %v", err)
 					}
 				}
@@ -206,7 +206,7 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 		g, root := activeGrant(t)
 		ctx := t.Context()
 		// Completed and running sessions share one quota.
-		if _, err := g.StartFileSearch(ctx, root, "*.txt"); err != nil {
+		if _, err := g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 			t.Fatal(err)
 		}
 		var runs [7]dcgrant.SearchRun
@@ -217,7 +217,7 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 		}
 		checkFull := func() {
 			t.Helper()
-			if r, err := g.BeginFileSearch(ctx, root, "*.txt"); !errors.Is(err, localfs.ErrSearchLimit) || r.ID != "" {
+			if r, err := g.BeginFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, localfs.ErrSearchLimit) || r.ID != "" {
 				t.Fatalf("over capacity: %q %v", r.ID, err)
 			}
 		}
@@ -234,7 +234,7 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 			t.Fatalf("worker outlived stop: %v", err)
 		}
 		checkGone(t, g, runs[0].ID)
-		if _, err := g.StartFileSearch(ctx, root, "*.txt"); err != nil {
+		if _, err := g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); err != nil {
 			t.Fatalf("slot not reclaimed: %v", err)
 		}
 
@@ -248,7 +248,7 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 				t.Fatal("close waited before canceling every scan")
 			}
 		}
-		if r, err := g.BeginFileSearch(ctx, root, "*.txt"); !errors.Is(err, fs.ErrClosed) || r.ID != "" {
+		if r, err := g.BeginFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, fs.ErrClosed) || r.ID != "" {
 			t.Fatalf("start during close: %q %v", r.ID, err)
 		}
 		for i := 1; i < len(runs); i++ {
@@ -306,7 +306,7 @@ func TestSearchActiveStopRace(t *testing.T) {
 		var run dcgrant.SearchRun
 		var err error
 		if i%2 == 0 {
-			run, err = g.BeginFileSearch(ctx, root, "*.txt")
+			run, err = g.BeginFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"})
 		} else {
 			run, err = g.BeginTextSearch(ctx, root, localfs.TextQuery{Pattern: "hit", ContextLines: new(0)})
 		}
