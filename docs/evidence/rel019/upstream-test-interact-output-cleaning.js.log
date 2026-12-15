@@ -1,0 +1,10 @@
+
+--- the output returned for an input ---
+
+--- interact_with_process in node -i ---
+
+--- interact_with_process in a process that reads its input without a prompt ---
+
+--- interact_with_process in a real bash session: two lines ---
+
+✅ output cleaning tests passed

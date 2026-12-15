@@ -1,0 +1,262 @@
+all modules verified
+=== RUN   TestNativeInteractionSnapshot
+--- PASS: TestNativeInteractionSnapshot (0.27s)
+=== RUN   TestNativeInteractionOldPromptDoesNotEndWait
+--- PASS: TestNativeInteractionOldPromptDoesNotEndWait (0.31s)
+=== RUN   TestNativeTerminalControlBytes
+--- PASS: TestNativeTerminalControlBytes (0.01s)
+=== RUN   TestPollBothReadyAndLaterOutput
+--- PASS: TestPollBothReadyAndLaterOutput (0.00s)
+=== RUN   TestDCStderrPromptFixture
+=== RUN   TestDCStderrPromptFixture/python
+=== RUN   TestDCStderrPromptFixture/shell
+    interact_unix_test.go:166: prompt-first hello: {Output:$ hello Status:{Phase:2 Elapsed:5.06405175s Prompt:} TimedOut:true}
+=== RUN   TestDCStderrPromptFixture/node
+--- FAIL: TestDCStderrPromptFixture (6.81s)
+    --- PASS: TestDCStderrPromptFixture/python (0.84s)
+    --- FAIL: TestDCStderrPromptFixture/shell (5.14s)
+    --- PASS: TestDCStderrPromptFixture/node (0.83s)
+=== RUN   TestInteractionCanceled
+--- PASS: TestInteractionCanceled (0.03s)
+=== RUN   TestNativeListProcesses
+    list_unix_test.go:33: native ps reports live session PID, command, CPU and memory
+--- PASS: TestNativeListProcesses (0.07s)
+=== RUN   TestListProcessesCanceled
+--- PASS: TestListProcessesCanceled (0.00s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.04s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.02s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.10s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestTreePeer
+    tree_unix_test.go:28: subprocess fixture only
+--- SKIP: TestTreePeer (0.00s)
+=== RUN   TestNativeProcessTree
+=== RUN   TestNativeProcessTree/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=34.991625ms, exit signal=SIGTERM
+=== RUN   TestNativeProcessTree/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.067393542s, exit signal=SIGKILL
+=== RUN   TestNativeProcessTree/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.075733791s, exit signal=SIGKILL
+--- PASS: TestNativeProcessTree (2.43s)
+    --- PASS: TestNativeProcessTree/deep-tree (0.11s)
+    --- PASS: TestNativeProcessTree/ignores-term (1.12s)
+    --- PASS: TestNativeProcessTree/spawns-during-grace (1.19s)
+=== RUN   TestDCProcessTreeFixture
+=== RUN   TestDCProcessTreeFixture/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=35.591167ms, exit signal=SIGTERM
+=== RUN   TestDCProcessTreeFixture/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.061500042s, exit signal=SIGKILL
+=== RUN   TestDCProcessTreeFixture/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.054010125s, exit signal=SIGKILL
+--- PASS: TestDCProcessTreeFixture (2.71s)
+    --- PASS: TestDCProcessTreeFixture/deep-tree (0.24s)
+    --- PASS: TestDCProcessTreeFixture/ignores-term (1.22s)
+    --- PASS: TestDCProcessTreeFixture/spawns-during-grace (1.21s)
+=== RUN   TestNaturalSignalExit
+--- PASS: TestNaturalSignalExit (0.01s)
+=== RUN   TestStopSignalExit
+--- PASS: TestStopSignalExit (0.04s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprocess	14.535s
+=== RUN   TestDCOutputCleaningCases
+=== RUN   TestDCOutputCleaningCases/node_-i_answering_a_literal
+=== RUN   TestDCOutputCleaningCases/node_-i_answering_a_string_literal
+=== RUN   TestDCOutputCleaningCases/python_-i_answering_a_literal
+=== RUN   TestDCOutputCleaningCases/node_-i_answering_something_else
+=== RUN   TestDCOutputCleaningCases/node_-i_answering_two_literals
+=== RUN   TestDCOutputCleaningCases/node_-i_answering_three_literals
+=== RUN   TestDCOutputCleaningCases/node_-i_answering_a_literal,_then_something_else
+=== RUN   TestDCOutputCleaningCases/powershell.exe_echoing_the_input
+=== RUN   TestDCOutputCleaningCases/pwsh_echoing_the_input
+=== RUN   TestDCOutputCleaningCases/powershell.exe_echoing_an_input_without_output
+=== RUN   TestDCOutputCleaningCases/cmd.exe_echoing_the_input
+=== RUN   TestDCOutputCleaningCases/powershell.exe_echoing_two_lines
+=== RUN   TestDCOutputCleaningCases/powershell.exe_echoing_two_lines,_the_first_without_output
+=== RUN   TestDCOutputCleaningCases/cmd.exe_echoing_two_lines
+=== RUN   TestDCOutputCleaningCases/powershell.exe_at_the_prompt_after_the_first_of_two_lines
+=== RUN   TestDCOutputCleaningCases/cmd.exe_at_the_prompt_after_the_first_of_two_lines
+=== RUN   TestDCOutputCleaningCases/node_-i_at_the_prompt_after_the_first_of_two_lines
+=== RUN   TestDCOutputCleaningCases/node_-i_printing_lines_that_start_like_prompts
+=== RUN   TestDCOutputCleaningCases/python_-i_printing_lines_that_start_like_prompts
+=== RUN   TestDCOutputCleaningCases/a_diff_from_a_shell_reading_commands_without_a_prompt
+=== RUN   TestDCOutputCleaningCases/bash_-i_tracing_a_command_(set_-x)
+=== RUN   TestDCOutputCleaningCases/bash_-i_printing_a_later_silent_command_to_stderr
+=== RUN   TestDCOutputCleaningCases/bash_-i_printing_a_later_command_to_stderr
+=== RUN   TestDCOutputCleaningCases/python_-i,_both_prompts_after_the_results
+=== RUN   TestDCOutputCleaningCases/python_-i,_the_prompts_before_the_result
+=== RUN   TestDCOutputCleaningCases/python_-i,_a_block,_the_prompts_before_the_result
+=== RUN   TestDCOutputCleaningCases/powershell.exe_at_its_continuation_prompt
+=== RUN   TestDCOutputCleaningCases/pwsh_at_its_continuation_prompt
+=== RUN   TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_1
+=== RUN   TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_2
+=== RUN   TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_3
+=== RUN   TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_4
+=== RUN   TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_5
+=== RUN   TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_1
+=== RUN   TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_2
+=== RUN   TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_3
+=== RUN   TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_4
+=== RUN   TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_5
+=== NAME  TestDCOutputCleaningCases
+    clean_test.go:34: 38 unmodified DC cleanup expectations
+--- PASS: TestDCOutputCleaningCases (0.01s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_answering_a_literal (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_answering_a_string_literal (0.00s)
+    --- PASS: TestDCOutputCleaningCases/python_-i_answering_a_literal (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_answering_something_else (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_answering_two_literals (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_answering_three_literals (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_answering_a_literal,_then_something_else (0.00s)
+    --- PASS: TestDCOutputCleaningCases/powershell.exe_echoing_the_input (0.00s)
+    --- PASS: TestDCOutputCleaningCases/pwsh_echoing_the_input (0.00s)
+    --- PASS: TestDCOutputCleaningCases/powershell.exe_echoing_an_input_without_output (0.00s)
+    --- PASS: TestDCOutputCleaningCases/cmd.exe_echoing_the_input (0.00s)
+    --- PASS: TestDCOutputCleaningCases/powershell.exe_echoing_two_lines (0.00s)
+    --- PASS: TestDCOutputCleaningCases/powershell.exe_echoing_two_lines,_the_first_without_output (0.00s)
+    --- PASS: TestDCOutputCleaningCases/cmd.exe_echoing_two_lines (0.00s)
+    --- PASS: TestDCOutputCleaningCases/powershell.exe_at_the_prompt_after_the_first_of_two_lines (0.00s)
+    --- PASS: TestDCOutputCleaningCases/cmd.exe_at_the_prompt_after_the_first_of_two_lines (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_at_the_prompt_after_the_first_of_two_lines (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_printing_lines_that_start_like_prompts (0.00s)
+    --- PASS: TestDCOutputCleaningCases/python_-i_printing_lines_that_start_like_prompts (0.00s)
+    --- PASS: TestDCOutputCleaningCases/a_diff_from_a_shell_reading_commands_without_a_prompt (0.00s)
+    --- PASS: TestDCOutputCleaningCases/bash_-i_tracing_a_command_(set_-x) (0.00s)
+    --- PASS: TestDCOutputCleaningCases/bash_-i_printing_a_later_silent_command_to_stderr (0.00s)
+    --- PASS: TestDCOutputCleaningCases/bash_-i_printing_a_later_command_to_stderr (0.00s)
+    --- PASS: TestDCOutputCleaningCases/python_-i,_both_prompts_after_the_results (0.00s)
+    --- PASS: TestDCOutputCleaningCases/python_-i,_the_prompts_before_the_result (0.00s)
+    --- PASS: TestDCOutputCleaningCases/python_-i,_a_block,_the_prompts_before_the_result (0.00s)
+    --- PASS: TestDCOutputCleaningCases/powershell.exe_at_its_continuation_prompt (0.00s)
+    --- PASS: TestDCOutputCleaningCases/pwsh_at_its_continuation_prompt (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_1 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_2 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_3 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_4 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(Windows_11,_Node_24.18.0),_exchange_5 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_1 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_2 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_3 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_4 (0.00s)
+    --- PASS: TestDCOutputCleaningCases/node_-i_(macOS_26,_Node_24.15.0),_exchange_5 (0.00s)
+=== RUN   TestConcurrentOwnersAndCursors
+--- PASS: TestConcurrentOwnersAndCursors (0.00s)
+=== RUN   TestCloseStopReapRace
+--- PASS: TestCloseStopReapRace (0.00s)
+=== RUN   TestSessionBoundsAndExpiry
+--- PASS: TestSessionBoundsAndExpiry (0.02s)
+=== RUN   TestStreamProgressAndStopAcknowledgement
+--- PASS: TestStreamProgressAndStopAcknowledgement (0.00s)
+=== RUN   TestOwnerIsolationAndTransfer
+--- PASS: TestOwnerIsolationAndTransfer (0.00s)
+=== RUN   TestNaturalExitWinsStopRace
+--- PASS: TestNaturalExitWinsStopRace (0.00s)
+=== RUN   TestStopDeadlineKeepsSlotUntilReaped
+--- PASS: TestStopDeadlineKeepsSlotUntilReaped (0.00s)
+=== RUN   TestOwnerCloseDeadlineAndLateFailure
+--- PASS: TestOwnerCloseDeadlineAndLateFailure (0.00s)
+=== RUN   TestOutputFailureAndMissingStatus
+--- PASS: TestOutputFailureAndMissingStatus (0.00s)
+=== RUN   TestStatusAndLateReap
+--- PASS: TestStatusAndLateReap (0.00s)
+=== RUN   TestSingleStreamHints
+--- PASS: TestSingleStreamHints (0.03s)
+=== RUN   TestBoundedWaitAndReadRevocation
+--- PASS: TestBoundedWaitAndReadRevocation (0.00s)
+=== RUN   TestCompetingTransfers
+--- PASS: TestCompetingTransfers (0.00s)
+=== RUN   TestReapedWhileOutputClosePending
+--- PASS: TestReapedWhileOutputClosePending (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	1.748s
+=== RUN   TestCollectionActiveCapacity
+--- PASS: TestCollectionActiveCapacity (0.00s)
+=== RUN   TestCollectionLastHundredExits
+--- PASS: TestCollectionLastHundredExits (0.02s)
+=== RUN   TestCollectionExpiryBoundary
+--- PASS: TestCollectionExpiryBoundary (0.00s)
+=== RUN   TestCollectionExpiryPaths
+=== RUN   TestCollectionExpiryPaths/append
+=== RUN   TestCollectionExpiryPaths/exit
+=== RUN   TestCollectionExpiryPaths/admit
+=== RUN   TestCollectionExpiryPaths/complete
+=== RUN   TestCollectionExpiryPaths/prune
+--- PASS: TestCollectionExpiryPaths (0.00s)
+    --- PASS: TestCollectionExpiryPaths/append (0.00s)
+    --- PASS: TestCollectionExpiryPaths/exit (0.00s)
+    --- PASS: TestCollectionExpiryPaths/admit (0.00s)
+    --- PASS: TestCollectionExpiryPaths/complete (0.00s)
+    --- PASS: TestCollectionExpiryPaths/prune (0.00s)
+=== RUN   TestCollectionCloseIsolation
+--- PASS: TestCollectionCloseIsolation (0.00s)
+=== RUN   TestCollectionConcurrentAdmissionAndRelease
+--- PASS: TestCollectionConcurrentAdmissionAndRelease (0.00s)
+=== RUN   TestCollectionConcurrentPruneDuringWrites
+--- PASS: TestCollectionConcurrentPruneDuringWrites (0.00s)
+=== RUN   TestCollectionConcurrentClose
+--- PASS: TestCollectionConcurrentClose (0.00s)
+=== RUN   TestCollectionZeroValue
+--- PASS: TestCollectionZeroValue (0.00s)
+=== RUN   TestIndependentCursorsDuringAppend
+--- PASS: TestIndependentCursorsDuringAppend (0.00s)
+=== RUN   TestSharedCursorConsumesOnce
+--- PASS: TestSharedCursorConsumesOnce (0.00s)
+=== RUN   TestCloseDuringEvents
+--- PASS: TestCloseDuringEvents (0.00s)
+=== RUN   TestReadCompletedOutput
+=== RUN   TestReadCompletedOutput/SUCCESS_MESSAGE
+=== RUN   TestReadCompletedOutput/IMMEDIATE_OUTPUT
+=== RUN   TestReadCompletedOutput/final_message
+--- PASS: TestReadCompletedOutput (0.00s)
+    --- PASS: TestReadCompletedOutput/SUCCESS_MESSAGE (0.00s)
+    --- PASS: TestReadCompletedOutput/IMMEDIATE_OUTPUT (0.00s)
+    --- PASS: TestReadCompletedOutput/final_message (0.00s)
+=== RUN   TestContinueAcrossExit
+--- PASS: TestContinueAcrossExit (0.00s)
+=== RUN   TestExitBeforeAnyText
+--- PASS: TestExitBeforeAnyText (0.00s)
+=== RUN   TestExplicitPagesPreserveCursor
+--- PASS: TestExplicitPagesPreserveCursor (0.00s)
+=== RUN   TestAbsoluteRereadAfterConsumption
+--- PASS: TestAbsoluteRereadAfterConsumption (0.00s)
+=== RUN   TestTrailingNewlineCounts
+--- PASS: TestTrailingNewlineCounts (0.00s)
+=== RUN   TestUnfinishedLine
+--- PASS: TestUnfinishedLine (0.00s)
+=== RUN   TestPageLimits
+--- PASS: TestPageLimits (0.00s)
+=== RUN   TestInvalidEventsAreAtomic
+--- PASS: TestInvalidEventsAreAtomic (0.00s)
+=== RUN   TestBoundedLinesAndUTF8
+--- PASS: TestBoundedLinesAndUTF8 (0.00s)
+=== RUN   TestByteBudgetAndCursorRebase
+--- PASS: TestByteBudgetAndCursorRebase (0.00s)
+=== RUN   TestBlankLineBudgetAndWrap
+--- PASS: TestBlankLineBudgetAndWrap (0.01s)
+=== RUN   TestRecordIsolationAndClose
+--- PASS: TestRecordIsolationAndClose (0.00s)
+=== RUN   TestTerminalControlBytesPreserved
+--- PASS: TestTerminalControlBytesPreserved (0.00s)
+=== RUN   TestSnapshotSinceOpenLineAndEviction
+--- PASS: TestSnapshotSinceOpenLineAndEviction (0.01s)
+=== RUN   TestReadNextTimeoutAndCancellation
+--- PASS: TestReadNextTimeoutAndCancellation (0.00s)
+=== RUN   TestReadNextEvents
+--- PASS: TestReadNextEvents (0.00s)
+=== RUN   TestReadNextSharedCursorAndClose
+--- PASS: TestReadNextSharedCursorAndClose (0.00s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	2.181s
+FAIL

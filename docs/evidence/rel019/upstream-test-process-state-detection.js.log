@@ -1,0 +1,25 @@
+
+--- python prompt on stderr delivered before the rest of stdout ---
+interact_with_process returned after 3004ms with status waiting_for_input
+ok: prompt detected by interact_with_process and read_process_output
+
+--- shell prompt on stderr delivered before the rest of stdout ---
+interact_with_process returned after 3003ms with status waiting_for_input
+ok: prompt detected by interact_with_process and read_process_output
+
+--- stdout delivered before the stderr prompt (the usual order) ---
+interact_with_process returned after 3003ms with status waiting_for_input
+ok: prompt detected
+
+--- stdout output arriving in a later turn than the prompt was written after it ---
+ok: not reported as waiting for input
+
+--- read_process_output's state check on a session holding 3000000 lines ---
+read_process_output tail reads: 0.0, 0.0, 0.0, 0.0, 0.1ms (median 0.0ms; joining the 33000008 chars takes 48.4ms)
+ok: state check cost independent of the buffer size
+
+--- one interaction printing 750000 lines over 10000ms ---
+event loop busy 7.2% (741ms of 10247ms; 5.3% taking the stream in unpolled), status waiting_for_input
+ok: event loop mostly idle
+
+✅ process state detection tests passed
