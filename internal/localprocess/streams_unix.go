@@ -20,13 +20,11 @@ import (
 // complete characters without waiting on the other pipe.
 type mergedOutput struct {
 	*io.PipeReader
-	hints               localsession.StreamHints
-	publication         sync.Mutex
-	expected, published uint64
-	cancel              *os.File
-	done                chan struct{}
-	once                sync.Once
-	closeErr            error
+	publication
+	cancel   *os.File
+	done     chan struct{}
+	once     sync.Once
+	closeErr error
 }
 
 func mergeOutput(stdout, stderr *os.File) (*mergedOutput, error) {
@@ -46,29 +44,6 @@ func mergeOutput(stdout, stderr *os.File) (*mergedOutput, error) {
 		w.CloseWithError(m.poll(w, stdout, stderr, cancelR))
 	}()
 	return m, nil
-}
-
-func (m *mergedOutput) Prompt() string { return m.hints.Prompt() }
-
-// Published is called by the owner after the corresponding decoded bytes
-// reach the retained record. A pipe read alone is not a publication.
-func (m *mergedOutput) Published(n int) {
-	m.publication.Lock()
-	defer m.publication.Unlock()
-	m.published += uint64(n)
-}
-
-func (m *mergedOutput) PublishedPrompt() string {
-	return m.PublishedPromptSince([2]uint64{})
-}
-
-func (m *mergedOutput) PublishedPromptSince(mark [2]uint64) string {
-	m.publication.Lock()
-	defer m.publication.Unlock()
-	if m.published < m.expected {
-		return ""
-	}
-	return m.hints.PromptSince(mark)
 }
 
 func (m *mergedOutput) poll(w *io.PipeWriter, stdout, stderr, cancel *os.File) error {
@@ -186,10 +161,7 @@ func (m *mergedOutput) poll(w *io.PipeWriter, stdout, stderr, cancel *os.File) e
 			}
 			break
 		}
-		m.publication.Lock()
-		m.expected += uint64(len(batch[0]) + len(batch[1]))
-		m.hints.ObserveBatch(turn, [2]string{string(batch[0]), string(batch[1])})
-		m.publication.Unlock()
+		m.observe(turn, batch)
 		for i, data := range batch {
 			if len(data) > 0 {
 				if _, err := w.Write(data); err != nil {
@@ -201,10 +173,6 @@ func (m *mergedOutput) poll(w *io.PipeWriter, stdout, stderr, cancel *os.File) e
 	}
 	return nil
 }
-
-type writerFunc func([]byte) (int, error)
-
-func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
 
 func (m *mergedOutput) Close() error {
 	m.once.Do(func() {

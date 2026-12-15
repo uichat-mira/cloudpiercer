@@ -9,13 +9,6 @@ import (
 	"strings"
 )
 
-// ProcessInfo is the native list_processes observation, not an owned
-// session or a capability to operate on that process.
-type ProcessInfo struct {
-	PID                  int
-	Command, CPU, Memory string
-}
-
 // ListProcesses is for the explicitly host-authorized caller. The
 // existing MCP/Device grant will determine whether to expose the tool.
 // The host's ps provides the same fields as DC v0.3.5's process.ts.

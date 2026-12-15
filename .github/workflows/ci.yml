@@ -87,6 +87,8 @@ jobs:
           go-version-file: go.mod
       - name: Run native filesystem and grant tests
         run: go test -count=1 -v ./internal/localfs/... ./internal/dc
+      - name: Run native Windows process tests
+        run: go test -count=1 -v -timeout=120s ./internal/localprocess
   publish:
     name: Publish verified dev candidate to GHCR
     needs: [check]

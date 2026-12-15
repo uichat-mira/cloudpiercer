@@ -1,0 +1,146 @@
+package localprocess
+
+import (
+	"errors"
+	"io"
+	"sync"
+	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/localsession"
+	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/transform"
+)
+
+type mergedOutput struct {
+	*io.PipeReader
+	publication
+	files      [2]io.ReadCloser
+	stop, done chan struct{}
+	once       sync.Once
+	closeErr   error
+}
+
+type streamEvent struct {
+	index int
+	data  []byte
+	end   bool
+	err   error
+}
+
+func mergeWindowsOutput(stdout, stderr io.ReadCloser) *mergedOutput {
+	r, w := io.Pipe()
+	m := &mergedOutput{PipeReader: r, files: [2]io.ReadCloser{stdout, stderr}, stop: make(chan struct{}), done: make(chan struct{})}
+	go func() {
+		defer close(m.done)
+		var readers sync.WaitGroup
+		events := make(chan streamEvent, 2)
+		for i, f := range m.files {
+			readers.Go(func() { m.readStream(i, f, events) })
+		}
+		err := m.collect(w, events)
+		// A failed publication must release blocked readers, too.
+		m.once.Do(func() {
+			close(m.stop)
+			m.closeErr = errors.Join(stdout.Close(), stderr.Close())
+		})
+		readers.Wait()
+		w.CloseWithError(err)
+	}()
+	return m
+}
+
+func (m *mergedOutput) readStream(i int, f io.ReadCloser, events chan<- streamEvent) {
+	send := func(event streamEvent) bool {
+		select {
+		case events <- event:
+			return true
+		case <-m.stop:
+			return false
+		}
+	}
+	var data []byte
+	decoder := transform.NewWriter(writerFunc(func(b []byte) (int, error) { data = append(data, b...); return len(b), nil }), unicode.UTF8.NewDecoder())
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			_, e := decoder.Write(buf[:n])
+			if e != nil {
+				err = e
+			}
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				err = decoder.Close()
+			}
+			send(streamEvent{index: i, data: data, end: true, err: err})
+			return
+		}
+		if len(data) > 0 {
+			if !send(streamEvent{index: i, data: data}) {
+				return
+			}
+			data = nil
+		}
+	}
+}
+
+func (m *mergedOutput) collect(w *io.PipeWriter, events <-chan streamEvent) error {
+	remaining := 2
+	closed := [2]bool{}
+	var turn uint64
+	for remaining > 0 {
+		var event streamEvent
+		select {
+		case <-m.stop:
+			return nil
+		case event = <-events:
+		}
+		var batch [2][]byte
+		accept := func(e streamEvent) error {
+			batch[e.index] = append(batch[e.index], e.data...)
+			if e.end {
+				remaining--
+				closed[e.index] = true
+			}
+			return e.err
+		}
+		if err := accept(event); err != nil {
+			return err
+		}
+		other := 1 - event.index
+		// Match Unix's bounded coalescing for prompt-first paired streams.
+		if !closed[other] && localsession.PromptCandidate(string(batch[event.index])) {
+			timer := time.NewTimer(25 * time.Millisecond)
+			select {
+			case e := <-events:
+				if err := accept(e); err != nil {
+					timer.Stop()
+					return err
+				}
+			case <-timer.C:
+			case <-m.stop:
+				timer.Stop()
+				return nil
+			}
+			timer.Stop()
+		}
+		turn++
+		m.observe(turn, batch)
+		for _, b := range batch {
+			if len(b) > 0 {
+				if _, err := w.Write(b); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (m *mergedOutput) Close() error {
+	_ = m.PipeReader.Close()
+	m.once.Do(func() { close(m.stop); m.closeErr = errors.Join(m.files[0].Close(), m.files[1].Close()) })
+	<-m.done
+	return m.closeErr
+}

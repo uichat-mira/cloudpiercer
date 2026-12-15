@@ -1,0 +1,48 @@
+//go:build windows || darwin || (linux && !android)
+
+package localprocess
+
+import (
+	"github.com/uichat-mira/cloudpiercer/internal/localsession"
+	"sync"
+)
+
+type publication struct {
+	hints               localsession.StreamHints
+	publication         sync.Mutex
+	expected, published uint64
+}
+
+func (m *publication) Prompt() string { return m.hints.Prompt() }
+
+// Published is called by the owner after the corresponding decoded bytes
+// reach the retained record. A pipe read alone is not a publication.
+func (m *publication) Published(n int) {
+	m.publication.Lock()
+	defer m.publication.Unlock()
+	m.published += uint64(n)
+}
+
+func (m *publication) PublishedPrompt() string {
+	return m.PublishedPromptSince([2]uint64{})
+}
+
+func (m *publication) PublishedPromptSince(mark [2]uint64) string {
+	m.publication.Lock()
+	defer m.publication.Unlock()
+	if m.published < m.expected {
+		return ""
+	}
+	return m.hints.PromptSince(mark)
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+func (m *publication) observe(turn uint64, batch [2][]byte) {
+	m.publication.Lock()
+	m.expected += uint64(len(batch[0]) + len(batch[1]))
+	m.hints.ObserveBatch(turn, [2]string{string(batch[0]), string(batch[1])})
+	m.publication.Unlock()
+}

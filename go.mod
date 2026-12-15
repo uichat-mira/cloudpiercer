@@ -3,6 +3,7 @@ module github.com/uichat-mira/cloudpiercer
 go 1.27.5
 
 require (
+	github.com/Microsoft/go-winio v0.6.2
 	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/coder/websocket v1.8.16
 	github.com/creack/pty v1.1.24
