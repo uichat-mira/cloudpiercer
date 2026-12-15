@@ -134,7 +134,6 @@ func TestSearchTextBoundaries(t *testing.T) {
 		{filepath.Dir(root), q, fs.ErrPermission},
 		{"subdir", q, fs.ErrNotExist},
 		{".", localfs.TextQuery{}, fs.ErrInvalid},
-		{".", localfs.TextQuery{Pattern: strings.Repeat("a", 257)}, fs.ErrInvalid},
 		{".", localfs.TextQuery{Pattern: "needle", ContextLines: &negative}, fs.ErrInvalid},
 		{".", localfs.TextQuery{Pattern: "needle", FilePattern: "["}, fs.ErrInvalid},
 		{".", localfs.TextQuery{Pattern: "["}, fs.ErrInvalid},

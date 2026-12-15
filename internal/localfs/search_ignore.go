@@ -3,7 +3,6 @@
 package localfs
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -100,12 +99,12 @@ func (f *searchIgnore) load(ctx context.Context, root *os.Root, name string, tie
 		return err
 	}
 	defer file.Close()
-	reader := bufio.NewReader(file)
+	reader := newSearchLineReader(file)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		line, err := readSearchLine(ctx, reader)
+		line, err := reader.read(ctx)
 		if err != nil && err != io.EOF {
 			return err
 		}

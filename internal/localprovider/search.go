@@ -191,6 +191,21 @@ func (op operations) page(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 }
 
 func writeSearchEnd(out *strings.Builder, page dcgrant.SearchPage) {
+	if page.SkippedLines > 0 {
+		lines := fmt.Sprintf("%d lines", page.SkippedLines)
+		if page.SkippedLines == 1 {
+			lines = "a line"
+		}
+		files := strings.Join(page.SkippedFiles, ", ")
+		if more := page.SkippedFileCount - len(page.SkippedFiles); more > 0 {
+			files += fmt.Sprintf(" and %d more files", more)
+		}
+		exclude := "those files (filePattern) if they aren't"
+		if page.SkippedFileCount == 1 {
+			exclude = "that file (filePattern) if it isn't"
+		}
+		fmt.Fprintf(out, "\nSkipped %s over 256 MB in %s: too long to search. Searching again gives the same result; exclude %s needed.", lines, files, exclude)
+	}
 	switch page.Outcome {
 	case "":
 		out.WriteString("\n🔄 Search in progress. Use get_more_search_results to get more results.")

@@ -23,6 +23,8 @@ type SearchPage struct {
 	MaxResults                                int
 	TimeoutMS                                 int
 	Outcome                                   string
+	SkippedLines, SkippedFileCount            int
+	SkippedFiles                              []string
 }
 
 // SearchRun reports completion without granting access to rows or cancellation.
@@ -56,6 +58,9 @@ type searchSnapshot struct {
 	rows                           *searchRows
 	matches, maxResults, timeoutMS int
 	outcome                        string
+	skippedLines, skippedFileCount int
+	skippedFiles                   []string
+	lastSkippedFile                string
 	expires                        time.Time
 	timer                          *time.Timer
 }
@@ -65,6 +70,7 @@ type searchSnapshot struct {
 type searchStore struct {
 	owner     *Grant
 	stateDir  string
+	directory *searchDirectory
 	mu        sync.Mutex
 	snapshots map[string]*searchSnapshot
 	running   map[string]*runningSearch
@@ -124,6 +130,10 @@ func (s *searchStore) close() error {
 	var err error
 	for id := range s.snapshots {
 		err = errors.Join(err, s.drop(id))
+	}
+	if s.directory != nil {
+		err = errors.Join(err, s.directory.close())
+		s.directory = nil
 	}
 	return err
 }

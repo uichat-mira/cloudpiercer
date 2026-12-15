@@ -269,14 +269,9 @@ func TestSearchSessionExpiry(t *testing.T) {
 		synctest.Wait()
 		checkGone(t, g, id)
 		checkGone(t, g, newer)
-		entries, err := os.ReadDir(filepath.Join(filepath.Dir(root), "state"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), "search-") {
-				t.Fatal("expired search left disk files", entry.Name())
-			}
+		entries, err := filepath.Glob(filepath.Join(filepath.Dir(root), "state", "search-cache", "generation-*", "search-*"))
+		if err != nil || len(entries) != 0 {
+			t.Fatal("expired search left disk files", entries, err)
 		}
 	})
 }

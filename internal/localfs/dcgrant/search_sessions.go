@@ -105,10 +105,7 @@ func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs
 	if len(s.running) >= maxSearchSessions {
 		return nil, localfs.ErrSearchLimit
 	}
-	// All checks here are in memory. No unvalidated request gets an ID.
-	if len(dir) > 4096 {
-		return nil, fs.ErrInvalid
-	}
+	// No unvalidated request gets an ID.
 	if err := g.authorize(ctx, "start_search", dir); err != nil {
 		return nil, err
 	}
@@ -148,7 +145,13 @@ func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	rows, err := newSearchRows(s.stateDir)
+	if s.directory == nil {
+		s.directory, err = openSearchDirectory(ctx, s.stateDir)
+		if err != nil {
+			return nil, localError(err)
+		}
+	}
+	rows, err := newSearchRows(s.directory.path)
 	if err != nil {
 		return nil, localError(err)
 	}
@@ -255,6 +258,18 @@ func (w *searchWork) scanRows() error {
 	}
 	return w.files.VisitText(w.ctx, w.dir, *w.query, func(row localfs.TextRow) error {
 		return emit(SearchRow{Type: "content", File: row.File, Line: row.Line, Match: row.Match, Context: row.Context})
+	}, func(file string) {
+		w.store.mu.Lock()
+		defer w.store.mu.Unlock()
+		snap := w.handle.scan.snapshot
+		snap.skippedLines++
+		if snap.lastSkippedFile != file {
+			snap.skippedFileCount++
+			snap.lastSkippedFile = file
+			if len(snap.skippedFiles) < 5 {
+				snap.skippedFiles = append(snap.skippedFiles, file)
+			}
+		}
 	})
 }
 
@@ -292,6 +307,7 @@ func (g *Grant) GetMoreSearchResults(ctx context.Context, id string, offset int,
 		s.touch(id, snap)
 	}
 	return SearchPage{Rows: rows, IsComplete: complete, Outcome: snap.outcome, TimeoutMS: snap.timeoutMS,
+		SkippedLines: snap.skippedLines, SkippedFileCount: snap.skippedFileCount, SkippedFiles: slices.Clone(snap.skippedFiles),
 		MaxResults: snap.maxResults, TotalMatches: snap.matches, TotalResults: total, ReturnedCount: end - start,
 		HasMoreResults: offset >= 0 && (end < total || !complete)}, nil
 }

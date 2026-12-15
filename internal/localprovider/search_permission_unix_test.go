@@ -32,6 +32,16 @@ func TestREL018PartialDifferential(t *testing.T) {
 			for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
 				seed(t, root, name, "HIT\n")
 			}
+			seed(t, root, "b-dir/hidden.txt", "HIT\n")
+			deniedDir := filepath.Join(root, "b-dir")
+			if err := os.Chmod(deniedDir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Chmod(deniedDir, 0700); err != nil {
+					t.Error(err)
+				}
+			})
 			denied := filepath.Join(root, "b.txt")
 			if err := os.Chmod(denied, 0); err != nil {
 				t.Fatal(err)

@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"syscall"
 	"testing"
 )
@@ -124,7 +123,6 @@ func TestSearchFileNamesBoundaries(t *testing.T) {
 		{filepath.Dir(root), "*.txt", fs.ErrPermission},
 		{"subdir", "*.txt", fs.ErrNotExist},
 		{".", "", fs.ErrInvalid},
-		{".", strings.Repeat("a", 256), fs.ErrInvalid},
 		{".", "[", fs.ErrInvalid},
 	} {
 		got, err := g.SearchFileNames(t.Context(), tc.dir, localfs.FileQuery{Pattern: tc.pattern})

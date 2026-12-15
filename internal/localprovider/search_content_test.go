@@ -28,11 +28,15 @@ func TestREL018ContentDifferential(t *testing.T) {
 				cs, root = upstreamSession(t)
 			}
 			for name, data := range map[string]string{
-				"scope/sub/a.txt":    "Needle1\nneedle2\nliteral a.b\nliteral aXb\n",
-				"scope/sub/keep.md":  "Needle3\n",
-				"scope/sub/skip.txt": "Needle4\n",
-				"scope/long.txt":     strings.Repeat("a", 10000) + "LONGTOKEN" + strings.Repeat("b", 10000) + "\n",
-				"scope/binary.bin":   "\x00LONGTOKEN\xff",
+				"scope/sub/a.txt":        "Needle1\nneedle2\nliteral a.b\nliteral aXb\n",
+				"scope/sub/keep.md":      "Needle3\n",
+				"scope/sub/skip.txt":     "Needle4\n",
+				"scope/long.txt":         strings.Repeat("a", 10000) + "LONGTOKEN" + strings.Repeat("b", 10000) + "\n",
+				"scope/binary.bin":       "\x00LONGTOKEN\xff",
+				"scope/bom8.txt":         "\xef\xbb\xbfNeedle\n",
+				"scope/bom16le.txt":      "\xff\xfeN\x00e\x00e\x00d\x00l\x00e\x00\n\x00",
+				"scope/bom16be.txt":      "\xfe\xff\x00N\x00e\x00e\x00d\x00l\x00e\x00\n",
+				"scope/invalid-utf8.txt": "\xffNeedle\n",
 			} {
 				seed(t, root, name, data)
 			}
@@ -47,6 +51,10 @@ func TestREL018ContentDifferential(t *testing.T) {
 				{"alternatives", "scope/sub", "Needle[0-9]", args{"filePattern": "*.txt|*.md|!skip*"}, []string{"📄 scope/sub/a.txt:1 - Needle1", "📄 scope/sub/a.txt:2 - needle2", "📄 scope/sub/keep.md:1 - Needle3"}},
 				{"recursive-glob", "scope", "Needle[0-9]", args{"filePattern": "**/keep.md"}, []string{"📄 scope/sub/keep.md:1 - Needle3"}},
 				{"single-file", "scope/sub/a.txt", "needle", nil, []string{"📄 scope/sub/a.txt:1 - Needle", "📄 scope/sub/a.txt:2 - needle"}},
+				{"utf8-bom", "scope/bom8.txt", "^Needle", nil, []string{"📄 scope/bom8.txt:1 - Needle"}},
+				{"utf16-le-bom", "scope/bom16le.txt", "^Needle", nil, []string{"📄 scope/bom16le.txt:1 - Needle"}},
+				{"utf16-be-bom", "scope/bom16be.txt", "^Needle", nil, []string{"📄 scope/bom16be.txt:1 - Needle"}},
+				{"invalid-utf8", "scope/invalid-utf8.txt", "Needle", nil, []string{"📄 scope/invalid-utf8.txt:1 - Needle"}},
 				{"long-line-and-binary", "scope", "LONGTOKEN", nil, []string{"📄 scope/long.txt:1 - LONGTOKEN"}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
