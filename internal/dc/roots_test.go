@@ -66,6 +66,10 @@ func TestValidateTargetsKeepsConfiguredNames(t *testing.T) {
 	if err := validateTargets(cfg, []*os.Root{root}); err != nil {
 		t.Fatal(err)
 	}
+	cfg.WorkingDirectory = name
+	if err := validateTargets(cfg, []*os.Root{root}); err != nil {
+		t.Fatalf("configured cwd must resolve through its pinned target: %v", err)
+	}
 	if err := validateTargets(cfg, []*os.Root{root}, fixture); err == nil {
 		t.Fatal("protected target accepted")
 	}

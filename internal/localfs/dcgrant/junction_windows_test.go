@@ -130,6 +130,18 @@ func TestAuthorizedJunction(t *testing.T) {
 	if err != nil || !slices.Equal(names, []string{"input.txt", "notes/单行.txt"}) {
 		t.Fatal(names, err)
 	}
+	// A separately selected cwd under the configured alias must resolve to
+	// the same pinned directory object, not be rejected as a foreign root.
+	fixture.cfg.WorkingDirectory = filepath.Join(junction, "notes")
+	other, err := fixture.prepare(t, junction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	got, err := other.ReadFile(t.Context(), "单行.txt", 0, nil)
+	if err != nil || !strings.HasSuffix(got, "\n\ndemo") {
+		t.Fatal(got, err)
+	}
 }
 
 func TestWindowsJunctionBoundaries(t *testing.T) {

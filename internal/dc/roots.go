@@ -112,6 +112,19 @@ func validateTargets(cfg Config, roots []*os.Root, protected ...string) error {
 	}
 	// Validate the target names on a private copy. Retain the configured
 	// junction spelling only if all the same exclusions succeed twice.
+	// The first pass checked cwd against the configured spelling. Translate
+	// that spelling for the second pass over the actual pinned targets.
+	// A relative suffix still undergoes the normal canonical cwd checks.
+	for i, name := range cfg.AllowedDirectories {
+		if within(name, cfg.WorkingDirectory) {
+			rel, err := filepath.Rel(name, cfg.WorkingDirectory)
+			if err != nil {
+				return err
+			}
+			cfg.WorkingDirectory = filepath.Join(roots[i].Name(), rel)
+			break
+		}
+	}
 	cfg.AllowedDirectories = make([]string, len(roots))
 	pinned := make(map[string]*os.Root, len(roots))
 	for i, root := range roots {
