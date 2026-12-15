@@ -450,6 +450,15 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	// Deep links must retain the intended destination through MID login.
 	connectionCookie := loginAt("/pair/connection", 303)
+	for _, path := range []string{"/", "/download", "/connect", "/self-host"} {
+		w := request("GET", path, nil, connectionCookie, false)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "action=\"/pair/logout\"") || strings.Contains(w.Body.String(), "href=\"/pair/verify\">登录</a>") {
+			t.Fatalf("public session %s: %d", path, w.Code)
+		}
+	}
+	if w := request("GET", "/pair/settings", nil, connectionCookie, false); w.Code != 200 || strings.Contains(w.Body.String(), ">account-owner<") || !strings.Contains(w.Body.String(), "管理 Mira ID") {
+		t.Fatal("settings profile boundary", w.Code)
+	}
 	if w := request("GET", "/pair/connection", nil, connectionCookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "MCP 接入") || strings.Contains(w.Body.String(), ">win<") {
 		t.Fatal("connection route did not render independently", w.Code)
 	}
@@ -458,8 +467,8 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	if w := request("GET", "/pair/verify", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "我的设备") || !strings.Contains(w.Body.String(), ">win<") {
 		t.Fatal("ordinary login did not reach own device list", w.Code)
 	}
-	if w := request("GET", "/?utm_source=test", nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
-		t.Fatal("returning account must enter dashboard", w.Code)
+	if w := request("GET", "/?utm_source=test", nil, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "action=\"/pair/logout\"") {
+		t.Fatal("returning account must see authenticated public navigation", w.Code)
 	}
 	if w := request("GET", mid.StartPath, nil, cookie, false); w.Code != 303 || w.Header().Get("Location") != "/pair/verify" {
 		t.Fatal("logged-in user sent into another authorization flow", w.Code)

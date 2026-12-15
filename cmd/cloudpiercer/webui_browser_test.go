@@ -47,7 +47,7 @@ func TestWebUIBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	webui.Register(mux, webui.Page{Managed: true})
+	webui.Register(mux, webui.Page{Managed: true}, nil)
 	p.register(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {

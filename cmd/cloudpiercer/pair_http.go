@@ -272,6 +272,9 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp", Account: subject}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
+		data.SignedIn = true
+		// MID V1 verifies an opaque subject, not a public profile.
+		data.Account = "Mira ID 账户"
 		if p.broker != nil {
 			data.DelegationEnabled = true
 			data.PATEnabled = p.owned && p.broker.PATEnabled()

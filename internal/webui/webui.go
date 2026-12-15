@@ -46,6 +46,7 @@ type Authorization struct {
 type Page struct {
 	PATConfig, PATExpiry, OAuthConfig                                         string
 	Account                                                                   string
+	SignedIn                                                                  bool
 	PATEnabled, DelegationEnabled, HasBoundDevice                             bool
 	Authorizations                                                            []Authorization
 	View, Section, Title, Message, Back, Endpoint, AuthOrigin                 string
@@ -82,14 +83,14 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("Content-Security-Policy", csp)
 	// Retain the exact Origin on native same-origin form submissions.
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if data.View == "manage" || data.View == "owner-setup" || data.View == "owner-login" || data.View == "owner-app" || data.View == "oauth-consent" {
+	if data.SignedIn || data.View == "manage" || data.View == "owner-setup" || data.View == "owner-login" || data.View == "owner-app" || data.View == "oauth-consent" {
 		w.Header().Set("Referrer-Policy", "same-origin")
 	}
 	w.WriteHeader(status)
 	_, _ = w.Write(body.Bytes())
 }
 
-func Register(mux *http.ServeMux, public Page) {
+func Register(mux *http.ServeMux, public Page, session func(*http.Request) bool) {
 	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -97,6 +98,9 @@ func Register(mux *http.ServeMux, public Page) {
 			return
 		}
 		data := public
+		if session != nil {
+			data.SignedIn = session(r)
+		}
 		data.View, data.Title = "download", "下载客户端"
 		Render(w, http.StatusOK, data)
 	})
@@ -108,6 +112,9 @@ func Register(mux *http.ServeMux, public Page) {
 			return
 		}
 		data := public
+		if session != nil {
+			data.SignedIn = session(r)
+		}
 		data.View, data.Title = "guide", "连接方法"
 		Render(w, http.StatusOK, data)
 	})
@@ -119,6 +126,9 @@ func Register(mux *http.ServeMux, public Page) {
 			return
 		}
 		data := public
+		if session != nil {
+			data.SignedIn = session(r)
+		}
 		data.View, data.Title = "self-host", "私有化部署"
 		Render(w, http.StatusOK, data)
 	})

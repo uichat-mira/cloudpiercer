@@ -180,7 +180,7 @@ func server(ctx context.Context, args []string) error {
 		if application != nil {
 			application.EnableManagementUI(pairingAPI.hasManagementSession)
 		} else {
-			webui.Register(mux, webui.Page{Managed: true, OwnerEnabled: instanceOwner != nil})
+			webui.Register(mux, webui.Page{Managed: true, OwnerEnabled: instanceOwner != nil}, nil)
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/" {
 					http.NotFound(w, r)
@@ -195,7 +195,7 @@ func server(ctx context.Context, args []string) error {
 		}
 	}
 	if instanceOwner != nil && application == nil && pairingAPI == nil {
-		webui.Register(mux, webui.Page{OwnerEnabled: true})
+		webui.Register(mux, webui.Page{OwnerEnabled: true}, nil)
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/" {
 				http.NotFound(w, r)

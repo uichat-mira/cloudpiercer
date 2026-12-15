@@ -11,7 +11,7 @@ import (
 
 func TestEmbeddedAssets(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	request := func(method, path string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -54,7 +54,7 @@ func TestEmbeddedAssets(t *testing.T) {
 
 func TestVersionedPresentationAssets(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	page := httptest.NewRecorder()
 	Render(page, 200, Page{View: "home", Title: "穿云"})
 	for _, name := range []string{"theme.css", "copy.js"} {
@@ -185,7 +185,7 @@ func TestConsentCallbackPolicy(t *testing.T) {
 
 func TestPublicConnectionGuide(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/connect", nil))
 	if w.Code != 200 {
@@ -205,7 +205,7 @@ func TestPublicConnectionGuide(t *testing.T) {
 
 func TestPublicSelfHost(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/self-host", nil))
 	if w.Code != 200 {
@@ -225,7 +225,7 @@ func TestPublicSelfHost(t *testing.T) {
 
 func TestOrganizationCredit(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux, Page{})
+	Register(mux, Page{}, nil)
 	w := httptest.NewRecorder()
 	Render(w, 200, Page{View: "home"})
 	for _, want := range []string{"Mira Organization", "https://github.com/uichat-mira", "/brand/cloudpiercer/mira-organization.png"} {
@@ -254,7 +254,7 @@ func TestPublicHeaderLogin(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := http.NewServeMux()
-			Register(mux, tc.nav)
+			Register(mux, tc.nav, nil)
 			for _, route := range []string{"/", "/download", "/connect", "/self-host"} {
 				w := httptest.NewRecorder()
 				if route == "/" {
