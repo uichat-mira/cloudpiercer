@@ -21,9 +21,11 @@ Object.assign(env, {
   PUPPETEER_SKIP_DOWNLOAD: 'true', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
   DESKTOP_COMMANDER_DISABLE_TELEMETRY: '1', DC_FLAG_URL: 'http://127.0.0.1:9/',
   GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: m.oracle.replaceAll('\\', '/'),
-  CP_DC_NODE: m.node, CP_DC_CHECKOUT: m.oracle,
-  CP_NATIVE_DEVICE_BIN: path.join(m.root, 'cloudpiercer.exe')
+  CP_DC_NODE: m.node, CP_DC_CHECKOUT: m.oracle
 });
+// The existing standalone graceful-shutdown fixture is Unix-only.
+// Windows exercises the real native runtime through its existing in-process Device fixture.
+delete env.CP_NATIVE_DEVICE_BIN;
 delete env.CP_DC_ORACLE;
 delete env.CP_REL018_HEAVY;
 const report = [];

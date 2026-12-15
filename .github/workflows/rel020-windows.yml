@@ -38,6 +38,6 @@ jobs:
         with:
           name: rel020-standard-user-evidence
           path: |
-            \${{ runner.temp }}/rel020-evidence/
+            ${{ runner.temp }}/rel020-evidence/
           if-no-files-found: error
           retention-days: 30

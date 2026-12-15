@@ -25,16 +25,17 @@ try {
     $oracleSha = git -C .rel020-oracle rev-parse HEAD
     Check-Native 'oracle SHA'
     if ($oracleSha -ne 'd8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b') { throw 'wrong oracle revision' }
-    Move-Item -LiteralPath .rel020-oracle -Destination $oracle
+    # Hosted workspace and Public may reside on different drives.
+    # Copy only the separately checked-out public oracle (no saved credentials).
+    robocopy.exe (Join-Path $PWD '.rel020-oracle') $oracle /E /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) { throw "oracle copy failed: $LASTEXITCODE" }
+    $LASTEXITCODE = 0
     $packages = @('localfs','localfs/dcgrant','localprovider','localprocess','localsession','outputlog','dc','ripgrep','transport')
     foreach ($pkg in $packages) {
         $binary = Join-Path $repo "internal/$pkg/rel020.test.exe"
         go test -c -o $binary "./internal/$pkg"
         Check-Native "compile $pkg"
     }
-    $env:CGO_ENABLED = '0'
-    go build -o (Join-Path $root 'cloudpiercer.exe') ./cmd/cloudpiercer
-    Check-Native 'candidate CLI'
     $node = (Get-Command node.exe).Source
     $git = (Get-Command git.exe).Source
     $python = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
