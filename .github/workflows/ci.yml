@@ -48,6 +48,33 @@ jobs:
           path: dist/server-image.tar
           if-no-files-found: error
           retention-days: 3
+  beta-linux-arm64:
+    name: Beta Linux ARM64 native runtime
+    if: github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Verify native architecture
+        run: |
+          uname -a
+          cat /etc/os-release
+          go version
+          test "$(uname -m)" = aarch64
+          test "$(go env GOOS)" = linux
+          test "$(go env GOARCH)" = arm64
+          test "$(id -u)" -ne 0
+      - name: Verify native operations
+        run: |
+          go mod verify
+          go vet ./...
+          go test -race -count=1 -v ./internal/localfs/... ./internal/localprovider ./internal/ripgrep ./internal/localprocess ./internal/localsession ./internal/outputlog ./internal/dc
+          go test -race -tags=rel019fixture -count=1 -v ./internal/outputlog/ptytest
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/cloudpiercer" ./cmd/cloudpiercer
+          file "$RUNNER_TEMP/cloudpiercer"
   beta-windows:
     name: Beta Windows native filesystem
     if: github.ref == 'refs/heads/beta'
@@ -111,18 +138,21 @@ jobs:
     name: Mira Gate
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [check, beta-windows, publish]
+    needs: [check, beta-windows, beta-linux-arm64, publish]
     env:
       CHECK_RESULT: ${{ needs.check.result }}
       WINDOWS_RESULT: ${{ needs.beta-windows.result }}
+      ARM64_RESULT: ${{ needs.beta-linux-arm64.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
     steps:
       - run: |
           test "$CHECK_RESULT" = success
           if [ "$GITHUB_REF" = refs/heads/beta ]; then
             test "$WINDOWS_RESULT" = success
+            test "$ARM64_RESULT" = success
           else
             test "$WINDOWS_RESULT" = skipped
+            test "$ARM64_RESULT" = skipped
           fi
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then
             test "$PUBLISH_RESULT" = success
