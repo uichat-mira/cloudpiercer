@@ -4,6 +4,8 @@
 
 **未达到替代或切换条件。** 目前能复核 Linux 组件、内存 SDK 和离线归档。缺少同一完整 Go Device 候选在四个平台和真实客户端上的联调、与 1.5 配对的性能样本以及逐项裁决。实机由 Tomz 另行安排。本轮只运行文末的授权文件微基准及其检查，未复跑旧夹具、连接服务、改变默认路径或执行发布验收。
 
+**历史快照说明（2026-12-15）：** 下列矩阵按原实测版本保留，不是当前进度。后续接入验收、组件缺口及平台范围以 [REL-022 当前合同](https://github.com/uichat-mira/cloudpiercer/issues/16)、[REL-021 交付证据](../rel021/closeout-20261215.md)、[REL-020 平台裁决](https://github.com/uichat-mira/cloudpiercer/issues/14) 为准；正式采样使用 [sampling.md](sampling.md)。
+
 ## 版本与判读
 
 - 按 [#15][i15] 以 1.5 [`85cd0e7`][ref] 为**对照锚点**。只读核对 dev [`0b46d0e`][dev] 和专项 [`878b6fc`][e23]。三者的 `dc/runtime.go` 和 `gateway/{bridge,ownership,progress}.go` 一致。dev 的配对、MID 和 registry 另有变化，含[设备子集及 PAT 状态回退限制][pat]。正式对照要重新锁定双方实际运行 SHA 和授权状态。
