@@ -4,6 +4,8 @@ package localfs
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -28,3 +30,6 @@ func renameBetweenRoots(ctx context.Context, src *os.Root, from string, dst *os.
 	}
 	return unix.Renameat(int(a.Fd()), filepath.Base(from), int(b.Fd()), filepath.Base(to))
 }
+
+func isCrossDevice(err error) bool     { return errors.Is(err, unix.EXDEV) }
+func isMoveLink(info fs.FileInfo) bool { return info.Mode()&os.ModeSymlink != 0 }

@@ -4,6 +4,7 @@ package localprovider
 
 import (
 	"context"
+	stdjson "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -58,11 +59,12 @@ func (a textOptions) check(path string) error {
 func (op operations) read(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	var a struct {
 		textOptions
-		Path   string `json:"path"`
-		IsURL  bool   `json:"isUrl"`
-		Offset int    `json:"offset"`
-		Length *int   `json:"length"`
-		Sheet  string `json:"sheet"`
+		Path     string  `json:"path"`
+		IsURL    bool    `json:"isUrl"`
+		Offset   int     `json:"offset"`
+		Length   *int    `json:"length"`
+		Sheet    string  `json:"sheet"`
+		Encoding *string `json:"encoding"`
 	}
 	if err := decode(ctx, req, &a); err != nil {
 		return answer("", err)
@@ -72,6 +74,21 @@ func (op operations) read(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 	}
 	if a.IsURL || a.Sheet != "" {
 		return answer("", errors.ErrUnsupported)
+	}
+	if a.Encoding != nil {
+		if *a.Encoding != "base64" || a.Offset != 0 || a.Length != nil {
+			return answer("", fs.ErrInvalid)
+		}
+		file, err := op.grant.ReadBase64(ctx, a.Path)
+		if err != nil {
+			return answer("", err)
+		}
+		data, err := stdjson.Marshal(struct {
+			Encoding string `json:"encoding"`
+			Data     string `json:"data"`
+			Size     int    `json:"size"`
+		}{"base64", file.Data, file.Size})
+		return answer(string(data), err)
 	}
 	return answer(op.grant.ReadFile(ctx, a.Path, a.Offset, a.Length))
 }
@@ -152,8 +169,6 @@ func (op operations) edit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 	}
 	// Count mismatches and exact misses are ordinary DC text, not protocol
 	// errors. Neither commits a replacement or triggers a fuzzy retry.
-	moveGuard.RLock()
-	defer moveGuard.RUnlock()
 	result, err := op.grant.EditBlockExact(ctx, a.Path, a.Old, *a.New, a.Expected)
 	return answer(result.Text, err)
 }

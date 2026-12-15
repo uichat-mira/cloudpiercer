@@ -15,7 +15,7 @@ func (g *Grant) MoveFile(ctx context.Context, source, destination string) (strin
 	if err := g.authorize(ctx, "move_file", destination); err != nil {
 		return "", err
 	}
-	if err := g.Files.MoveRegular(ctx, source, destination); err != nil {
+	if err := g.Files.Move(ctx, source, destination); err != nil {
 		return "", localError(err)
 	}
 	return "Successfully moved " + source + " to " + destination, nil

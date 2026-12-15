@@ -196,6 +196,14 @@ func checkCatalog(t *testing.T, frozen []args, grant []string) {
 			t.Fatalf("unexpected SDK hint for %s", tool.Name)
 		}
 		delete(annotations, "idempotentHint")
+		if tool.Name == "read_file" || tool.Name == "write_file" {
+			props := got["inputSchema"].(args)["properties"].(args)
+			want := args{"type": "string", "enum": []any{"base64"}, "description": "Explicit complete-file Base64 byte mode; omit for original text behavior."}
+			if !reflect.DeepEqual(props["encoding"], want) {
+				t.Fatal("byte schema", props["encoding"])
+			}
+			delete(props, "encoding")
+		}
 		if !reflect.DeepEqual(got, frozen[i]) {
 			t.Fatalf("schema/annotation drift: got %v, want %v", got, frozen[i])
 		}

@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -134,8 +133,7 @@ func TestCreateDirectoryThroughSDK(t *testing.T) {
 }
 
 func TestMoveFileThroughSDK(t *testing.T) {
-	// The fourth DC move replaces a file. Seed each row independently so
-	// refusal there cannot invalidate the original missing-source case.
+	// Reuse each frozen move scenario with an independent fixture.
 	const body = "穿云\r\nB"
 	for i, row := range changeCases(t, "move", "handleMoveFile", 6) {
 		t.Run(fmt.Sprint(i+1), func(t *testing.T) {
@@ -147,7 +145,6 @@ func TestMoveFileThroughSDK(t *testing.T) {
 			if err := json.Unmarshal(row.Args, &a); err != nil || !filepath.IsLocal(a.Source) || !filepath.IsLocal(a.Destination) {
 				t.Fatal("bad move fixture", err)
 			}
-			src, dst := filepath.Join(root, a.Source), filepath.Join(root, a.Destination)
 			if i == 4 {
 				seed(t, root, a.Destination, body)
 			} else {
@@ -155,17 +152,6 @@ func TestMoveFileThroughSDK(t *testing.T) {
 			}
 			if i == 3 {
 				seed(t, root, a.Destination, "old")
-			}
-			// A case-insensitive volume may already resolve Foo.txt to foo.txt.
-			if _, err := os.Lstat(dst); err == nil && (i == 0 || i == 3) {
-				oldSrc, oldDst, previous := stat(t, src), stat(t, dst), contents(t, dst)
-				if row.Result.IsError || call(t, cs, "move_file", row.Args, true) != "Destination already exists." ||
-					!os.SameFile(oldSrc, stat(t, src)) || !os.SameFile(oldDst, stat(t, dst)) {
-					t.Fatal("destination guard")
-				}
-				checkFiles(t, root, map[string]*string{a.Source: new(body), a.Destination: &previous})
-				t.Log("DC replacement declined, both entries and bytes preserved")
-				return
 			}
 			got := call(t, cs, "move_file", row.Args, row.Result.IsError)
 			want := row.Result.Content[0].Text
@@ -175,6 +161,25 @@ func TestMoveFileThroughSDK(t *testing.T) {
 				}
 			} else if got != want {
 				t.Fatalf("move: %q, want %q", got, want)
+			}
+			if i == 0 {
+				entries, err := os.ReadDir(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := false
+				for _, e := range entries {
+					if e.Name() == "Foo.txt" {
+						found = true
+					}
+					if e.Name() == "foo.txt" {
+						t.Fatal("case rename not applied")
+					}
+				}
+				if !found {
+					t.Fatal("case rename missing")
+				}
+				delete(row.State, a.Source)
 			}
 			checkFiles(t, root, row.State)
 			t.Logf("DC isError=%t, both endpoints verified", row.Result.IsError)
@@ -256,7 +261,7 @@ func TestChangeDirectoryScope(t *testing.T) {
 	seed(t, root, "note", "first")
 	foreign := seed(t, other, "note", "second")
 	// A new grant for the same first root can also use the second one.
-	// Neither grant may move between them, even when both are approved.
+	// A grant containing both roots can move between them; one root cannot.
 	two := nextChangeClient(t, base, func(cfg *dc.Config) {
 		cfg.AllowedDirectories = append(cfg.AllowedDirectories, other)
 	})
@@ -275,17 +280,17 @@ func TestChangeDirectoryScope(t *testing.T) {
 	for _, cs := range []*mcp.ClientSession{one, two} {
 		deny(cs, "write_file", args{"path": protected, "content": "changed", "mode": "rewrite"})
 		deny(cs, "create_directory", args{"path": "../protected/new"})
-		for _, pair := range [][2]string{
-			{"note", filepath.Join(other, "new")}, {foreign, "new"},
-			{"note", "../other/new"}, {"../other/note", "new"},
-			{"note", "../protected/new"}, {protected, "new"},
-			{"note", "~/new"}, {"~/note", "new"},
-		} {
+		for _, pair := range [][2]string{{"note", "../protected/new"}, {protected, "new"}, {"note", "~/new"}, {"~/note", "new"}} {
 			deny(cs, "move_file", args{"source": pair[0], "destination": pair[1]})
 		}
 	}
-	checkFiles(t, root, map[string]*string{"note": new("first"), "new": nil})
-	checkFiles(t, other, map[string]*string{"note": new("second"), "new": nil})
+	for _, pair := range [][2]string{{"note", filepath.Join(other, "new")}, {foreign, "new"}, {"note", "../other/new"}, {"../other/note", "new"}} {
+		deny(one, "move_file", args{"source": pair[0], "destination": pair[1]})
+	}
+	call(t, two, "move_file", args{"source": "note", "destination": filepath.Join(other, "new")}, false)
+	call(t, two, "move_file", args{"source": foreign, "destination": "new"}, false)
+	checkFiles(t, root, map[string]*string{"note": nil, "new": new("second")})
+	checkFiles(t, other, map[string]*string{"note": nil, "new": new("first")})
 	checkFiles(t, base, map[string]*string{"protected/marker": new("synthetic-private-marker"), "protected/new": nil})
 }
 
@@ -299,7 +304,6 @@ func TestChangeRefusals(t *testing.T) {
 	long := strings.Repeat("a", 4097)
 	const invalid = "Invalid arguments."
 	const unsupported = "Unsupported local operation or option."
-	const conflict = "Destination already exists."
 	for i, tc := range []struct {
 		tool  string
 		input any
@@ -312,7 +316,7 @@ func TestChangeRefusals(t *testing.T) {
 		{"write_file", args{"path": "note", "mode": "other", "content": ""}, invalid},
 		{"write_file", args{"path": "note", "mode": "rewrite", "content": 1}, invalid},
 		{"write_file", args{"path": "note", "mode": "rewrite", "content": "changed", "origin": "ui"}, unsupported},
-		{"write_file", args{"path": "note", "mode": "rewrite", "content": "YWJj", "encoding": "base64"}, invalid},
+		{"write_file", args{"path": "note", "mode": "append", "content": "YWJj", "encoding": "base64"}, invalid},
 		{"write_file", json.RawMessage(`{"path":"note","mode":"rewrite","content":"a","content":"b"}`), invalid},
 		{"write_file", args{"path": "note", "mode": "append", "content": "\x00"}, unsupported},
 		{"write_file", args{"path": "binary", "mode": "rewrite", "content": "changed"}, unsupported},
@@ -327,9 +331,7 @@ func TestChangeRefusals(t *testing.T) {
 		{"move_file", args{"source": "note"}, invalid},
 		{"move_file", args{"source": nil, "destination": "new"}, invalid},
 		{"move_file", args{"source": "note", "destination": "new", "overwrite": true}, invalid},
-		{"move_file", args{"source": "directory", "destination": "new"}, unsupported},
-		{"move_file", args{"source": "note", "destination": "empty"}, conflict},
-		{"move_file", args{"source": "note", "destination": "directory"}, conflict},
+		{"move_file", args{"source": "directory", "destination": "directory/new"}, invalid},
 		{"move_file", args{"source": "note", "destination": "file://fixture"}, unsupported},
 		{"move_file", args{"source": "note", "destination": long}, invalid},
 		{"move_file", args{"source": long, "destination": "new"}, invalid},
@@ -427,63 +429,18 @@ func TestConcurrentAppendThroughSDK(t *testing.T) {
 	}
 }
 
-func TestMoveDestinationCompetition(t *testing.T) {
-	// Separate grant objects have independent localfs locks. The in-memory
-	// handlers must still see one winner, with no replaced destination.
-	for _, rival := range []mcp.CallToolParams{
-		{Name: "move_file", Arguments: args{"source": "b", "destination": "dest"}},
-		{Name: "write_file", Arguments: args{"path": "dest", "content": "B"}},
-		{Name: "create_directory", Arguments: args{"path": "dest"}},
-	} {
-		t.Run(rival.Name, func(t *testing.T) {
-			a, root := open(t, changes...)
-			b := attach(t, loadGrant(t, filepath.Dir(root)))
-			seed(t, root, "a", "A")
-			seed(t, root, "b", "B")
-			move := mcp.CallToolParams{Name: "move_file", Arguments: args{"source": "a", "destination": "dest"}}
-			var results [2]*mcp.CallToolResult
-			var errs [2]error
-			var wg sync.WaitGroup
-			start := make(chan struct{})
-			for i, req := range []*mcp.CallToolParams{&move, &rival} {
-				cs := []*mcp.ClientSession{a, b}[i]
-				wg.Go(func() {
-					<-start
-					results[i], errs[i] = cs.CallTool(t.Context(), req)
-				})
-			}
-			close(start)
-			wg.Wait()
-			for i, result := range results {
-				if errs[i] != nil || result == nil || len(result.Content) != 1 {
-					t.Fatal("SDK call failed", i, errs[i])
-				}
-			}
-			if results[0].IsError == results[1].IsError {
-				t.Fatal("expected exactly one winner")
-			}
-			state := map[string]*string{"a": nil, "b": new("B"), "dest": new("A")}
-			loser, want := 1, "Destination already exists."
-			if results[0].IsError {
-				loser = 0
-				state["a"] = new("A")
-				state["dest"] = new("B")
-				switch rival.Name {
-				case "move_file":
-					state["b"] = nil
-				case "create_directory":
-					if !stat(t, filepath.Join(root, "dest")).IsDir() {
-						t.Fatal("directory replaced")
-					}
-					delete(state, "dest")
-				}
-			} else if rival.Name == "write_file" {
-				want = "Write failed. Nonempty files require explicit append or rewrite."
-			}
-			if got := results[loser].Content[0].(*mcp.TextContent).Text; got != want {
-				t.Fatalf("losing request: %q, want %q", got, want)
-			}
-			checkFiles(t, root, state)
-		})
-	}
+func TestMoveDestinationReplacement(t *testing.T) {
+	a, root := open(t, changes...)
+	b := attach(t, loadGrant(t, filepath.Dir(root)))
+	seed(t, root, "a", "A")
+	seed(t, root, "b", "B")
+	call(t, a, "move_file", args{"source": "a", "destination": "dest"}, false)
+	call(t, b, "move_file", args{"source": "b", "destination": "dest"}, false)
+	checkFiles(t, root, map[string]*string{"a": nil, "b": nil, "dest": new("B")})
+	seed(t, root, "folder/child", "child")
+	call(t, a, "move_file", args{"source": "folder", "destination": "renamed"}, false)
+	checkFiles(t, root, map[string]*string{"folder/child": nil, "renamed/child": new("child")})
+	// A regular file must not replace an existing nonempty directory.
+	call(t, b, "move_file", args{"source": "dest", "destination": "renamed"}, true)
+	checkFiles(t, root, map[string]*string{"dest": new("B"), "renamed/child": new("child")})
 }

@@ -215,3 +215,33 @@ func TestWindowsLinksWithinGrant(t *testing.T) {
 		t.Fatal(string(got), err)
 	}
 }
+
+// Move the NTFS directory link as an entry, including between granted roots.
+func TestWindowsMoveJunctionEntry(t *testing.T) {
+	f := newGrantFixture(t)
+	root, archive := filepath.Join(f.base, "workspace"), filepath.Join(f.base, "archive")
+	f.cfg.Tools = []string{"move_file"}
+	seed(t, root, "sub/note.txt", "unchanged")
+	f.junction(t, "workspace/reference", "workspace/sub")
+	g, err := f.prepare(t, root, archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	dest := filepath.Join(archive, "moved")
+	if _, err := g.MoveFile(t.Context(), "reference", dest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "reference")); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dest, "note.txt")); err != nil || string(got) != "unchanged" {
+		t.Fatal(got, err)
+	}
+	if info, err := os.Lstat(dest); err != nil || info.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+		t.Fatal(info, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(root, "sub", "note.txt")); err != nil || string(got) != "unchanged" {
+		t.Fatal(got, err)
+	}
+}

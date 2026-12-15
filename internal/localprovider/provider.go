@@ -27,8 +27,6 @@ var catalog []byte
 // Connect borrows a dedicated, immutable grant from dcgrant.Prepare. Never
 // share it across consumers. The host must drain both SDK endpoints using
 // the returned close function before closing the grant and its snapshots.
-// For moves, the host must own an isolated workspace with no writers outside
-// this package. Grant.MoveFile cannot atomically exclude external creators.
 func Connect(ctx context.Context, g *dcgrant.Grant) (*mcp.ClientSession, func() error, error) {
 	s, err := newServer(g)
 	if err != nil {
@@ -74,19 +72,25 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 		}
 		switch t.Name {
 		case "read_file":
-			t.Description = "Read a page of local text within the granted directories. No URL or document options."
+			t.Description = "Read local text pages, or explicitly choose encoding=base64 to read one complete file (max 1 MiB raw). No URL or document options."
+			if err := addByteEncoding(t); err != nil {
+				return nil, err
+			}
 			s.AddTool(t, op.read)
 		case "read_multiple_files":
 			t.Description = "Read up to 64 local text files. Returns a summary followed by successful pages in request order."
 			s.AddTool(t, op.readMultiple)
 		case "write_file":
-			t.Description = "Write local UTF-8 text. Existing nonempty files require explicit append or rewrite. No UI or byte mode."
+			t.Description = "Write local UTF-8 text; existing nonempty text requires append or rewrite. Choose encoding=base64 for complete byte replacement (max 1 MiB raw, no append)."
+			if err := addByteEncoding(t); err != nil {
+				return nil, err
+			}
 			s.AddTool(t, op.write)
 		case "create_directory":
 			t.Description = "Create a local directory and missing parents within the granted directories."
 			s.AddTool(t, op.createDirectory)
 		case "move_file":
-			t.Description = "Move a local regular file using relative paths in the first granted directory. No replacement."
+			t.Description = "Move a local file, directory or link entry within or between granted directories. Uses native rename or cross-volume copy and removal."
 			s.AddTool(t, op.move)
 		case "list_directory":
 			t.Description = "List local entries in a granted directory as text. Default depth 2, maximum 64. No UI."
@@ -121,6 +125,26 @@ func newServer(g *dcgrant.Grant) (*mcp.Server, error) {
 	return s, nil
 }
 
+// Extend only the two advertised byte-capable schemas; the upstream
+// frozen catalog remains an unmodified evidence asset.
+func addByteEncoding(t *mcp.Tool) error {
+	b, err := json.Marshal(t.InputSchema)
+	if err != nil {
+		return err
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(b, &schema); err != nil {
+		return err
+	}
+	props, ok := schema["properties"].(map[string]any)
+	if !ok {
+		return fs.ErrInvalid
+	}
+	props["encoding"] = map[string]any{"type": "string", "enum": []string{"base64"}, "description": "Explicit complete-file Base64 byte mode; omit for original text behavior."}
+	t.InputSchema = schema
+	return nil
+}
+
 // Keep tool errors distinct from SDK call failures. Never forward filesystem
 // errors, decoder diagnostics or request data in an error response.
 func answer(text string, err error) (*mcp.CallToolResult, error) {
@@ -130,6 +154,8 @@ func answer(text string, err error) (*mcp.CallToolResult, error) {
 func answerWithFallback(text string, err error, fallback string) (*mcp.CallToolResult, error) {
 	switch {
 	case err == nil:
+	case errors.Is(err, localfs.ErrMoveSourceRetained):
+		text = "Destination published; source retained or partially removed. Inspect both locations before retrying."
 	case errors.Is(err, context.Canceled):
 		return nil, context.Canceled
 	case errors.Is(err, context.DeadlineExceeded):

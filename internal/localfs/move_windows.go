@@ -41,7 +41,7 @@ func renameBetweenRoots(ctx context.Context, src *os.Root, from string, dst *os.
 	err = windows.NtCreateFile(&source, windows.DELETE|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
 		&attrs, &windows.IO_STATUS_BLOCK{}, nil, 0,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
-		windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+		windows.FILE_OPEN, windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
 	if err != nil {
 		return renameStatus(err)
 	}
@@ -50,7 +50,7 @@ func renameBetweenRoots(ctx context.Context, src *os.Root, from string, dst *os.
 	if err := windows.GetFileInformationByHandle(source, &info); err != nil {
 		return err
 	}
-	if info.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DEVICE) != 0 {
+	if info.FileAttributes&(windows.FILE_ATTRIBUTE_DEVICE) != 0 {
 		return errors.ErrUnsupported
 	}
 
@@ -69,7 +69,7 @@ func renameBetweenRoots(ctx context.Context, src *os.Root, from string, dst *os.
 	if len(target) > len(request.filename) {
 		return fs.ErrInvalid
 	}
-	request.replace = 1 // Match the existing native regular-file rename contract.
+	request.replace = 1 // Match the native rename contract.
 	request.root = windows.Handle(toDir.Fd())
 	request.length = uint32(2 * (len(target) - 1))
 	copy(request.filename[:], target)
@@ -86,3 +86,6 @@ func renameStatus(err error) error {
 	}
 	return err
 }
+
+func isCrossDevice(err error) bool     { return errors.Is(err, windows.ERROR_NOT_SAME_DEVICE) }
+func isMoveLink(info fs.FileInfo) bool { return info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 }

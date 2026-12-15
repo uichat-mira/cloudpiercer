@@ -73,3 +73,39 @@ func TestUnixLinksWithinGrant(t *testing.T) {
 		t.Errorf("cycle: %q, %v", got, err)
 	}
 }
+
+// The link itself, not its referent, is moved (DC test-move-file).
+func TestUnixMoveLinkEntry(t *testing.T) {
+	f := newGrantFixture(t)
+	root := filepath.Join(f.base, "workspace")
+	f.cfg.Tools = []string{"move_file"}
+	seed(t, root, "target", "unchanged")
+	for _, tc := range []struct{ name, target string }{{"link", "target"}, {"dangling", "missing"}} {
+		if err := os.Symlink(tc.target, filepath.Join(root, tc.name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := f.prepare(t, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	for _, name := range []string{"link", "dangling"} {
+		before, err := os.Readlink(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.MoveFile(t.Context(), name, name+"-moved"); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.Readlink(filepath.Join(root, name+"-moved")); err != nil || got != before {
+			t.Fatal(got, err)
+		}
+		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(root, "target")); err != nil || string(got) != "unchanged" {
+		t.Fatal(got, err)
+	}
+}
