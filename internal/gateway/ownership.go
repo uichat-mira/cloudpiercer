@@ -36,7 +36,10 @@ func handlePrefix(name string) string {
 }
 
 var processHandle = regexp.MustCompile(`(?m)^(?:Process|Node\.js session) started with PID (-?[0-9]+)(?:[ (\n]|$)`)
-var searchHandle = regexp.MustCompile(`(?m)^Started (?:content|file) search session: (search_[0-9]+_[0-9]+)\s*$`)
+
+const searchIDPattern = `search_(?:[0-9]+_[0-9]+|[A-Z2-7]{26})`
+
+var searchHandle = regexp.MustCompile(`(?m)^Started (?:content|file) search session: (` + searchIDPattern + `)\s*$`)
 
 func creation(name string) bool { return name == "start_process" || name == "start_search" }
 func handleKey(name string, raw json.RawMessage) (string, error) {

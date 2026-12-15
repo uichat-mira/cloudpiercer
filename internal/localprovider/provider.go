@@ -1,7 +1,7 @@
 //go:build linux || darwin || windows
 
 // Package localprovider connects a single host-owned dcgrant to one in-memory
-// MCP client. It has no Device, transport selection or runtime entry point.
+// MCP client and the explicit candidate Device entry point.
 package localprovider
 
 import (
@@ -24,8 +24,8 @@ import (
 //go:embed catalog.json
 var catalog []byte
 
-// Connect borrows a dedicated, immutable grant from dcgrant.Prepare. Never
-// share it across consumers. The host must drain both SDK endpoints using
+// Connect borrows a dedicated, immutable grant from dcgrant.Prepare. A shared
+// Device must enforce consumer ownership at its gateway. The host must drain both SDK endpoints using
 // the returned close function before closing the grant and its snapshots.
 func Connect(ctx context.Context, g *dcgrant.Grant) (*mcp.ClientSession, func() error, error) {
 	s, err := newServer(g)
@@ -36,6 +36,9 @@ func Connect(ctx context.Context, g *dcgrant.Grant) (*mcp.ClientSession, func() 
 }
 
 func connect(ctx context.Context, s *mcp.Server) (*mcp.ClientSession, func() error, error) {
+	return connectWithOptions(ctx, s, nil)
+}
+func connectWithOptions(ctx context.Context, s *mcp.Server, opts *mcp.ClientOptions) (*mcp.ClientSession, func() error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -44,7 +47,7 @@ func connect(ctx context.Context, s *mcp.Server) (*mcp.ClientSession, func() err
 	if err != nil {
 		return nil, nil, err
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "local-host", Version: "0.0.1"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "local-host", Version: "0.0.1"}, opts)
 	cs, err := client.Connect(ctx, b, nil)
 	if err != nil {
 		return nil, nil, errors.Join(err, ss.Close())

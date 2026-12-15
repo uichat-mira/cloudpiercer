@@ -13,10 +13,11 @@ import (
 // Grant owns one generation's roots. The caller must still authorize the
 // requested tool against Tools before using Files. A path grants no tool.
 type Grant struct {
-	Files    *localfs.Roots
-	Tools    []string
-	dirs     []*os.Root
-	searches *searchStore
+	Files     *localfs.Roots
+	Tools     []string
+	dirs      []*os.Root
+	searches  *searchStore
+	ownedHome string
 }
 
 // Prepare takes the trusted config path, private provider home and the same
@@ -28,14 +29,36 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &Grant{Tools: cfg.Tools, dirs: dirs}
+	return prepare(cfg, dirs, home, "")
+}
+
+// PrepareDevice owns a private generation home, using the same checked
+// configuration and pinned roots as Prepare. No Node process is started.
+func PrepareDevice(configPath string, protected ...string) (*Grant, error) {
+	cfg, dirs, err := dc.LoadWithRoots(configPath, protected...)
+	if err != nil {
+		return nil, err
+	}
+	home, err := os.MkdirTemp(cfg.StateDir, "native-")
+	if err != nil {
+		for _, dir := range dirs {
+			err = errors.Join(err, dir.Close())
+		}
+		return nil, err
+	}
+	return prepare(cfg, dirs, home, home)
+}
+
+func prepare(cfg dc.Config, dirs []*os.Root, home, ownedHome string) (*Grant, error) {
+	g := &Grant{Tools: cfg.Tools, dirs: dirs, ownedHome: ownedHome}
+	var err error
 	g.searches = &searchStore{
 		owner:     g,
 		stateDir:  cfg.StateDir,
 		running:   make(map[string]*runningSearch),
 		snapshots: make(map[string]*searchSnapshot),
 	}
-	g.Files, err = localfs.New(g.dirs, home, cfg.AllowedDirectories...)
+	g.Files, err = localfs.NewAt(g.dirs, home, cfg.WorkingDirectory, cfg.AllowedDirectories...)
 	if err != nil {
 		return nil, errors.Join(err, g.Close())
 	}
@@ -55,6 +78,9 @@ func (g *Grant) Close() error {
 	}
 	for _, dir := range g.dirs {
 		err = errors.Join(err, dir.Close())
+	}
+	if g.ownedHome != "" {
+		err = errors.Join(err, os.RemoveAll(g.ownedHome))
 	}
 	return err
 }

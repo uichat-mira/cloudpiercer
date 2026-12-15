@@ -28,6 +28,7 @@ type Roots struct {
 	mutations sync.Mutex // Serialize replacements and moves within this grant.
 	dirs      []rootBinding
 	home      string
+	cwd       string
 }
 
 type rootBinding struct {
@@ -40,10 +41,22 @@ type rootBinding struct {
 // owns the handles and must close them after use. Home grants no access.
 // Optional configured names must come from the same checked grant in order.
 func New(dirs []*os.Root, home string, configured ...string) (*Roots, error) {
+	if len(dirs) == 0 || dirs[0] == nil {
+		return nil, fs.ErrInvalid
+	}
+	return NewAt(dirs, home, dirs[0].Name(), configured...)
+}
+
+// NewAt borrows the validated provider working directory. Relative names
+// are still resolved only inside the pinned directory grants.
+func NewAt(dirs []*os.Root, home, cwd string, configured ...string) (*Roots, error) {
+	if !filepath.IsAbs(cwd) {
+		return nil, fs.ErrInvalid
+	}
 	if len(dirs) == 0 || !filepath.IsAbs(home) || len(configured) != 0 && len(configured) != len(dirs) {
 		return nil, fs.ErrInvalid
 	}
-	r := &Roots{dirs: make([]rootBinding, 0, len(dirs)), home: home}
+	r := &Roots{dirs: make([]rootBinding, 0, len(dirs)), home: home, cwd: cwd}
 	for i, dir := range dirs {
 		if dir == nil {
 			return nil, fs.ErrInvalid
@@ -122,8 +135,8 @@ func (r *Roots) selectRoot(name string) (*os.Root, string, error) {
 		if filepath.VolumeName(name) != "" || os.IsPathSeparator(name[0]) {
 			return nil, "", fs.ErrPermission
 		}
-		// The managed provider runs in the first allowed directory.
-		name = filepath.Join(r.dirs[0].root.Name(), name)
+		// The host selects cwd independently of the file roots.
+		name = filepath.Join(r.cwd, name)
 	}
 	for _, dir := range r.dirs {
 		rel, err := filepath.Rel(dir.name, name)

@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/uichat-mira/cloudpiercer/internal/dc"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
+	"github.com/uichat-mira/cloudpiercer/internal/localprovider"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -29,6 +30,7 @@ func device(ctx context.Context, args []string) error {
 	home := f.String("home", "", "isolated absolute trial home")
 	fixture := f.String("fixture", "", "absolute disposable fixture path")
 	dcConfig := f.String("dc-config", "", "absolute managed DC grant configuration")
+	nativeProvider := f.Bool("native-provider", false, "explicit beta native file/search provider candidate (requires dc-config)")
 	pairedDir := f.String("paired-dir", "", "absolute directory from the pair command")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -60,13 +62,12 @@ func device(ctx context.Context, args []string) error {
 		ctx, cancel = context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 	}
+	if *nativeProvider && *dcConfig == "" {
+		return errors.New("native-provider requires dc-config")
+	}
 	if *dcConfig != "" {
 		if *entry != "" || *home != "" || *fixture != "" {
 			return errors.New("choose managed dc-config or fixture pilot flags")
-		}
-		c, err := dc.Load(*dcConfig, *cert, *key, *ca)
-		if err != nil {
-			return err
 		}
 		cfg, err := loadTLS(*cert, *key, *ca, false)
 		if err != nil {
@@ -74,6 +75,17 @@ func device(ctx context.Context, args []string) error {
 		}
 		cfg.ServerName = *serverName
 		d, err := transport.NewDevice(*addr, cfg)
+		if err != nil {
+			return err
+		}
+		if *nativeProvider {
+			exe, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			return localprovider.RunDevice(ctx, d, *dcConfig, *cert, *key, *ca, exe)
+		}
+		c, err := dc.Load(*dcConfig, *cert, *key, *ca)
 		if err != nil {
 			return err
 		}

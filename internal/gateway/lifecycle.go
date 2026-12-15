@@ -13,7 +13,7 @@ import (
 var (
 	processListLine  = regexp.MustCompile("^(?:PID: (-?[0-9]+), Blocked: (?:true|false), Runtime: [0-9]+s|PID: (-?[0-9]+) \\(node:local\\), Timeout: [0-9]+ms)$")
 	searchListHeader = regexp.MustCompile("^Active Searches \\([0-9]+\\):$")
-	searchListLine   = regexp.MustCompile("(?m)^Session: (search_[0-9]+_[0-9]+)$")
+	searchListLine   = regexp.MustCompile("(?m)^Session: (" + searchIDPattern + ")$")
 )
 
 func nativeText(r *mcp.CallToolResult) string {
