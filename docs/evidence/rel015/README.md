@@ -44,3 +44,7 @@ go test -count=1 -v ./internal/localfs/... ./internal/dc
 固定上游 `src/tools/filesystem.ts` 的 resolveRealPath/resolveEntryPath 明确支持内部链接及 dangling target。移植其目标语义：请求仍由既有 grant 选定 os.Root，使用 Root.Lstat/Readlink 解析链接组件，绝对目标只映射到同一已授权根的已知名称；不通过不受约束的宿主路径重开文件。保留原版 40 链接限制，先处理真实链接再处理链接目标内的 ..，新建目标解析既有父目录，Move/CreateNew 保留最后一个 entry。跨根链接、挂载和硬链接边界不改变。当前授权根内部普通绝对/相对链接不再因 os.Root 原生限制而失败。
 
 [修复前](macos-links-before.log)：新增 TestUnixLinksWithinGrant 失败；[修复后](macos-links-after.log)：内部绝对/相对文件链接、目录链接、链接链条与 ..、dangling target 写入、编辑保留链接、循环以及原有外部链接拒绝均通过。[Mac 全仓回归](macos-links-full.log)：go mod verify、vet、race、CGO_ENABLED=0 build、Windows dcgrant 测试交叉构建、REL-031 四项实时对照均退出 0。Windows 新增根内 junction 用例的真实执行另记；非验收或生产操作。
+
+## 根内链接修复后的 Windows 真机复验
+
+穿云连接 PC-20260104NIFC，Windows amd64，Go 1.27.5，检出 `e576f09fb0ba09bdb497d26651a2aefc3d463820`。与 Mac 实测 Git tree 一致。九个顶层路径/授权测试全部通过，含新增 TestWindowsLinksWithinGrant（真实 NTFS junction 指向授权根内目录，读取、元数据、新建目录及新建文件），外链拒绝与凭据保护继续通过。[原始测试日志](windows-links-final.log)，退出 0。REL-015 的目标路径复验完成；不宣称 Windows 全量文件写入、编辑或跨设备端到端验收完成。原生 Windows 全仓的既有写入/编辑失败仍归后续 REL-016/017/020 合同，CI 不隐藏失败。当前会话未执行 Issue 关闭或生产发布。
