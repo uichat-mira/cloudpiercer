@@ -22,6 +22,7 @@ func TestUnprivilegedScanPermission(t *testing.T) {
 	g, root := directoryGrant(t, append([]string{"read_file"}, searchTools...)...)
 	seed(t, root, "a.txt", "sample")
 	seed(t, root, "b.txt", "sample")
+	seed(t, root, "c.txt", "sample")
 	if err := os.Chmod(filepath.Join(root, "b.txt"), 0); err != nil {
 		t.Fatal(err)
 	}
@@ -41,11 +42,11 @@ func TestUnprivilegedScanPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := g.GetMoreSearchResults(ctx, run.ID, 0, nil)
-	if err != nil || !p.IsComplete || p.Outcome != "partial" || p.TotalMatches != 1 || len(p.Rows) != 1 || p.Rows[0].File != "a.txt" {
+	if err != nil || !p.IsComplete || p.Outcome != "partial" || p.TotalMatches != 2 || len(p.Rows) != 2 || p.Rows[0].File != "a.txt" || p.Rows[1].File != "c.txt" {
 		t.Fatal(p, err)
 	}
 	if ids, err := g.ListSearches(ctx); err != nil || len(ids) != 1 || ids[0] != run.ID {
 		t.Fatal(ids, err)
 	}
-	t.Log("read denied; live session retained only verified accessible row and partial outcome")
+	t.Log("read denied; live session retained both accessible rows and partial outcome after the denied file")
 }

@@ -171,9 +171,27 @@ func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit fun
 	if err != nil {
 		return err
 	}
-	scan := textScan{term: plan.term, window: plan.window, maxMatches: q.MaxResults, emit: emit}
+	// A failed result publication is not a recoverable file read error:
+	// abort rather than continuing to scan after a broken result store.
+	var publishErr error
+	scan := textScan{term: plan.term, window: plan.window, maxMatches: q.MaxResults, emit: func(row TextRow) error {
+		publishErr = emit(row)
+		return publishErr
+	}}
+	var firstReadErr error
 	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || plan.positive}
-	err = walkSearchTarget(ctx, root, rel, visible, func(child, name string) error {
+	err = walkSearchTarget(ctx, root, rel, visible, func(relative, name string) int {
+		decision := 0
+		for _, entry := range plan.filters {
+			if matchesSearchGlob(strings.TrimPrefix(entry, "!"), relative, name, true) {
+				decision = 1
+				if strings.HasPrefix(entry, "!") {
+					decision = -1
+				}
+			}
+		}
+		return decision
+	}, func(child, name string) error {
 		relative, err := filepath.Rel(rel, child)
 		if err != nil {
 			return err
@@ -184,12 +202,21 @@ func (r *Roots) VisitText(ctx context.Context, dir string, q TextQuery, emit fun
 		if !plan.selects(filepath.ToSlash(relative), name) {
 			return nil
 		}
-		return scan.file(ctx, root, child)
+		err = scan.file(ctx, root, child)
+		if err == nil || publishErr != nil || ctx.Err() != nil || errors.Is(err, errSearchSatisfied) {
+			return err
+		}
+		// ripgrep keeps searching readable files after a per-file failure.
+		// Retain one diagnostic instead of accumulating unbounded errors.
+		if firstReadErr == nil {
+			firstReadErr = err
+		}
+		return nil
 	})
 	if errors.Is(err, errSearchSatisfied) {
-		return nil
+		err = nil
 	}
-	return err
+	return errors.Join(err, firstReadErr)
 }
 
 // Keep the original regular-file and identity checks, but stream the

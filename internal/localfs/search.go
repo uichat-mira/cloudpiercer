@@ -142,7 +142,17 @@ func (r *Roots) VisitFileNames(ctx context.Context, dir string, q FileQuery, emi
 		return err
 	}
 	matches := 0
-	err = walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(child, name string) error {
+	err = walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(relative, name string) int {
+		for _, filter := range plan.filters {
+			if strings.HasPrefix(filter, "!") && matchesSearchGlob(strings.TrimPrefix(filter, "!"), relative, name, plan.caseSensitive) {
+				return -1
+			}
+		}
+		if matchesSearchGlob(plan.glob, relative, name, plan.caseSensitive) {
+			return 1
+		}
+		return 0
+	}, func(child, name string) error {
 		relative, err := filepath.Rel(rel, child)
 		if err != nil {
 			return err
@@ -168,9 +178,13 @@ func (r *Roots) VisitFileNames(ctx context.Context, dir string, q FileQuery, emi
 type searchVisibility struct{ dirs, files bool }
 
 // Walk a validated directory or explicit file under the existing pinned root.
-func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, visit func(child, name string) error) error {
-	var walk func(string) error
-	walk = func(parent string) error {
+func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, override func(relative, name string) int, visit func(child, name string) error) error {
+	var walk func(string, *searchIgnore) error
+	walk = func(parent string, inherited *searchIgnore) error {
+		rules, err := loadSearchIgnore(ctx, root, parent, inherited)
+		if err != nil {
+			return err
+		}
 		dir, err := root.OpenFile(parent, dirFlags, 0)
 		if err != nil {
 			return err
@@ -198,10 +212,18 @@ func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeH
 				if skip {
 					continue
 				}
+				relative, err := filepath.Rel(start, child)
+				if err != nil {
+					return err
+				}
+				decision := override(filepath.ToSlash(relative), name)
+				if decision < 0 || decision == 0 && rules.ignored(child, info.IsDir()) {
+					continue
+				}
 				switch {
 				case info.IsDir():
-					if includeHidden.dirs || !hidden {
-						if err := walk(child); err != nil {
+					if includeHidden.dirs || !hidden || decision > 0 {
+						if err := walk(child, rules); err != nil {
 							return err
 						}
 					}
@@ -227,7 +249,21 @@ func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeH
 		return err
 	}
 	if info.IsDir() {
-		return walk(start)
+		var inherited *searchIgnore
+		var ancestors []string
+		for parent := filepath.Dir(start); start != "."; parent = filepath.Dir(parent) {
+			ancestors = append(ancestors, parent)
+			if parent == "." {
+				break
+			}
+		}
+		for i := len(ancestors) - 1; i >= 0; i-- {
+			inherited, err = loadSearchIgnore(ctx, root, ancestors[i], inherited)
+			if err != nil {
+				return err
+			}
+		}
+		return walk(start, inherited)
 	}
 	if !info.Mode().IsRegular() {
 		return errors.ErrUnsupported
