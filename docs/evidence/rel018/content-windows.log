@@ -1,0 +1,21 @@
+d4889c755a18d75d5e4554d2a9abcaf2a9c5d09e
+79e06e9b871623bb64c9067fcc358c929e3950a5
+go version go1.27.5 windows/amd64
+all modules verified
+MOD_VERIFY_EXIT=0
+VET_EXIT=0
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	0.109s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	4.316s
+--- PASS: TestREL018ContentDifferential (0.02s)
+    --- PASS: TestREL018ContentDifferential/native (0.02s)
+        --- PASS: TestREL018ContentDifferential/native/regex (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/case-sensitive (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/literal (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/alternatives (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/recursive-glob (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/single-file (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/long-line-and-binary (0.00s)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.905s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	0.112s
+TEST_EXIT=0
+BUILD_EXIT=0

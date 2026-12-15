@@ -1,0 +1,185 @@
+=== /tmp/rel018-upstream.log ===
+===== DESKTOP COMMANDER TEST RUNNER =====
+Starting test execution at 2026-12-15T04:58:03.660Z
+
+
+===== Running tests =====
+
+Found 12 test files:
+  - ./test-search-code-edge-cases.js
+  - ./test-search-code.js
+  - ./test-search-file-pattern.js
+  - ./test-search-files-file-pattern.js
+  - ./test-search-files-literal.js
+  - ./test-search-files.js
+  - ./test-search-hidden.js
+  - ./test-search-long-lines.js
+  - ./test-search-outcome.js
+  - ./test-search-stopped-not-failed.js
+  - ./test-search-timeout.js
+  - ./test-search-utf8-chunks.js
+
+
+Running test module: ./test-search-code-edge-cases.js
+Starting search functionality edge case tests...
+Setting up edge case tests...
+Testing empty and whitespace files...
+✓ Empty files test passed
+Testing very long lines...
+✓ Long lines test passed
+Testing special characters and Unicode...
+✓ Special characters test passed
+Testing binary files handling...
+✓ Binary files test passed
+Testing large file performance...
+✓ Large files test passed (124ms)
+Testing concurrent searches...
+✓ Concurrent searches test passed
+Testing very short timeout...
+✓ Very short timeout test passed
+Testing invalid file patterns...
+✓ Invalid file patterns test passed
+Testing zero max results...
+✓ Zero max results test passed
+Testing large context lines...
+✓ Large context lines test passed
+Testing path traversal security...
+✓ Path traversal security test passed
+Testing many small files...
+✓ Many small files test passed
+Testing filePattern with multiple values...
+✓ FilePattern with multiple values test passed
+✅ All search functionality edge case tests passed!
+✓ Test passed: ./test-search-code-edge-cases.js (2162ms)
+
+Running test module: ./test-search-code.js
+Starting search functionality tests...
+Setting up search code tests...
+✓ Setup complete: Test files created
+Testing basic search functionality...
+✓ Basic search test passed
+Testing case-sensitive search...
+✓ Case-sensitive search test passed
+Testing case-insensitive search...
+✓ Case-insensitive search test passed
+Testing file pattern filtering...
+✓ File pattern filtering test passed
+Testing maximum results limiting...
+✓ Max results limiting test passed
+Testing context lines functionality...
+✓ Context lines test passed
+Testing hidden files inclusion...
+✓ Include hidden files test passed
+Testing timeout functionality...
+✓ Timeout test passed
+Testing no matches found scenario...
+✓ No matches test passed
+Testing invalid path handling...
+✓ Invalid path test passed
+Testing invalid arguments handling...
+✓ Invalid arguments test passed
+Testing file search functionality...
+✓ File search test passed
+✅ All search functionality tests passed!
+Cleaning up search code tests...
+✓ Teardown complete: Test files removed and config restored
+✓ Test passed: ./test-search-code.js (1616ms)
+
+Running test module: ./test-search-file-pattern.js
+Testing which text, Excel and DOCX files a filePattern selects...
+✓ "!" leaves files out ("*.txt|*.xlsx|*.docx|!secret*"): text files notes, sub/deep; Excel/DOCX files notes, Shout, sub/deep
+✓ upper-case globs ("*.TXT|*.XLSX|*.DOCX"): text files Shout; Excel/DOCX files notes, secret, Shout, sub/deep
+✓ a glob with "/" matches the path below the search root ("sub/*.txt|sub/*.xlsx|sub/*.docx"): text files sub/deep; Excel/DOCX files sub/deep
+✓ a "!" glob with "/" leaves a directory's files out ("*.txt|*.xlsx|*.docx|!sub/*"): text files notes, secret; Excel/DOCX files notes, secret, Shout
+✓ a "!" glob that matches a directory leaves its files out ("*.txt|*.xlsx|*.docx|!sub"): text files notes, secret; Excel/DOCX files notes, secret, Shout
+✓ "[...]" and "?" ("[ns]????.txt|[ns]????.xlsx|[ns]????.docx"): text files notes; Excel/DOCX files notes, Shout
+✓ "{a,b}" ("{notes,Shout}.txt|{notes,Shout}.xlsx|{notes,Shout}.docx"): text files notes; Excel/DOCX files notes, Shout
+✓ exact file names ("notes.xlsx|notes.docx|notes.txt"): text files notes; Excel/DOCX files notes
+Testing a file given as the search path...
+✓ notes.txt, notes.xlsx and notes.docx, each given as the search path, are searched with "!*.tmp", "*.ts" and "!notes*"
+Testing a filePattern of only "!" alternatives...
+✓ "!secret*": the Excel search keeps notes.xlsx and leaves secret.xlsx out
+✅ filePattern tests passed
+✓ Test passed: ./test-search-file-pattern.js (3514ms)
+
+Running test module: ./test-search-files-file-pattern.js
+✓ file search "auth", filePattern "*.ts", ignoreCase true: auth.ts, sub/auth.ts
+✓ file search "auth", filePattern "!*.md", ignoreCase true: auth.ts, sub/auth.ts
+✓ file search "auth", filePattern "sub/*", ignoreCase true: sub/auth.md, sub/auth.ts
+✓ file search "auth", filePattern "*.md|*.txt", ignoreCase true: auth.md, sub/auth.md
+✓ file search "auth", filePattern "*.{md,txt}", ignoreCase true: auth.md, sub/auth.md
+
+=== /tmp/rel018-content-live.log ===
+=== RUN   TestREL018ContentDifferential
+=== RUN   TestREL018ContentDifferential/native
+=== RUN   TestREL018ContentDifferential/native/regex
+    search_content_test.go:79: 2 matching rows
+=== RUN   TestREL018ContentDifferential/native/case-sensitive
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/native/literal
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/native/alternatives
+    search_content_test.go:79: 3 matching rows
+=== RUN   TestREL018ContentDifferential/native/recursive-glob
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/native/single-file
+    search_content_test.go:79: 2 matching rows
+=== RUN   TestREL018ContentDifferential/native/long-line-and-binary
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/upstream
+    search_content_test.go:28: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestREL018ContentDifferential/upstream/regex
+    search_content_test.go:79: 2 matching rows
+=== RUN   TestREL018ContentDifferential/upstream/case-sensitive
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/upstream/literal
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/upstream/alternatives
+    search_content_test.go:79: 3 matching rows
+=== RUN   TestREL018ContentDifferential/upstream/recursive-glob
+    search_content_test.go:79: 1 matching rows
+=== RUN   TestREL018ContentDifferential/upstream/single-file
+    search_content_test.go:79: 2 matching rows
+=== RUN   TestREL018ContentDifferential/upstream/long-line-and-binary
+    search_content_test.go:79: 1 matching rows
+=== NAME  TestREL018ContentDifferential/upstream
+    differential_test.go:129: upstream stderr:
+--- PASS: TestREL018ContentDifferential (1.54s)
+    --- PASS: TestREL018ContentDifferential/native (0.02s)
+        --- PASS: TestREL018ContentDifferential/native/regex (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/case-sensitive (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/literal (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/alternatives (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/recursive-glob (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/single-file (0.00s)
+        --- PASS: TestREL018ContentDifferential/native/long-line-and-binary (0.00s)
+    --- PASS: TestREL018ContentDifferential/upstream (1.52s)
+        --- PASS: TestREL018ContentDifferential/upstream/regex (0.50s)
+        --- PASS: TestREL018ContentDifferential/upstream/case-sensitive (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/literal (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/alternatives (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/recursive-glob (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/single-file (0.06s)
+        --- PASS: TestREL018ContentDifferential/upstream/long-line-and-binary (0.06s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	2.145s
+
+=== /tmp/rel018-content-verify.log ===
+Darwin arm64
+go version go1.27.5 darwin/arm64
+2c1ea7215414918757aa5ceba481921cf0ee0a54
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	14.187s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	2.145s
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	1.599s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	3.096s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	13.250s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	9.948s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	3.876s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	4.485s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	4.214s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	16.791s
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	4.285s
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	11.306s
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	3.280s
