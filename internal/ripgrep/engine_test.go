@@ -61,8 +61,41 @@ func TestEmbeddedRipgrep(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, err := engine.Command(t.Context(), "--version").Output()
-	if err != nil || !strings.HasPrefix(string(version), "ripgrep 15.0.0 (rev 3a612f88b8)") {
+	// The pinned upstream Linux ARM64 package omits the Git revision
+	// from --version. Its exact identity is still fixed by the manifest.
+	want := "ripgrep 15.0.0 (rev 3a612f88b8)"
+	if runtime.GOOS == "linux" && runtime.GOARCH == "arm64" {
+		want = "ripgrep 15.0.0"
+	}
+	first, _, _ := strings.Cut(string(version), "\n")
+	if err != nil || strings.TrimSuffix(first, "\r") != want {
 		t.Fatalf("unexpected engine: %s %v", version, err)
+	}
+	// Verify the extracted executable as well as the embedded asset.
+	raw, err := os.ReadFile("assets/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Targets map[string]struct {
+			SHA256 string
+			Bytes  int64
+		}
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	asset, ok := manifest.Targets[runtime.GOOS+"/"+runtime.GOARCH]
+	if !ok {
+		t.Fatal("missing pinned platform asset")
+	}
+	executable, err := os.ReadFile(engine.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256(executable)
+	if int64(len(executable)) != asset.Bytes || hex.EncodeToString(hash[:]) != asset.SHA256 {
+		t.Fatal("extracted executable differs from pinned platform asset")
 	}
 	config := filepath.Join(dir, "rg-config")
 	if err := os.WriteFile(config, []byte("--files\n"), 0600); err != nil {
