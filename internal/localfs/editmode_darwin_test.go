@@ -33,7 +33,7 @@ func TestDarwinMetadataFailureKeepsOriginal(t *testing.T) {
 		// The real libc call must report the invalid descriptor, not panic,
 		// suppress the failure, or publish a file missing its metadata.
 		return copyDarwinMetadata(src, tmp)
-	}, func(w io.Writer) error {
+	}, nil, func(w io.Writer) error {
 		wrote = true
 		_, err := io.WriteString(w, "new")
 		return err

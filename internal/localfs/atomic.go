@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // A replacementCheck compares a newly created, still empty staging file
@@ -107,7 +108,13 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 	if err != nil {
 		return err
 	}
-	return stage(ctx, parent, base, old, edit, verify, func(w io.Writer) error {
+	var finalize replacementCheck
+	if edit && runtime.GOOS == "linux" {
+		// Keep incomplete Linux staging files private; apply ACLs and
+		// attributes only to the complete payload before publication.
+		finalize, verify = verify, nil
+	}
+	return stage(ctx, parent, base, old, edit, verify, finalize, func(w io.Writer) error {
 		_, err := w.Write(next)
 		return err
 	})
@@ -115,7 +122,7 @@ func (r *Roots) updateRegular(ctx context.Context, name string, limit int, edit 
 
 // Keep the staging entry and destination relative to the same open parent.
 // The link/rename is the commit point. Never replay on a later error.
-func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, edit bool, verify replacementCheck, write func(io.Writer) error) (err error) {
+func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, edit bool, verify, finalize replacementCheck, write func(io.Writer) error) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -135,6 +142,9 @@ func stage(ctx context.Context, parent *os.Root, base string, old fs.FileInfo, e
 	}
 	if err == nil {
 		err = write(f)
+	}
+	if err == nil && finalize != nil {
+		err = finalize(f)
 	}
 	if err == nil && edit {
 		err = prepareEditMode(f, old)

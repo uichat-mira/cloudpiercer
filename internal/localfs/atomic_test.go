@@ -26,7 +26,7 @@ func TestAtomicFailure(t *testing.T) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				t.Fatal(err)
 			}
-			err = stage(ctx, root, path, old, false, nil, func(w io.Writer) error {
+			err = stage(ctx, root, path, old, false, nil, nil, func(w io.Writer) error {
 				if _, err := w.Write([]byte("partial")); err != nil {
 					return err
 				}
@@ -73,7 +73,7 @@ func TestMetadataRefusalPrecedesPayload(t *testing.T) {
 			t.Fatal("staging file was not empty", err)
 		}
 		return errors.ErrUnsupported
-	}, func(w io.Writer) error {
+	}, nil, func(w io.Writer) error {
 		wrote = true
 		_, err := io.WriteString(w, "replacement")
 		return err

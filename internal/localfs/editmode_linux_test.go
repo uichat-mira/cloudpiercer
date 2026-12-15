@@ -6,8 +6,6 @@ import (
 	"io"
 	"os"
 	"testing"
-
-	"golang.org/x/sys/unix"
 )
 
 func TestAtomicModeFailure(t *testing.T) {
@@ -26,9 +24,9 @@ func TestAtomicModeFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cause := range []error{io.ErrShortWrite, context.Canceled, errors.ErrUnsupported} {
+	for _, cause := range []error{io.ErrShortWrite, context.Canceled, os.ErrClosed} {
 		ctx, cancel := context.WithCancel(t.Context())
-		err := stage(ctx, root, "target", old, true, nil, func(w io.Writer) error {
+		err := stage(ctx, root, "target", old, true, nil, nil, func(w io.Writer) error {
 			if _, err := w.Write([]byte("new")); err != nil {
 				return err
 			}
@@ -36,9 +34,9 @@ func TestAtomicModeFailure(t *testing.T) {
 			case context.Canceled:
 				cancel()
 				return nil
-			case errors.ErrUnsupported:
-				// Simulate metadata on the staging inode before permission copy.
-				return unix.Fsetxattr(int(w.(*os.File).Fd()), "user.rel017", []byte("fixture"), 0)
+			case os.ErrClosed:
+				// Real descriptor failure during metadata preparation.
+				return w.(*os.File).Close()
 			default:
 				return cause
 			}
@@ -60,5 +58,46 @@ func TestAtomicModeFailure(t *testing.T) {
 			t.Fatalf("temporary files: %v %v", entries, err)
 		}
 		t.Logf("%v: 0644 retained, original unchanged, no temporary file", cause)
+	}
+}
+
+// A failed native metadata copy must not publish the already staged payload.
+func TestLinuxMetadataFailureKeepsOriginal(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.WriteFile("before", []byte("original"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	old, err := root.Stat("before")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := root.OpenFile("before", os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := src.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = stage(t.Context(), root, "before", old, true, nil, func(tmp *os.File) error {
+		return copyLinuxEditMetadata(src, tmp, old)
+	}, func(w io.Writer) error { _, err := io.WriteString(w, "new"); return err })
+	if err == nil {
+		t.Fatal("invalid source descriptor accepted")
+	}
+	current, err := root.Stat("before")
+	if err != nil || !os.SameFile(old, current) {
+		t.Fatal("original replaced", err)
+	}
+	data, err := root.ReadFile("before")
+	if err != nil || string(data) != "original" {
+		t.Fatal(string(data), err)
+	}
+	entries, err := os.ReadDir(root.Name())
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
 	}
 }
