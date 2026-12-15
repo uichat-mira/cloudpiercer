@@ -112,6 +112,9 @@ func launchShell(ctx context.Context, cmd *exec.Cmd, size *pty.Winsize) (process
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
+	// libuv windowsHide with redirected stdio uses CREATE_NO_WINDOW.
+	// A hidden window alone still shares the parent's console code page.
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = childIn, childOut, childErr
 	if err := cmd.Start(); err != nil {
 		return fail(err)
