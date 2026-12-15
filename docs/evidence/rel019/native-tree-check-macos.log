@@ -1,0 +1,18 @@
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	4.753s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	1.379s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	1.668s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/ripgrep	(cached)
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	(cached)
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog/ptytest	8.065s

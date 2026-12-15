@@ -1,0 +1,155 @@
+=== RUN   TestNativeListProcesses
+    list_unix_test.go:33: native ps reports live session PID, command, CPU and memory
+--- PASS: TestNativeListProcesses (0.11s)
+=== RUN   TestListProcessesCanceled
+--- PASS: TestListProcessesCanceled (0.00s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.04s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.09s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestTreePeer
+    tree_unix_test.go:28: subprocess fixture only
+--- SKIP: TestTreePeer (0.00s)
+=== RUN   TestNativeProcessTree
+=== RUN   TestNativeProcessTree/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=31.219875ms, exit signal=SIGTERM
+=== RUN   TestNativeProcessTree/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.041870083s, exit signal=SIGKILL
+=== RUN   TestNativeProcessTree/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.083809958s, exit signal=SIGKILL
+--- PASS: TestNativeProcessTree (2.34s)
+    --- PASS: TestNativeProcessTree/deep-tree (0.10s)
+    --- PASS: TestNativeProcessTree/ignores-term (1.10s)
+    --- PASS: TestNativeProcessTree/spawns-during-grace (1.14s)
+=== RUN   TestDCProcessTreeFixture
+=== RUN   TestDCProcessTreeFixture/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=28.5525ms, exit signal=SIGTERM
+=== RUN   TestDCProcessTreeFixture/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.161362875s, exit signal=SIGKILL
+=== RUN   TestDCProcessTreeFixture/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.111082458s, exit signal=SIGKILL
+--- PASS: TestDCProcessTreeFixture (2.98s)
+    --- PASS: TestDCProcessTreeFixture/deep-tree (0.28s)
+    --- PASS: TestDCProcessTreeFixture/ignores-term (1.37s)
+    --- PASS: TestDCProcessTreeFixture/spawns-during-grace (1.30s)
+=== RUN   TestNaturalSignalExit
+--- PASS: TestNaturalSignalExit (0.01s)
+=== RUN   TestStopSignalExit
+--- PASS: TestStopSignalExit (0.04s)
+=== RUN   TestNativeListProcesses
+    list_unix_test.go:33: native ps reports live session PID, command, CPU and memory
+--- PASS: TestNativeListProcesses (0.07s)
+=== RUN   TestListProcessesCanceled
+--- PASS: TestListProcessesCanceled (0.00s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.04s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.09s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestTreePeer
+    tree_unix_test.go:28: subprocess fixture only
+--- SKIP: TestTreePeer (0.00s)
+=== RUN   TestNativeProcessTree
+=== RUN   TestNativeProcessTree/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=33.616667ms, exit signal=SIGTERM
+=== RUN   TestNativeProcessTree/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.1141985s, exit signal=SIGKILL
+=== RUN   TestNativeProcessTree/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.326428667s, exit signal=SIGKILL
+--- PASS: TestNativeProcessTree (2.71s)
+    --- PASS: TestNativeProcessTree/deep-tree (0.11s)
+    --- PASS: TestNativeProcessTree/ignores-term (1.17s)
+    --- PASS: TestNativeProcessTree/spawns-during-grace (1.43s)
+=== RUN   TestDCProcessTreeFixture
+=== RUN   TestDCProcessTreeFixture/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=69.99775ms, exit signal=SIGTERM
+=== RUN   TestDCProcessTreeFixture/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.040148834s, exit signal=SIGKILL
+=== RUN   TestDCProcessTreeFixture/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.066280667s, exit signal=SIGKILL
+--- PASS: TestDCProcessTreeFixture (2.83s)
+    --- PASS: TestDCProcessTreeFixture/deep-tree (0.35s)
+    --- PASS: TestDCProcessTreeFixture/ignores-term (1.22s)
+    --- PASS: TestDCProcessTreeFixture/spawns-during-grace (1.22s)
+=== RUN   TestNaturalSignalExit
+--- PASS: TestNaturalSignalExit (0.01s)
+=== RUN   TestStopSignalExit
+--- PASS: TestStopSignalExit (0.04s)
+=== RUN   TestNativeListProcesses
+    list_unix_test.go:33: native ps reports live session PID, command, CPU and memory
+--- PASS: TestNativeListProcesses (0.07s)
+=== RUN   TestListProcessesCanceled
+--- PASS: TestListProcessesCanceled (0.00s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.04s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.02s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.09s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestTreePeer
+    tree_unix_test.go:28: subprocess fixture only
+--- SKIP: TestTreePeer (0.00s)
+=== RUN   TestNativeProcessTree
+=== RUN   TestNativeProcessTree/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=32.4915ms, exit signal=SIGTERM
+=== RUN   TestNativeProcessTree/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.096346875s, exit signal=SIGKILL
+=== RUN   TestNativeProcessTree/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.058215458s, exit signal=SIGKILL
+--- PASS: TestNativeProcessTree (2.40s)
+    --- PASS: TestNativeProcessTree/deep-tree (0.11s)
+    --- PASS: TestNativeProcessTree/ignores-term (1.16s)
+    --- PASS: TestNativeProcessTree/spawns-during-grace (1.12s)
+=== RUN   TestDCProcessTreeFixture
+=== RUN   TestDCProcessTreeFixture/deep-tree
+    tree_unix_test.go:253: real OS tree gone: 4 observed fixture entries, elapsed=33.6995ms, exit signal=SIGTERM
+=== RUN   TestDCProcessTreeFixture/ignores-term
+    tree_unix_test.go:253: real OS tree gone: 3 observed fixture entries, elapsed=1.043128417s, exit signal=SIGKILL
+=== RUN   TestDCProcessTreeFixture/spawns-during-grace
+    tree_unix_test.go:253: real OS tree gone: 7 observed fixture entries, elapsed=1.067137875s, exit signal=SIGKILL
+--- PASS: TestDCProcessTreeFixture (2.65s)
+    --- PASS: TestDCProcessTreeFixture/deep-tree (0.21s)
+    --- PASS: TestDCProcessTreeFixture/ignores-term (1.19s)
+    --- PASS: TestDCProcessTreeFixture/spawns-during-grace (1.21s)
+=== RUN   TestNaturalSignalExit
+--- PASS: TestNaturalSignalExit (0.01s)
+=== RUN   TestStopSignalExit
+--- PASS: TestStopSignalExit (0.03s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	18.925s
