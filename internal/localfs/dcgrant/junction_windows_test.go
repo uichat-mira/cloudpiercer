@@ -221,6 +221,9 @@ func TestWindowsMoveJunctionEntry(t *testing.T) {
 	f := newGrantFixture(t)
 	root, archive := filepath.Join(f.base, "workspace"), filepath.Join(f.base, "archive")
 	f.cfg.Tools = []string{"move_file"}
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	seed(t, root, "sub/note.txt", "unchanged")
 	f.junction(t, "workspace/reference", "workspace/sub")
 	g, err := f.prepare(t, root, archive)

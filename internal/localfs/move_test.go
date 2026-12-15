@@ -158,7 +158,8 @@ func TestMoveRealCrossVolume(t *testing.T) {
 		}
 	}
 	stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := a.Chtimes("tree/nested/file", stamp, stamp); err != nil {
+	accessed := stamp.Add(-time.Hour)
+	if err := a.Chtimes("tree/nested/file", accessed, stamp); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"probe", "tree"} {
@@ -177,11 +178,15 @@ func TestMoveRealCrossVolume(t *testing.T) {
 			}
 		}
 	}
+	info, _, actualAccess, err := metadata(b, "tree/nested/file")
+	if err != nil || !info.ModTime().Equal(stamp) || !actualAccess.Equal(accessed) {
+		t.Fatalf("copied timestamp mismatch: %v / %v / %v", info, actualAccess, err)
+	}
 	data, err := b.ReadFile("tree/nested/file")
 	if err != nil || string(data) != "\x00\xff\n" {
 		t.Fatal(data, err)
 	}
-	info, err := b.Stat("tree/nested/file")
+	info, err = b.Stat("tree/nested/file")
 	if err != nil || !info.ModTime().Equal(stamp) {
 		t.Fatal(info, err)
 	}

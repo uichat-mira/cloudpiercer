@@ -137,6 +137,14 @@ func copyMoveEntry(ctx context.Context, src *os.Root, from string, dst *os.Root,
 		}
 		return dst.Symlink(target, to)
 	case info.IsDir():
+		current, _, accessed, err := metadata(src, from)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(info, current) {
+			return fs.ErrInvalid
+		}
+
 		if err := dst.Mkdir(to, 0700); err != nil {
 			return err
 		}
@@ -164,8 +172,16 @@ func copyMoveEntry(ctx context.Context, src *os.Root, from string, dst *os.Root,
 		if err := dst.Chmod(to, info.Mode().Perm()); err != nil {
 			return err
 		}
-		return dst.Chtimes(to, info.ModTime(), info.ModTime())
+		return dst.Chtimes(to, accessed, info.ModTime())
 	case info.Mode().IsRegular():
+		current, _, accessed, err := metadata(src, from)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(info, current) {
+			return fs.ErrInvalid
+		}
+
 		f, err := src.OpenFile(from, regularFlags|os.O_RDONLY, 0)
 		if err != nil {
 			return err
@@ -199,7 +215,7 @@ func copyMoveEntry(ctx context.Context, src *os.Root, from string, dst *os.Root,
 		if err = errors.Join(err, out.Close()); err != nil {
 			return err
 		}
-		return dst.Chtimes(to, info.ModTime(), info.ModTime())
+		return dst.Chtimes(to, accessed, info.ModTime())
 	default:
 		return errors.ErrUnsupported
 	}
