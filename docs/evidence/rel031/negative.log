@@ -1,0 +1,12 @@
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/native
+=== RUN   TestSharedDifferential/native/file-page
+    differential_test.go:196: read_file raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank next"}],"resultType":"complete"}
+    differential_test.go:196: read_file page: got "[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank next", want "[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank nextWRONG_EXPECTATION"
+--- FAIL: TestSharedDifferential (0.01s)
+    --- FAIL: TestSharedDifferential/native (0.01s)
+        --- FAIL: TestSharedDifferential/native/file-page (0.00s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	0.702s
+FAIL
+NEGATIVE_EXIT_NONZERO

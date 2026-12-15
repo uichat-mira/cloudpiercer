@@ -1,0 +1,23 @@
+Darwin arm64
+go version go1.27.5 darwin/arm64
+v26.13.1
+91fc31d9d0a70270ef0ce43367615effb89e29cd
+d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	16.501s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	6.017s
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	3.026s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	7.054s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	12.079s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	12.582s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	7.738s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	8.606s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	6.842s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	16.854s
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	4.040s
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	9.004s
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	1.708s
+
+Verification chain exit=0 (go mod verify, go vet, race, CGO_ENABLED=0 build).
+27c4a6842c0071ee6e33382c8efcf61d7002b42dd259d9332f1b762a67fc459f  internal/localprovider/differential_test.go

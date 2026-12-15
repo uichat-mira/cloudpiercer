@@ -1,0 +1,27 @@
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/upstream
+    differential_test.go:39: oracle git [rev-parse HEAD]: exit status 128: fatal: cannot change to '/nonexistent/cp-oracle': No such file or directory
+--- FAIL: TestSharedDifferential (0.35s)
+    --- FAIL: TestSharedDifferential/upstream (0.35s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.130s
+FAIL
+MISSING_EXIT_NONZERO
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/upstream
+    differential_test.go:39: oracle commit 91fc31d9d0a70270ef0ce43367615effb89e29cd, want d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b
+--- FAIL: TestSharedDifferential (0.36s)
+    --- FAIL: TestSharedDifferential/upstream (0.36s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.428s
+FAIL
+WRONG_COMMIT_EXIT_NONZERO
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/upstream
+    differential_test.go:39: oracle Node unavailable: exec: "/nonexistent/node": stat /nonexistent/node: no such file or directory
+--- FAIL: TestSharedDifferential (0.00s)
+    --- FAIL: TestSharedDifferential/upstream (0.00s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.240s
+FAIL
+MISSING_NODE_EXIT_NONZERO
