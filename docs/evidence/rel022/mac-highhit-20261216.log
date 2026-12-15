@@ -1,0 +1,27 @@
+highhit-1-native.log
+    search_resources_test.go:69: backend=native count=200000 elapsed=4.08909025s test_process_heap_before=1031560 after=1173200 delta=141640
+    search_resources_test.go:87: native retained_disk_bytes=19088895 bytes_per_match=95.44
+PASS
+            26722304  maximum resident set size
+highhit-1-upstream.log
+    search_resources_test.go:69: backend=upstream count=200000 elapsed=843.91825ms test_process_heap_before=963056 after=1050872 delta=87816
+PASS
+           222887936  maximum resident set size
+highhit-2-native.log
+    search_resources_test.go:69: backend=native count=200000 elapsed=1.506776708s test_process_heap_before=1036928 after=1172248 delta=135320
+    search_resources_test.go:87: native retained_disk_bytes=19088895 bytes_per_match=95.44
+PASS
+            26836992  maximum resident set size
+highhit-2-upstream.log
+    search_resources_test.go:69: backend=upstream count=200000 elapsed=670.779833ms test_process_heap_before=983232 after=1050528 delta=67296
+PASS
+           216875008  maximum resident set size
+highhit-3-native.log
+    search_resources_test.go:69: backend=native count=200000 elapsed=1.535125584s test_process_heap_before=1031384 after=1166696 delta=135312
+    search_resources_test.go:87: native retained_disk_bytes=19088895 bytes_per_match=95.44
+PASS
+            26443776  maximum resident set size
+highhit-3-upstream.log
+    search_resources_test.go:69: backend=upstream count=200000 elapsed=674.9725ms test_process_heap_before=964648 after=1047520 delta=82872
+PASS
+           224165888  maximum resident set size
