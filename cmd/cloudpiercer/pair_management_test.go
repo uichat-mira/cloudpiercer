@@ -257,6 +257,12 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "OAUTH_REAUTH_REQUIRED"}})
 				return
 			}
+		case "/v1/oauth/application-session/profile":
+			if !active.Load() || r.Header.Get("Authorization") != "Bearer "+token {
+				w.WriteHeader(401)
+				return
+			}
+			identity = map[string]any{"subject": identity["subject"], "preferred_username": "display-" + subject.Load().(string)}
 		case "/v1/oauth/application-session/services":
 			if !active.Load() || r.Header.Get("Authorization") != "Bearer "+token {
 				w.WriteHeader(401)
@@ -302,7 +308,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 	}
 	p.queue = q
 	mux := http.NewServeMux()
-	app.EnableManagementUI(p.hasManagementSession)
+	app.EnableManagementUI(p.managementAccount)
 	app.Register(mux)
 	p.register(mux)
 	ownerDir := t.TempDir()
@@ -456,7 +462,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			t.Fatalf("public session %s: %d", path, w.Code)
 		}
 	}
-	if w := request("GET", "/pair/settings", nil, connectionCookie, false); w.Code != 200 || strings.Contains(w.Body.String(), ">account-owner<") || !strings.Contains(w.Body.String(), "管理 Mira ID") {
+	if w := request("GET", "/pair/settings", nil, connectionCookie, false); w.Code != 200 || strings.Contains(w.Body.String(), ">account-owner<") || !strings.Contains(w.Body.String(), "管理 Mira ID") || !strings.Contains(w.Body.String(), "display-account-owner") {
 		t.Fatal("settings profile boundary", w.Code)
 	}
 	if w := request("GET", "/pair/connection", nil, connectionCookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "MCP 接入") || strings.Contains(w.Body.String(), ">win<") {

@@ -42,7 +42,7 @@ type Application struct {
 	appID, origin, authOrigin string
 	revision                  int64
 	managementUI              bool
-	managementSession         func(*http.Request) bool
+	managementSession         func(*http.Request) string
 	secret                    [32]byte
 	registrationFile          string
 	registrationMu            sync.Mutex
@@ -96,7 +96,7 @@ func randomValue() string {
 }
 
 // EnableManagementUI is called once at startup when pairing is configured.
-func (a *Application) EnableManagementUI(session func(*http.Request) bool) {
+func (a *Application) EnableManagementUI(session func(*http.Request) string) {
 	a.managementUI = true
 	a.managementSession = session
 }
@@ -155,7 +155,12 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ManifestPath:
 		jsonReply(w, a.manifest(), 200)
 	case "/":
-		webui.Render(w, http.StatusOK, webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp", AuthOrigin: a.authOrigin, SignedIn: a.managementSession != nil && a.managementSession(r)})
+		data := webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp", AuthOrigin: a.authOrigin}
+		if a.managementSession != nil {
+			data.Account = a.managementSession(r)
+			data.SignedIn = data.Account != ""
+		}
+		webui.Render(w, http.StatusOK, data)
 	case StartPath:
 		a.start(w, r)
 	case CallbackPath:

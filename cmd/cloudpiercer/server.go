@@ -178,7 +178,7 @@ func server(ctx context.Context, args []string) error {
 		pairingAPI.ownerUI = instanceOwner != nil
 		pairingAPI.register(mux)
 		if application != nil {
-			application.EnableManagementUI(pairingAPI.hasManagementSession)
+			application.EnableManagementUI(pairingAPI.managementAccount)
 		} else {
 			webui.Register(mux, webui.Page{Managed: true, OwnerEnabled: instanceOwner != nil}, nil)
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

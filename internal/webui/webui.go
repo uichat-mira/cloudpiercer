@@ -90,7 +90,7 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	_, _ = w.Write(body.Bytes())
 }
 
-func Register(mux *http.ServeMux, public Page, session func(*http.Request) bool) {
+func Register(mux *http.ServeMux, public Page, session func(*http.Request) string) {
 	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -99,7 +99,8 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) bool)
 		}
 		data := public
 		if session != nil {
-			data.SignedIn = session(r)
+			data.Account = session(r)
+			data.SignedIn = data.Account != ""
 		}
 		data.View, data.Title = "download", "下载客户端"
 		Render(w, http.StatusOK, data)
@@ -113,7 +114,8 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) bool)
 		}
 		data := public
 		if session != nil {
-			data.SignedIn = session(r)
+			data.Account = session(r)
+			data.SignedIn = data.Account != ""
 		}
 		data.View, data.Title = "guide", "连接方法"
 		Render(w, http.StatusOK, data)
@@ -127,7 +129,8 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) bool)
 		}
 		data := public
 		if session != nil {
-			data.SignedIn = session(r)
+			data.Account = session(r)
+			data.SignedIn = data.Account != ""
 		}
 		data.View, data.Title = "self-host", "私有化部署"
 		Render(w, http.StatusOK, data)

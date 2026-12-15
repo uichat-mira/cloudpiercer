@@ -29,7 +29,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
       assert.equal(new URL(page.url()).pathname,"/pair/verify");
       await checkLayout();
-      assert.equal((await page.content()).includes("Mira ID："+account),false);
+      assert.equal(await page.locator(".acct__name").textContent(),"display-"+account);
       if(account==="browser-owner"){
         assert.equal(await page.locator("#devices .status.online").count(),1);
         assert.equal(await page.getByText("离线",{exact:true}).count(),1);
@@ -48,6 +48,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         await page.goto(origin+route); await checkLayout();
         assert.equal(await page.locator(".pubnav__actions").getByRole("link",{name:"登录",exact:true}).count(),0);
         await page.locator(".pubnav__actions").getByRole("button",{name:"退出",exact:true}).waitFor();
+        assert.equal(await page.locator(".pub-account-name").textContent(),"display-"+account);
       }
       await page.locator(".pubnav__actions").getByRole("link",{name:"我的设备",exact:true}).click();
       await page.getByRole("heading",{name:"我的设备",exact:true}).waitFor();
@@ -78,6 +79,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await checkLayout();
       assert.deepEqual(await rect(".settings"),connectionRect);
       await page.getByRole("link",{name:"管理 Mira ID"}).waitFor();
+      assert.equal(await page.locator(".settings").getByText("display-"+account,{exact:true}).count(),1);
       await page.screenshot({path:out+"/hosted-settings-"+width+".png",fullPage:true});
       await page.getByRole("link",{name:"授权",exact:true}).click();
       await checkLayout();

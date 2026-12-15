@@ -150,4 +150,4 @@ browser tests use ephemeral listeners and execute their assertions normally.
 
 ## REL-032 / REL-033
 
-公共产品页复用已验证的本地会话呈现登录状态、账户设置和退出，不改变会话有效期或授权。MID 开放应用 V1 暂无用户名和头像资料合同，因此只展示真实已连接状态，不显示 UUID；完整账户资料等待 MID 权威接口。账户中心使用 MID /account。后台四页共享宽版容器，MCP 接入单页提供服务地址、OAuth 配置弹窗和既有令牌/关联服务管理入口。
+公共产品页复用已验证的本地会话呈现登录状态、账户设置和退出，不改变会话有效期或授权。登录时通过 MID OPS-063 的 application-session/profile 读取权威用户名并校验 subject，随既有本地会话缓存；不保留 MID access token，不显示 UUID。资料读取失败显式提示重试。MID 尚无独立昵称或头像数据。账户中心使用 MID /account。后台四页共享宽版容器，MCP 接入单页提供服务地址、OAuth 配置弹窗和既有令牌/关联服务管理入口。
