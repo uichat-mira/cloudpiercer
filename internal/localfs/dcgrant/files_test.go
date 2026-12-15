@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -271,16 +270,31 @@ func TestMoveScope(t *testing.T) {
 	checkState(t, outside, fileCase{State: map[string]*string{"other": new("there")}})
 	archive := filepath.Join(filepath.Dir(root), "archive")
 	_, err := g.MoveFile(t.Context(), "note", filepath.Join(archive, "new"))
-	if runtime.GOOS == "windows" {
-		if !errors.Is(err, errors.ErrUnsupported) {
-			t.Fatal(err)
-		}
-		checkState(t, root, fileCase{State: map[string]*string{"note": new("here")}})
-	} else {
-		if err != nil {
-			t.Fatal(err)
-		}
-		checkState(t, root, fileCase{State: map[string]*string{"note": nil}})
-		checkState(t, archive, fileCase{State: map[string]*string{"new": new("here")}})
+	if err != nil {
+		t.Fatal(err)
 	}
+	checkState(t, root, fileCase{State: map[string]*string{"note": nil}})
+	checkState(t, archive, fileCase{State: map[string]*string{"new": new("here")}})
+	// A same-volume rename between two directories of one grant also
+	// preserves the original file identity when replacing a regular file.
+	seed(t, root, "existing", "old")
+	// File.Stat reads identity from the open handle on Windows; path Stat
+	// can defer reading the file ID until after the old path has moved.
+	f, err := os.Open(filepath.Join(archive, "new"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, statErr := f.Stat()
+	if err := errors.Join(statErr, f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.MoveFile(t.Context(), filepath.Join(archive, "new"), "existing"); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := os.Stat(filepath.Join(root, "existing"))
+	if err != nil || !os.SameFile(original, moved) {
+		t.Fatal("move must rename, not copy/delete", err)
+	}
+	checkState(t, root, fileCase{State: map[string]*string{"existing": new("here")}})
+	checkState(t, archive, fileCase{State: map[string]*string{"new": nil}})
 }
