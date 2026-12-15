@@ -48,6 +48,18 @@ jobs:
           path: dist/server-image.tar
           if-no-files-found: error
           retention-days: 3
+  beta-windows:
+    name: Beta Windows native filesystem
+    if: github.ref == 'refs/heads/beta'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Run native filesystem and grant tests
+        run: go test -count=1 -v ./internal/localfs/... ./internal/dc
   publish:
     name: Publish verified dev candidate to GHCR
     needs: [check]

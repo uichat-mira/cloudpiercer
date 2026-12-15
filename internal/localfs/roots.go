@@ -57,10 +57,10 @@ func New(dirs []*os.Root, home string, configured ...string) (*Roots, error) {
 			return nil, fs.ErrInvalid
 		}
 		if len(configured) != 0 && configured[i] != name {
-			// Only grant setup can supply a junction spelling. Verify its
+			// Only grant setup can supply a configured alias. Verify its
 			// identity here and route both spellings through the same handle.
 			alias := configured[i]
-			if runtime.GOOS != "windows" || !ordinaryWindowsPath(alias) || !filepath.IsAbs(alias) ||
+			if (runtime.GOOS == "windows" && !ordinaryWindowsPath(alias)) || !filepath.IsAbs(alias) ||
 				filepath.Clean(alias) != alias || filepath.Dir(alias) == alias {
 				return nil, fs.ErrPermission
 			}

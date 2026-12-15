@@ -1,0 +1,32 @@
+# REL-015 · 原生路径与授权复验（2026-12-15）
+
+合同：[REL-015](https://github.com/uichat-mira/cloudpiercer/issues/9)，[二期基准](../rel014/README.md)，[公共差分](../rel031/README.md)。固定上游 [DC v0.3.5 / d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b](https://github.com/wonderwhy-er/DesktopCommanderMCP/tree/d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b)，[MIT 许可](../rel016/LICENSE)。不承担 DC 尚未解决的缺陷；本轮只修已复现的 Go 移植差异。
+
+## 实际证据
+
+通过穿云 pilot 操作 Mac Darwin arm64，Go 1.27.5、Node 26.13.1，独立工作区。起点远端 beta d7227565a97774614385811cbb454501d54180e3，Mac 本地等价 Git tree cebda91fb03fb029f04f5a5ee7fe249076aa2c24（本地提交 9ac1ea22167b2e637712b8c26123d81028aeec52）。
+
+- 原版 runner 五模块：test-allowed-directories.js、test-allowed-directories-symlink.js、test-symlink-security.js、test-home-directory.js、test-temp-dir.js，5 passed / 0 failed / 0 skipped checks。独立 HOME、关闭遥测、局部无服务 flag URL。[原版实跑](macos-upstream.log)。
+- 既有 Go 路径、grant、文件/编辑/搜索共享接口测试实际通过。原版允许用已授权目录的 link spelling 和真实路径访问，而 Go 丢失 Unix 配置别名；新增 TestConfiguredUnixRootAlias 修复前明确失败（[复现](macos-before.log)）。
+- LoadWithRoots 保留经过校验的配置名称，localfs.New 检查 alias 与 pinned handle 是同一对象，再绑定同一 handle。原有 Load（一期默认路径）仍规范化目录；不放宽 grant、不改 DC。复验原名称、真实路径、相对路径读、新建和事后 retarget 不扩大授权。
+- TestUnixLinkEscape 取上游链接逃逸场景：绝对/相对外链、遍历、写入外部、凭据目录的配置别名均拒绝，外部原件不变。[两项新测试及既有相关测试](macos-target.log)。
+- 全仓 go mod verify、go vet ./...、go test -race -count=1 ./...、CGO_ENABLED=0 go build ./cmd/cloudpiercer、REL-031 实时差分均实际退出 0。[完整回归](macos-verification.log)。日志中仅替换宿主 HOME 前缀；不把 opt-in 一期 E2E 或跨平台测试宣称通过。
+
+## 未完成的行为与环境
+
+- **原版已解决、Go 尚未等价**：上游 test-symlink-security.js 的内部绝对链接与内部 dangling link 校验通过；Go os.Root 明确不跟随绝对符号链接，即使目标在授权根内。临时 Go overlay 在 TestUnixLinkEscape 加入根内绝对文件链接读取断言，真实返回 unsupported operation，退出 1（[证据](macos-absolute-link-gap.log)）。未把失败断言改为通过标准。内部绝对 dangling link 的实际写行为未验，不从 validatePath 的绿灯推断写语义。此差异不适用上游未解决问题的豁免，仍需验证兼容方案，同时保留绑定对象及 TOCTOU 边界。未采用不受 Root 约束的路径重开、未新造通用解析器。
+- 既有相对链接和已配置的根别名可用，Go 的文件授权始终来自真实显式 grant；原版 unrestricted root、空 allowedDirectories 的语义不替换穿云既定保护路径/显式授权合同；原版 HOME 测试不证明 Go 支持任意宿主 HOME。
+- Windows 设备通过穿云在线，Node 22.23.3 和 Git 可用；Go 不在 PATH，检查常见路径未发现。独立 E:\tomz\cloudpiercer-rel015-beta 目录尝试克隆当前 beta，GitHub:443 连接失败，未下载/安装 Go，未修改系统环境。没有实际工作机 Go 测试结果。
+- 为消除 Windows 编译即通过的误判，现有 beta CI 新增 Windows 原生 filesystem/grant 测试 job，仍仅 dev 发布、prod 部署。需查看真实 job 结果和跳过项；托管 Windows 不等于 Tomz 的 Windows 真机。Termux 离线，本轮未测。
+
+## 复跑入口
+
+```sh
+# 原版在固定、干净且已构建的独立 checkout 运行
+env DESKTOP_COMMANDER_DISABLE_TELEMETRY=1 DC_FLAG_URL=http://127.0.0.1:9/ node test/run-all-tests.js --no-build --out /tmp/rel015-results test-allowed-directories.js test-allowed-directories-symlink.js test-symlink-security.js test-home-directory.js test-temp-dir.js
+# Go 仓库根
+go test -race -count=1 -v -run '^(TestConfiguredUnixRootAlias|TestUnixLinkEscape|TestPortableGrantBoundaries|TestPortableGrantRoundTrip|TestPrepare)$' ./internal/localfs/dcgrant
+go test -count=1 -v ./internal/localfs/... ./internal/dc
+```
+
+证据仅支持本轮修复与已执行的测试层次。REL-015 未最终验收或关闭，未操作生产。

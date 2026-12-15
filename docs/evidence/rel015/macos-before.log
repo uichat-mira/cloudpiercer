@@ -1,0 +1,6 @@
+=== RUN   TestConfiguredUnixRootAlias
+    prepare_test.go:156: configured alias read "<HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/TestConfiguredUnixRootAlias98801749/001/granted/input.txt": "", permission denied
+--- FAIL: TestConfiguredUnixRootAlias (0.00s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	1.248s
+FAIL

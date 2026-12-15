@@ -1,0 +1,6 @@
+=== RUN   TestUnixLinkEscape
+    prepare_test.go:236: upstream-supported absolute in-root link: "", unsupported operation
+--- FAIL: TestUnixLinkEscape (0.01s)
+FAIL
+FAIL	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	0.666s
+FAIL

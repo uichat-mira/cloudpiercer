@@ -62,10 +62,10 @@ func within(root, path string) bool {
 }
 
 func Load(path string, protected ...string) (Config, error) {
-	return load(path, os.Stat, protected...)
+	return load(path, os.Stat, nil, protected...)
 }
 
-func load(path string, statAllowed func(string) (os.FileInfo, error), protected ...string) (Config, error) {
+func load(path string, statAllowed func(string) (os.FileInfo, error), configured *[]string, protected ...string) (Config, error) {
 	var cfg Config
 	if !filepath.IsAbs(path) {
 		return cfg, errors.New("absolute dc-config required")
@@ -89,6 +89,9 @@ func load(path string, statAllowed func(string) (os.FileInfo, error), protected 
 	}
 	if err := d.Decode(new(any)); err != io.EOF {
 		return cfg, errors.New("unexpected trailing DC config")
+	}
+	if configured != nil {
+		*configured = slices.Clone(cfg.AllowedDirectories)
 	}
 	if err := cfg.validateWithStat(statAllowed, append(protected, path)...); err != nil {
 		return Config{}, err

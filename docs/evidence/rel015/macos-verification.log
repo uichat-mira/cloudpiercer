@@ -1,0 +1,60 @@
+Darwin arm64
+go version go1.27.5 darwin/arm64
+9ac1ea22167b2e637712b8c26123d81028aeec52
+all modules verified
+ok  	github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer	13.795s
+ok  	github.com/uichat-mira/cloudpiercer/internal/dc	1.634s
+ok  	github.com/uichat-mira/cloudpiercer/internal/gateway	2.675s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs	3.204s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localfs/dcgrant	8.602s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	9.111s
+ok  	github.com/uichat-mira/cloudpiercer/internal/localsession	4.447s
+ok  	github.com/uichat-mira/cloudpiercer/internal/mid	5.155s
+ok  	github.com/uichat-mira/cloudpiercer/internal/outputlog	4.373s
+ok  	github.com/uichat-mira/cloudpiercer/internal/owner	15.913s
+ok  	github.com/uichat-mira/cloudpiercer/internal/pairing	3.954s
+?   	github.com/uichat-mira/cloudpiercer/internal/secretfile	[no test files]
+ok  	github.com/uichat-mira/cloudpiercer/internal/transport	11.803s
+ok  	github.com/uichat-mira/cloudpiercer/internal/webui	2.929s
+=== RUN   TestSharedDifferential
+=== RUN   TestSharedDifferential/native
+=== RUN   TestSharedDifferential/native/file-page
+    differential_test.go:196: read_file raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank next"}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/edit
+=== RUN   TestSharedDifferential/native/edit/exact
+    differential_test.go:237: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"[Reading 5 lines from start (total: 5 lines, 0 remaining)]\n\nFirst line with LF\nSecond line with LF\nREPLACED LINE WITH LF\nFourth line with LF\nFifth line with LF"}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/edit/ambiguous-refusal
+    differential_test.go:237: edit_block raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Expected 1 occurrences but found 4 in multiple_occurrences.txt. Double check and make sure you understand all occurencies and if you want to replace all 4 occurrences, set expected_replacements to 4. If there are many occurrancies and you want to change some of them and keep the rest. Do it one by one, by adding more lines around each occurrence.If you want to replace a specific occurrence, make your search string more unique by adding more lines around search string."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/native/search
+    differential_test.go:274: start_search raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Started content search session: search_PIAGFEZJZIX72P6HMMV2WNN34Z\nStatus: COMPLETED\nTotal results: 2 matches\n\nInitial results:\n📄 notes.txt:2 - needle\n📄 visible/plain.txt:1 - needle\n\n✅ Search completed."}],"resultType":"complete"}
+    differential_test.go:283: get_more_search_results raw result: {"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"cloudpiercer-local","version":"0.0.1"}},"content":[{"type":"text","text":"Search session: search_PIAGFEZJZIX72P6HMMV2WNN34Z\nStatus: COMPLETED\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 notes.txt:2 - needle\n📄 visible/plain.txt:1 - needle\n\n✅ Search completed."}],"resultType":"complete"}
+=== RUN   TestSharedDifferential/upstream
+    differential_test.go:39: live DC d8a8b1198ce7de0928b6865e92a7c0ea37ba4f6b, Node <HOST_HOME>/.local/share/fnm/node-versions/v26.13.1/installation/bin/node
+=== RUN   TestSharedDifferential/upstream/file-page
+    differential_test.go:196: read_file raw result: {"content":[{"type":"text","text":"[Reading 2 lines from line 2 (total: 6 lines, 2 remaining)]\n\ncr\nblank next"}]}
+=== RUN   TestSharedDifferential/upstream/edit
+=== RUN   TestSharedDifferential/upstream/edit/exact
+    differential_test.go:237: edit_block raw result: {"content":[{"type":"text","text":"[Reading 5 lines from start (total: 5 lines, 0 remaining)]\n\nFirst line with LF\nSecond line with LF\nREPLACED LINE WITH LF\nFourth line with LF\nFifth line with LF"}]}
+=== RUN   TestSharedDifferential/upstream/edit/ambiguous-refusal
+    differential_test.go:237: edit_block raw result: {"content":[{"type":"text","text":"Expected 1 occurrences but found 4 in multiple_occurrences.txt. Double check and make sure you understand all occurencies and if you want to replace all 4 occurrences, set expected_replacements to 4. If there are many occurrancies and you want to change some of them and keep the rest. Do it one by one, by adding more lines around each occurrence.If you want to replace a specific occurrence, make your search string more unique by adding more lines around search string."}]}
+=== RUN   TestSharedDifferential/upstream/search
+    differential_test.go:274: start_search raw result: {"content":[{"type":"text","text":"Started content search session: search_1_1797298892138\nPattern: \"needle\"\nPath: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/TestSharedDifferentialupstream2261459015/001/work\nStatus: RUNNING\nRuntime: 41ms\nTotal results: 0 matches\n\n\n🔄 Search in progress. Use get_more_search_results to get more results."}]}
+    differential_test.go:283: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797298892138\nStatus: IN PROGRESS\nRuntime: 0s\nTotal results: 0 matches\n\nStill running: 0 results so far, none at offset 0 yet."}]}
+    differential_test.go:283: get_more_search_results raw result: {"content":[{"type":"text","text":"Search session: search_1_1797298892138\nStatus: COMPLETED\nRuntime: 0s\nTotal results: 2 matches\nShowing results 0-1\n\nResults:\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/TestSharedDifferentialupstream2261459015/001/work/notes.txt:2 - needle\n📄 <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/TestSharedDifferentialupstream2261459015/001/work/visible/plain.txt:1 - needle\n\n✅ Search completed."}]}
+=== NAME  TestSharedDifferential/upstream
+    differential_test.go:126: upstream stderr:
+--- PASS: TestSharedDifferential (1.22s)
+    --- PASS: TestSharedDifferential/native (0.02s)
+        --- PASS: TestSharedDifferential/native/file-page (0.00s)
+        --- PASS: TestSharedDifferential/native/edit (0.01s)
+            --- PASS: TestSharedDifferential/native/edit/exact (0.01s)
+            --- PASS: TestSharedDifferential/native/edit/ambiguous-refusal (0.00s)
+        --- PASS: TestSharedDifferential/native/search (0.00s)
+    --- PASS: TestSharedDifferential/upstream (1.20s)
+        --- PASS: TestSharedDifferential/upstream/file-page (0.41s)
+        --- PASS: TestSharedDifferential/upstream/edit (0.01s)
+            --- PASS: TestSharedDifferential/upstream/edit/exact (0.00s)
+            --- PASS: TestSharedDifferential/upstream/edit/ambiguous-refusal (0.00s)
+        --- PASS: TestSharedDifferential/upstream/search (0.10s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprovider	1.767s

@@ -12,7 +12,7 @@ import (
 // owns the returned roots in AllowedDirectories order. Never reopen those
 // names to service requests. As in Load, the local configuration, protected
 // files and mount topology must be trusted while the grant is prepared.
-// For an authorized Windows junction the config retains its validated
+// For an explicitly configured directory alias the config retains its
 // spelling and Root.Name identifies its independently validated target.
 func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error) {
 	// On these targets os.Root tracks a name instead of a directory handle.
@@ -52,7 +52,8 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 		// Keep this very handle live through every remaining grant check.
 		return checkedDirectory(root, expected)
 	}
-	cfg, err := load(path, pin, protected...)
+	var configured []string
+	cfg, err := load(path, pin, &configured, protected...)
 	if err == nil && hasJunction {
 		err = validateTargets(cfg, roots, append(protected, path)...)
 	}
@@ -64,6 +65,12 @@ func LoadWithRoots(path string, protected ...string) (Config, []*os.Root, error)
 			err = errors.Join(err, root.Close())
 		}
 		return Config{}, nil, err
+	}
+	// The trusted grant's original directory spelling is an alias of the
+	// pinned object, not a second grant. The local adapter verifies the
+	// alias's identity before binding it. The phase-one Load stays canonical.
+	for i := range configured {
+		cfg.AllowedDirectories[i] = filepath.Clean(configured[i])
 	}
 	return cfg, roots, nil
 }

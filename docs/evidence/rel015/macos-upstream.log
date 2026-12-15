@@ -1,0 +1,264 @@
+[1m[36m===== DESKTOP COMMANDER TEST RUNNER =====[0m
+[34mStarting test execution at 2026-12-15T01:36:46.430Z[0m
+
+
+[36m===== Running tests =====[0m
+
+[34mFound 5 test files:[0m
+  - ./test-allowed-directories.js
+  - ./test-allowed-directories-symlink.js
+  - ./test-symlink-security.js
+  - ./test-home-directory.js
+  - ./test-temp-dir.js
+
+
+[36mRunning test module: ./test-allowed-directories.js[0m
+Cleaning up test directories...
+Cleanup complete.
+✓ Setup: created test directories
+  - Test dir: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+  - Outside dir: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+=== allowedDirectories Configuration Tests ===
+
+
+Test 1: Empty allowedDirectories array
+DEBUG Test1 - Config: []
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Checking access to: /
+DEBUG isPathAccessible - Validation successful: /
+✓ Empty allowedDirectories array allows access to all directories as expected
+
+Test 2: Specific directory in allowedDirectories
+DEBUG Test2 - Config: ["/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs"]
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/test-file.txt
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/test-file.txt
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: ~
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: ~. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: /
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+✓ Specific allowedDirectories setting correctly restricts access
+
+Test 3: Root directory in allowedDirectories
+DEBUG: Using TEST_ROOT_PATH: /
+DEBUG Test3 - Config: ["/"]
+DEBUG Test3 - Testing ROOT_PATH access: /
+DEBUG isPathAccessible - Checking access to: /
+DEBUG isPathAccessible - Validation successful: /
+DEBUG Test3 - ROOT_PATH access result: true
+DEBUG isPathAccessible - Checking access to: ~
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG Test3 - Testing HOME_DIR access: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG Test3 - HOME_DIR access result: true
+DEBUG Test3 - Testing TEST_DIR access: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG Test3 - TEST_DIR access result: true
+DEBUG Test3 - Testing OUTSIDE_DIR access: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG Test3 - OUTSIDE_DIR access result: true
+✓ Root in allowedDirectories test passed
+
+Test 4: Home directory in allowedDirectories
+DEBUG Test4 - Config: ["<HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn"]
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs. Must be within one of these directories: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/test-file.txt
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/test-file.txt. Must be within one of these directories: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: ~
+DEBUG isPathAccessible - Validation successful: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed. Must be within one of these directories: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Checking access to: /
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /. Must be within one of these directories: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+✓ Home directory allowedDirectories setting correctly restricts access
+
+Test 5: Specific directory with slash at the end in allowedDirectories
+DEBUG Test5 - Config: ["/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/"]
+TEST_DIR_WITH_SLASH /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/test-file.txt
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/test-file.txt
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-xN3Tbn. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/
+DEBUG isPathAccessible - Checking access to: ~
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: ~. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/
+DEBUG isPathAccessible - Checking access to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/test_outside_allowed. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/
+DEBUG isPathAccessible - Checking access to: /
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_allowed_dirs/
+✓ Specific allowedDirectories setting correctly restricts access
+
+Test 6: Prefix path blocking
+DEBUG Test6 - Base directory: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc
+DEBUG Test6 - Prefix-matching directory: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc_xyz
+DEBUG Test6 - Config: ["/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc"]
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc/base-file.txt
+DEBUG isPathAccessible - Validation successful: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc/base-file.txt
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc_xyz
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc_xyz. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc
+DEBUG isPathAccessible - Checking access to: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc_xyz/prefix-file.txt
+DEBUG isPathAccessible - Validation failed: Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc_xyz/prefix-file.txt. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_dir_abc
+✓ Prefix path blocking works correctly
+
+✅ All allowedDirectories tests passed!
+Cleaning up test directories...
+Cleanup complete.
+✓ Teardown: test directories cleaned up and config restored
+[32m✓ Test passed: ./test-allowed-directories.js (618ms)[0m
+
+[36mRunning test module: ./test-allowed-directories-symlink.js[0m
+Allowed directory written through a link
+✓ the link itself
+✓ a file inside, through the link
+✓ a new file inside, through the link
+✓ the same file by its real path
+✓ a directory outside
+✓ a file outside
+Allowed directory written as the real path (control)
+✓ a file inside, by its real path
+✓ a file outside
+Another allowed directory whose real path never resolves (an unresponsive mount)
+✓ a file inside the other allowed directory
+✓ a file outside every allowed directory
+✅ Allowed directories behind a link keep their contents allowed
+[32m✓ Test passed: ./test-allowed-directories-symlink.js (10264ms)[0m
+
+[36mRunning test module: ./test-symlink-security.js[0m
+=== Symlink Security Tests ===
+Testing that symlinks cannot bypass allowedDirectories restrictions
+
+Cleaning up test directories...
+✓ Setup complete
+  Allowed dir: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed
+  Restricted dir: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_restricted
+  Symlink (dir): /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_restricted → /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_restricted
+  Symlink (file): /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_secret → /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_restricted/secret.txt
+
+--- Test 1: Normal file access within allowed directory ---
+  ✓ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/normal.txt") → "/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/normal.txt"
+✓ Test 1 passed: Normal files are accessible
+
+--- Test 2: Direct access to restricted directory ---
+  ✗ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_restricted") → Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_restricted. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed
+✓ Test 2 passed: Direct restricted access is blocked
+
+--- Test 3: SYMLINK BYPASS - Directory symlink pointing outside ---
+  Attack scenario: symlink inside allowed dir points to restricted dir
+  ✗ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_restricted") → Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_restricted. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed
+✓ Test 3 passed: Symlink directory bypass is blocked
+
+--- Test 4: SYMLINK BYPASS - File symlink pointing outside ---
+  Attack scenario: symlink inside allowed dir points to restricted file
+  ✗ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_secret") → Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_secret. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed
+✓ Test 4 passed: Symlink file bypass is blocked
+
+--- Test 5: Access file through directory symlink ---
+  Path through symlink: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_restricted/secret.txt
+  ✗ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_restricted/secret.txt") → Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_restricted/secret.txt. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed
+✓ Test 5 passed: Access through symlink dir is blocked
+
+--- Test 6: Symlink within allowed directories ---
+  ✓ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/link_to_subdir") → "/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/subdir"
+✓ Test 6 passed: Internal symlinks work correctly
+
+--- Test 7: Broken symlink ---
+  ✗ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/broken_link_outside") → Error: Path not allowed: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/broken_link_outside. Must be within one of these directories: /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed
+  ✓ validatePath("/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/broken_link_inside") → "/private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test/test_symlink_allowed/not-yet-created.txt"
+✓ Test 7 passed: Dangling links are checked against their target
+Cleaning up test directories...
+
+==================================================
+Results: 7 passed, 0 failed
+
+✅ All symlink security tests passed!
+[32m✓ Test passed: ./test-symlink-security.js (462ms)[0m
+
+[36mRunning test module: ./test-home-directory.js[0m
+Cleaning up test directories...
+Cleanup complete.
+Set allowed directories to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi, /private/tmp/cloudpiercer-rel014.4CUxVw/dc-pinned/test
+=== Home Directory (~) Path Handling Tests ===
+
+
+Test 1: Basic tilde expansion
+Testing tilde expansion for: ~
+Home directory from os.homedir(): <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi
+Tilde (~) expanded to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi
+✓ Basic tilde expansion works correctly
+
+Test 2: Tilde with subdirectory expansion
+Testing tilde with subdirectory expansion for: ~/Documents
+Home documents directory: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi/Documents
+~/Documents expanded to: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi/Documents
+✓ Tilde with subdirectory expansion works correctly
+
+Test 3: Tilde in allowedDirectories config
+Config: ["~"]
+Home directory access: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi
+Home documents directory access: <HOST_HOME>/.config/cloudpiercer/pilot-managed/state/dc-1255595926/dc-test-home-nE96Bi/Documents
+✓ Tilde in allowedDirectories works correctly
+
+Test 4: File operations with tilde
+Attempting to create directory: ~/.claude-test-tilde
+Created test directory: ~/.claude-test-tilde
+Attempting to write to file: ~/.claude-test-tilde/test-file.txt
+Wrote to test file: ~/.claude-test-tilde/test-file.txt
+Attempting to read file: ~/.claude-test-tilde/test-file.txt
+Read from test file content: [Reading 1 lines from start (total: 1 lines, 0 remaining)]
+
+This is a test file for tilde expansion
+Attempting to list directory: ~/.claude-test-tilde
+Listed test directory: [FILE] test-file.txt
+✓ File operations with tilde work correctly
+
+✅ All home directory (~) tests passed!
+Cleaning up test directories...
+Cleanup complete.
+✓ Teardown: test directories cleaned up and config restored
+[32m✓ Test passed: ./test-home-directory.js (185ms)[0m
+
+[36mRunning test module: ./test-temp-dir.js[0m
+✓ createTempDir() gives a new folder by its real path
+✓ createTestEnv() makes the home the same way
+[32m✓ Test passed: ./test-temp-dir.js (35ms)[0m
+
+[1m[36m===== TEST SUMMARY =====[0m
+
+[1mOverall Results:[0m
+  Total tests:     5
+  [32m✓ Passed:        5[0m
+  [32m✗ Failed:        0[0m
+  [32m⚠️  Skipped checks: 0[0m
+  Total duration:  11564ms (11.6s)
+
+[1mPerformance Summary:[0m
+  Average test duration: 2313ms
+  Fastest test: ./test-temp-dir.js (35ms)
+  Slowest test: ./test-allowed-directories-symlink.js (10264ms)
+
+[32m[1m🎉 ALL TESTS PASSED! 🎉[0m
+[32mAll 5 tests completed successfully.[0m
+
+[36m===== Test run completed =====[0m
+
+Reports: ../../cloudpiercer-rel015-upstream-results/junit.xml, results.json, results.tap
+[34mTotal execution time: 11577ms (11.6s)[0m
