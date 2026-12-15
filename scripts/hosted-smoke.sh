@@ -36,6 +36,10 @@ if [[ "$phase" == candidate ]]; then
   for asset in favicon.svg favicon.ico apple-touch-icon.png mira-organization.png copy.js; do
     status "/brand/cloudpiercer/$asset" 200
   done
+  status /brand/cloudpiercer/site.webmanifest 200
+  status /brand/cloudpiercer/icon-192.png 200
+  fetch -f "$origin/" | grep -F 'rel="manifest" href="/brand/cloudpiercer/site.webmanifest"' >/dev/null
+  fetch -f "$origin/brand/cloudpiercer/site.webmanifest" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["display"]=="standalone" and d["start_url"]=="/" and {i["sizes"] for i in d["icons"]}=={"192x192","512x512"}'
   css_url="$(fetch -f "$origin/download" | sed -n 's/.*href="\(\/brand\/cloudpiercer\/theme.css?v=[a-f0-9]*\)".*/\1/p')"
   test -n "$css_url"
   status "$css_url" 200

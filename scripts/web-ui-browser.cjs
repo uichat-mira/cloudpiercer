@@ -1,8 +1,28 @@
 // Invoked by the opt-in Go fixture. No production credential or endpoint.
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const { chromium } = require(process.env.CLOUDPIERCER_PLAYWRIGHT_MODULE);
 const [origin, code, fingerprint, out] = process.argv.slice(2);
 (async () => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "cloudpiercer-install-"));
+  let installContext;
+  try {
+    installContext = await chromium.launchPersistentContext(profile, {executablePath: process.env.CLOUDPIERCER_CHROME, headless:true});
+    const page = installContext.pages()[0] || await installContext.newPage();
+    await page.goto(origin);
+    const cdp = await installContext.newCDPSession(page);
+    const appManifest = await cdp.send("Page.getAppManifest");
+    assert.ok(appManifest.url.endsWith("/brand/cloudpiercer/site.webmanifest"));
+    assert.deepEqual(appManifest.errors,[]);
+    const installability = await cdp.send("Page.getInstallabilityErrors");
+    assert.deepEqual(installability.installabilityErrors,[]);
+    console.log("CHROMIUM_WEB_APP_MANIFEST_INSTALLABILITY_OK");
+  } finally {
+    if(installContext) await installContext.close();
+    await fs.rm(profile,{recursive:true,force:true});
+  }
   const browser = await chromium.launch({ executablePath: process.env.CLOUDPIERCER_CHROME, headless: true });
   try {
     const anonymous = await browser.newContext();

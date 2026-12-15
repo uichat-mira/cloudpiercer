@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="dark">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark light">
 <title>{{.Title}} · 穿云</title><link rel="icon" type="image/svg+xml" href="/brand/cloudpiercer/favicon.svg"><link rel="icon" href="/brand/cloudpiercer/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/brand/cloudpiercer/apple-touch-icon.png"><link rel="stylesheet" href="{{assetURL "theme.css"}}">
-{{if and (ne .View "oauth-return") (ne .View "oauth-consent")}}<script src="{{assetURL "copy.js"}}" defer></script>{{end}}</head>
+{{if and (ne .View "oauth-return") (ne .View "oauth-consent")}}<link rel="manifest" href="/brand/cloudpiercer/site.webmanifest"><meta name="theme-color" content="#08090a"><script src="{{assetURL "copy.js"}}" defer></script>{{end}}</head>
 <body>
 {{if eq .View "manage"}}{{template "console" .}}
 {{else}}{{template "pubnav" .}}

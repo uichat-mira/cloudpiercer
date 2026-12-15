@@ -71,7 +71,7 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	csp := "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	if data.View != "oauth-return" && data.View != "oauth-consent" {
-		csp += "; script-src 'self'"
+		csp += "; script-src 'self'; manifest-src 'self'"
 	}
 	if data.View == "oauth-return" {
 		// Commit a new document before navigating to the registered callback.
@@ -138,6 +138,8 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) strin
 
 	for _, asset := range []struct{ path, file, contentType string }{
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
+		{"/brand/cloudpiercer/icon-192.png", "cloudpiercer-icon-192.png", "image/png"},
+		{"/brand/cloudpiercer/site.webmanifest", "site.webmanifest", "application/manifest+json"},
 		{"/install.sh", "install.sh", "text/plain; charset=utf-8"},
 		{"/install.ps1", "install.ps1", "text/plain; charset=utf-8"},
 		{"/install.cjs", "install.cjs", "text/plain; charset=utf-8"},
@@ -168,7 +170,7 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) strin
 			w.Header().Set("Content-Type", asset.contentType)
 			if matched {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else if versioned || asset.path == "/install.sh" || asset.path == "/install.ps1" || asset.path == "/install.cjs" {
+			} else if versioned || asset.file == "site.webmanifest" || asset.path == "/install.sh" || asset.path == "/install.ps1" || asset.path == "/install.cjs" {
 				w.Header().Set("Cache-Control", "no-cache")
 			} else {
 				w.Header().Set("Cache-Control", "public, max-age=3600")

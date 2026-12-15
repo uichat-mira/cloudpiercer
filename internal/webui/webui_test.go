@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"encoding/json"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -49,6 +50,54 @@ func TestEmbeddedAssets(t *testing.T) {
 	}
 	if w := request("GET", "/brand/cloudpiercer/page.html"); w.Code != 404 {
 		t.Fatal("arbitrary asset served")
+	}
+}
+
+func TestWebAppManifest(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{}, nil)
+	get := func(method, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w
+	}
+	const path = "/brand/cloudpiercer/site.webmanifest"
+	w := get("GET", path)
+	var manifest struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		ShortName string `json:"short_name"`
+		StartURL  string `json:"start_url"`
+		Scope     string `json:"scope"`
+		Display   string `json:"display"`
+		Icons     []struct{ Src, Sizes, Type, Purpose string }
+	}
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/manifest+json" || w.Header().Get("Cache-Control") != "no-cache" || json.Unmarshal(w.Body.Bytes(), &manifest) != nil || manifest.ID != "/" || manifest.Name != "穿云 Cloudpiercer" || manifest.ShortName != "穿云" || manifest.StartURL != "/" || manifest.Scope != "/" || manifest.Display != "standalone" || len(manifest.Icons) != 2 {
+		t.Fatal("invalid web app manifest")
+	}
+	for _, icon := range manifest.Icons {
+		w := get("GET", icon.Src)
+		img, err := png.Decode(bytes.NewReader(w.Body.Bytes()))
+		if w.Code != 200 || err != nil || icon.Type != "image/png" || icon.Purpose != "any" {
+			t.Fatal("invalid manifest icon", icon.Src, err)
+		}
+		if (icon.Sizes == "192x192" && img.Bounds().Dx() == 192 && img.Bounds().Dy() == 192) || (icon.Sizes == "512x512" && img.Bounds().Dx() == 512 && img.Bounds().Dy() == 512) {
+			continue
+		}
+		t.Fatal("wrong manifest icon dimensions", icon.Src)
+	}
+	if w := get("HEAD", path); w.Code != 200 || w.Body.Len() != 0 {
+		t.Fatal("manifest HEAD")
+	}
+	if w := get("POST", path); w.Code != 405 {
+		t.Fatal("manifest mutation")
+	}
+	for _, view := range []string{"home", "download", "guide", "self-host", "manage"} {
+		w := httptest.NewRecorder()
+		Render(w, 200, Page{View: view})
+		if !strings.Contains(w.Body.String(), `rel="manifest" href="`+path+`"`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "manifest-src 'self'") {
+			t.Fatal("manifest missing or blocked", view)
+		}
 	}
 }
 
