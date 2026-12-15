@@ -92,3 +92,71 @@ func TestDCOutputCapacity(t *testing.T) {
 	}
 	t.Logf("real 750,000-line streamed interaction returned all lines in %s", time.Since(start))
 }
+
+// Same 8 Mi ASCII x 72 workload, 500 ms observation wait, cap and end marker
+// as DC test/integration/terminal-output-buffer-leak.js.
+func TestDCOutputBufferFlood(t *testing.T) {
+	if os.Getenv("CP_DC_ORACLE") != "1" || os.Getenv("CP_REL019_HEAVY") != "1" {
+		t.Skip("large pinned oracle workload is opt-in")
+	}
+	node := os.Getenv("CP_DC_NODE")
+	if node == "" {
+		t.Fatal("set CP_DC_NODE")
+	}
+	dir := t.TempDir()
+	s := NewSessions()
+	t.Cleanup(func() {
+		if err := s.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	command := "exec " + quoteShell(node) + " -e " + quoteShell("const s='x'.repeat(8*1024*1024); for(let i=0;i<72;i++)process.stdout.write(s);process.stdout.write('\\nFLOOD_END_MARKER\\n');")
+	started, err := s.Launch(t.Context(), ShellOptions{Shell: "/bin/sh", Command: command, Dir: dir, Env: []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}}, 500*time.Millisecond)
+	if err != nil || started.PID <= 0 || outputlog.UTF16Units(started.Output) > 2<<20 {
+		t.Fatal(started.PID, len(started.Output), err)
+	}
+	p, err := s.Get(started.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark, err := p.cursor.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(90 * time.Second)
+	var maxStall time.Duration
+	for {
+		page, err := p.Read(-1, new(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Exit != nil {
+			if page.Exit.Code != 0 {
+				t.Fatal(page.Exit)
+			}
+			break
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatal("flood deadline exceeded")
+		}
+		start := time.Now()
+		time.Sleep(50 * time.Millisecond)
+		maxStall = max(maxStall, time.Since(start)-50*time.Millisecond)
+	}
+	page, err := p.Read(-5, new(5))
+	if err != nil || page.EvictedLines == 0 || !strings.Contains(strings.Join(page.Lines, "\n"), "FLOOD_END_MARKER") {
+		t.Fatal(page.EvictedLines, err)
+	}
+	retained, _, err := p.cursor.Since(0)
+	if err != nil || len(retained) == 0 || outputlog.UTF16Units(retained) > outputlog.MaxRetainedUnits+2<<20 {
+		t.Fatal(len(retained), err)
+	}
+	since, _, err := p.cursor.Since(mark)
+	if err != nil || !strings.Contains(since, "FLOOD_END_MARKER") {
+		t.Fatal(len(since), err)
+	}
+	if maxStall >= 500*time.Millisecond {
+		t.Fatal("scheduler stall", maxStall)
+	}
+	t.Logf("576 MiB emitted; %.2f MiB retained; %d lines evicted; sampling stall %s; end marker and snapshot passed", float64(len(retained))/(1<<20), page.EvictedLines, maxStall)
+}

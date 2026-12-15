@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/creack/pty"
 	"github.com/uichat-mira/cloudpiercer/internal/localsession"
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 	"golang.org/x/sys/unix"
@@ -28,6 +29,8 @@ import (
 type ShellOptions struct {
 	Shell, Command, Dir string
 	Env                 []string
+	// PTY is an explicit host choice; nil preserves the DC stdio path.
+	PTY *pty.Winsize
 }
 
 // Process uses the existing Owner's retained output, cursor and lifecycle.
@@ -37,6 +40,7 @@ type Process struct {
 	handle localsession.Handle
 	cursor *outputlog.Cursor
 	output *mergedOutput
+	life   *lifetime
 	input  *os.File
 	shell  string
 	pid    int
@@ -104,63 +108,20 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		}
 	}()
 
-	inR, inW, err := os.Pipe()
+	input, output, err := launchShell(ctx, cmd, opt.PTY)
 	if err != nil {
 		return nil, err
 	}
-	defer inR.Close()
-	var keepInput bool
-	defer func() {
-		if !keepInput {
-			inW.Close()
-		}
-	}()
-	out, outW, err := os.Pipe()
-	if err != nil {
-		return nil, err
-	}
-	defer outW.Close()
-	stderr, errW, err := os.Pipe()
-	if err != nil {
-		out.Close()
-		return nil, err
-	}
-	defer errW.Close()
-
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
-	if err := ctx.Err(); err != nil {
-		out.Close()
-		stderr.Close()
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		out.Close()
-		stderr.Close()
-		return nil, err
-	}
-	// Do not retain the child's ends in the host. Wait is independent of
-	// draining either pipe, including a child writing after shell exit.
-	inR.Close()
-	outW.Close()
-	errW.Close()
-	output, err := mergeOutput(out, stderr)
-	if err != nil {
-		out.Close()
-		stderr.Close()
-		_, stopErr := terminateTree(cmd.Process)
-		_ = cmd.Wait()
-		return nil, errors.Join(err, stopErr)
-	}
-	life := &lifetime{process: cmd.Process, input: inW}
+	life := &lifetime{process: cmd.Process, input: input, terminate: terminateTree}
 	if err := owner.Attach(h, output, life); err != nil {
 		// The host still owns everything after a rejected handoff.
 		output.Close()
+		input.Close()
 		_, stopErr := terminateTree(cmd.Process)
 		_ = cmd.Wait()
 		return nil, errors.Join(err, stopErr)
 	}
 	attached = true
-	keepInput = true
 	// One waiter reports real OS completion. A read timeout does not cancel
 	// this command. Cancellation before returning the handle is cleaned up.
 	go func() {
@@ -190,27 +151,129 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		_, stopErr := owner.Stop(context.Background(), h, context.Canceled)
 		return nil, errors.Join(err, stopErr)
 	}
-	return &Process{owner: owner, handle: h, cursor: cursor, output: output, input: inW, shell: shell, pid: cmd.Process.Pid, send: make(chan struct{}, 1)}, nil
+	return &Process{owner: owner, handle: h, cursor: cursor, output: output, life: life, input: input, shell: shell, pid: cmd.Process.Pid, send: make(chan struct{}, 1)}, nil
+}
+
+// launchShell selects the native terminal transport before transferring the
+// same endpoints to the existing Owner.
+func launchShell(ctx context.Context, cmd *exec.Cmd, size *pty.Winsize) (*os.File, *mergedOutput, error) {
+	if size != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		master, err := pty.StartWithSize(cmd, size)
+		if err != nil {
+			return nil, nil, err
+		}
+		fail := func(err error) (*os.File, *mergedOutput, error) {
+			master.Close()
+			_, stopErr := terminateTree(cmd.Process)
+			_ = cmd.Wait()
+			return nil, nil, errors.Join(err, stopErr)
+		}
+		// Distinct descriptors share one terminal. Closing input ownership
+		// cannot interrupt the remaining output drain after natural exit.
+		fd, err := unix.FcntlInt(master.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+		if err != nil {
+			return fail(err)
+		}
+		if err := unix.SetNonblock(fd, true); err != nil {
+			unix.Close(fd)
+			return fail(err)
+		}
+		input := os.NewFile(uintptr(fd), "pty-input")
+		output, err := mergeOutput(master, nil)
+		if err != nil {
+			input.Close()
+			return fail(err)
+		}
+		return input, output, nil
+	}
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer inR.Close()
+	var keepInput bool
+	defer func() {
+		if !keepInput {
+			inW.Close()
+		}
+	}()
+	out, outW, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer outW.Close()
+	stderr, errW, err := os.Pipe()
+	if err != nil {
+		out.Close()
+		return nil, nil, err
+	}
+	defer errW.Close()
+
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
+	if err := ctx.Err(); err != nil {
+		out.Close()
+		stderr.Close()
+		return nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		out.Close()
+		stderr.Close()
+		return nil, nil, err
+	}
+	// Do not retain the child's ends in the host. Wait is independent of
+	// draining either pipe, including a child writing after shell exit.
+	inR.Close()
+	outW.Close()
+	errW.Close()
+	output, err := mergeOutput(out, stderr)
+	if err != nil {
+		out.Close()
+		stderr.Close()
+		_, stopErr := terminateTree(cmd.Process)
+		_ = cmd.Wait()
+		return nil, nil, errors.Join(err, stopErr)
+	}
+	keepInput = true
+	return inW, output, nil
 }
 
 // lifetime is the existing Owner's release endpoint. Termination is scoped
 // to the shell the host started and its observed descendants.
 type lifetime struct {
-	mu             sync.Mutex
-	process        *os.Process
-	input          *os.File
-	exited, killed bool
+	mu                         sync.Mutex
+	process                    *os.Process
+	input                      *os.File
+	exited, killed, terminated bool
+	terminate                  func(*os.Process) (bool, error)
+}
+
+func (l *lifetime) terminateLocked() error {
+	if l.exited || l.terminated {
+		return nil
+	}
+	stopped, err := l.terminate(l.process)
+	if err == nil {
+		l.terminated = true
+		l.killed = stopped
+	}
+	return err
+}
+
+// A failed force-termination must not close input or abandon output capture.
+func (l *lifetime) Terminate() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.terminateLocked()
 }
 
 func (l *lifetime) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if !l.exited {
-		stopped, err := terminateTree(l.process)
-		l.killed = stopped
-		return errors.Join(err, l.input.Close())
-	}
-	return l.input.Close()
+	err := l.terminateLocked()
+	return errors.Join(err, l.input.Close())
 }
 
 func (p *Process) Read(offset int, length *int) (outputlog.Page, error) {

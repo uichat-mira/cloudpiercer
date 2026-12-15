@@ -14,7 +14,7 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 )
 
-func TestSessionBoundsAndExpiry(t *testing.T) {
+func TestSessionBoundsAndRetention(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		o := localsession.New()
 		live := attach(t, o)
@@ -39,18 +39,11 @@ func TestSessionBoundsAndExpiry(t *testing.T) {
 				t.Fatal(err)
 			}
 			p.checkClosed(t)
-			time.Sleep(outputlog.ExitRetention - time.Nanosecond)
+			time.Sleep(24 * time.Hour)
 			page, err := p.c.Read(-1, nil)
 			if err != nil || page.Exit == nil || page.EvictedLines != sample.evicted || page.TotalLines != sample.lines ||
 				!slices.Equal(page.Lines, []string{"end"}) {
 				t.Fatalf("retained %d lines, lost %d, error %v", page.TotalLines, page.EvictedLines, err)
-			}
-			time.Sleep(time.Nanosecond)
-			if o.Prune() != 1 || o.Prune() != 0 {
-				t.Fatal("expiry did not release exactly one record")
-			}
-			if _, err := p.c.Read(0, nil); err != outputlog.ErrClosed {
-				t.Fatal("stale cursor", err)
 			}
 			if result, err := o.Wait(t.Context(), p.h); err != nil || !result.CodeKnown {
 				t.Fatal("lost cleanup result", result, err)

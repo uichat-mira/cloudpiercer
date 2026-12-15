@@ -189,7 +189,7 @@ func TestStopDeadlineKeepsSlotUntilReaped(t *testing.T) {
 		o := localsession.New()
 		p := attach(t, o)
 		p.write.Close()
-		for range outputlog.MaxActiveRecords - 1 {
+		for range 12 {
 			if _, err := o.Reserve(); err != nil {
 				t.Fatal(err)
 			}
@@ -199,8 +199,12 @@ func TestStopDeadlineKeepsSlotUntilReaped(t *testing.T) {
 		if err != context.DeadlineExceeded || result.Reaped || time.Since(start) != localsession.ShutdownLimit {
 			t.Fatalf("premature success %+v, %v after %v", result, err, time.Since(start))
 		}
-		if _, err := o.Reserve(); err != outputlog.ErrCapacity {
-			t.Fatal("lost pending slot", err)
+		if _, err := o.Reserve(); err != nil {
+			t.Fatal(err)
+		}
+		active, err := o.Active()
+		if err != nil || active[p.h].Phase != localsession.Stopping {
+			t.Fatal("lost pending session", active, err)
 		}
 		if err := o.Reaped(p.h, localsession.Exit{Code: 23, Stopped: true}); err != nil {
 			t.Fatal(err)

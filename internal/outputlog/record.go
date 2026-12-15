@@ -43,7 +43,6 @@ type recordState struct {
 
 type buffer struct {
 	owner        *collection
-	expires      time.Time
 	started      time.Time
 	exit         *Exit
 	changed      chan struct{} // shared by current waiters, allocated on demand
@@ -80,17 +79,12 @@ func newRecord(start time.Time, owner *collection) *Record {
 }
 
 // lock returns the live buffer with its lock held, or nil with no lock held.
-// Old cursors must respect the same expiry boundary as a new reader.
+// Old cursors observe completion-order eviction and owner closure.
 func (r *Record) lock() *buffer {
 	if r == nil || r.recordState == nil {
 		return nil
 	}
 	r.mu.Lock()
-	if b := r.data; b != nil && b.owner != nil && b.exit != nil {
-		if now := b.owner.now(); !now.Before(b.expires) {
-			b.owner.expire(now)
-		}
-	}
 	if r.data == nil {
 		r.mu.Unlock()
 		return nil

@@ -21,6 +21,10 @@ type Interaction struct {
 // A response wait never advances the ordinary read_process_output cursor.
 // The caller selects its timeout through ctx; the frozen ceiling is 50s.
 func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool) (Interaction, error) {
+	return p.interact(ctx, input, waitForPrompt, outputlog.MaxWait)
+}
+
+func (p *Process) interact(ctx context.Context, input string, waitForPrompt bool, timeout time.Duration) (Interaction, error) {
 	mark, err := p.cursor.Snapshot()
 	if err != nil {
 		return Interaction{}, err
@@ -33,11 +37,12 @@ func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool
 	if !waitForPrompt {
 		return Interaction{Status: localsession.Status{Phase: localsession.Attached}}, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, outputlog.MaxWait)
+	ctx, cancel := context.WithTimeout(ctx, min(timeout, outputlog.MaxWait))
 	defer cancel()
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
-
+	var response outputlog.TextTail
+	next := mark
 	for {
 		select {
 		case <-tick.C:
@@ -46,10 +51,12 @@ func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool
 				return Interaction{}, ctx.Err()
 			}
 		}
-		end, err := p.cursor.Snapshot()
+		chunk, end, err := p.cursor.Since(next)
 		if err != nil {
 			return Interaction{}, err
 		}
+		next = end
+		response.Append(chunk, outputlog.MaxRetainedUnits, outputlog.MaxRetainedUnits)
 		status, err := p.Status()
 		if err != nil {
 			return Interaction{}, err
@@ -60,12 +67,8 @@ func (p *Process) Interact(ctx context.Context, input string, waitForPrompt bool
 		}
 		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
 		if status.Phase == localsession.Finished || status.Phase == localsession.Draining || (end > mark && status.Prompt != "") || timedOut {
-			out, _, err := p.cursor.Since(mark)
-			if err != nil {
-				return Interaction{}, err
-			}
 			return Interaction{
-				Output: localsession.CleanProcessOutput(out, input, atPrompt),
+				Output: localsession.CleanProcessOutput(response.String(), input, atPrompt),
 				Status: status, TimedOut: timedOut && status.Prompt == "" && status.Phase == localsession.Attached,
 			}, nil
 		}

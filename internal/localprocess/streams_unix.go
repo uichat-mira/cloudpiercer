@@ -37,7 +37,9 @@ func mergeOutput(stdout, stderr *os.File) (*mergedOutput, error) {
 	go func() {
 		defer close(m.done)
 		defer stdout.Close()
-		defer stderr.Close()
+		if stderr != nil {
+			defer stderr.Close()
+		}
 		defer cancelR.Close()
 		w.CloseWithError(m.poll(w, stdout, stderr, cancelR))
 	}()
@@ -49,7 +51,7 @@ func (m *mergedOutput) Prompt() string { return m.hints.Prompt() }
 func (m *mergedOutput) poll(w *io.PipeWriter, stdout, stderr, cancel *os.File) error {
 	fds := []unix.PollFd{
 		{Fd: int32(stdout.Fd()), Events: unix.POLLIN},
-		{Fd: int32(stderr.Fd()), Events: unix.POLLIN},
+		{Fd: -1, Events: unix.POLLIN},
 		{Fd: int32(cancel.Fd()), Events: unix.POLLIN},
 	}
 	files := []*os.File{stdout, stderr}
@@ -64,7 +66,11 @@ func (m *mergedOutput) poll(w *io.PipeWriter, stdout, stderr, cancel *os.File) e
 		}), unicode.UTF8.NewDecoder())
 	}
 	buf := make([]byte, 32<<10)
-	remaining := 2
+	remaining := 1
+	if stderr != nil {
+		fds[1].Fd = int32(stderr.Fd())
+		remaining++
+	}
 	var turn uint64
 	for remaining > 0 {
 		_, err := unix.Poll(fds, -1)
@@ -82,7 +88,21 @@ func (m *mergedOutput) poll(w *io.PipeWriter, stdout, stderr, cancel *os.File) e
 			if fds[i].Fd < 0 {
 				return nil
 			}
-			n, err := files[i].Read(buf)
+			var n int
+			var err error
+			if stderr == nil {
+				// PTY master uses the native poll above; EIO means the
+				// slave has closed on Linux (Darwin may return EOF).
+				n, err = unix.Read(int(fds[i].Fd), buf)
+				if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EINTR) {
+					return nil
+				}
+				if errors.Is(err, unix.EIO) || (n == 0 && err == nil) {
+					err = io.EOF
+				}
+			} else {
+				n, err = files[i].Read(buf)
+			}
 			if n > 0 {
 				if _, e := decoders[i].Write(buf[:n]); e != nil {
 					return e

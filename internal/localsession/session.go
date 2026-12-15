@@ -80,20 +80,31 @@ type Result struct {
 	Cause     error
 }
 
+// Native process endpoints can report a failed termination without giving
+// up their input/output ownership. Legacy cooperative endpoints just Close.
+type retryableTermination interface{ Terminate() error }
+type stopAttempt struct {
+	done chan struct{}
+	err  error
+}
+
 type binding struct {
-	output         io.ReadCloser
-	lifetime       io.Closer
-	attached       time.Time
-	tail           streamTail
-	exit           *Exit
-	at             time.Time
-	request        error
-	timer          *time.Timer
-	readDone       bool
-	closingOutput  bool
-	outputClosed   bool
-	lifetimeClosed bool
-	err            error
+	output          io.ReadCloser
+	lifetime        io.Closer
+	attached        time.Time
+	tail            streamTail
+	exit            *Exit
+	at              time.Time
+	request         error
+	attempt         *stopAttempt
+	timer           *time.Timer
+	readDone        bool
+	shutdownStarted bool
+	recorded        bool
+	closingOutput   bool
+	outputClosed    bool
+	lifetimeClosed  bool
+	err             error
 }
 
 func New() *Owner {
@@ -113,7 +124,7 @@ func (o *Owner) owns(h Handle) bool {
 	return o.valid() && h.entry != nil && h.entry.key == o.key
 }
 
-// Reserve checks capacity before any resources are provisioned. Stop releases
+// Reserve creates a record before any resources are provisioned. Stop releases
 // an unused reservation. No ownership transfers until Attach succeeds.
 func (o *Owner) Reserve() (Handle, error) {
 	if !o.valid() {
@@ -168,7 +179,7 @@ func (o *Owner) Attach(h Handle, output io.ReadCloser, lifetime io.Closer) error
 }
 
 // Cursor returns an independent reader. Read and ReadNext enforce retention,
-// even for a cursor obtained before an output record expired.
+// even for a cursor obtained before an output record was evicted.
 func (o *Owner) Cursor(h Handle) (*outputlog.Cursor, error) {
 	if !o.owns(h) {
 		return nil, ErrHandle
@@ -182,14 +193,6 @@ func (o *Owner) Cursor(h Handle) (*outputlog.Cursor, error) {
 		return nil, ErrState
 	}
 	return h.entry.record.Cursor(), nil
-}
-
-// Prune releases expired output even when no readers are active.
-func (o *Owner) Prune() int {
-	if !o.valid() {
-		return 0
-	}
-	return o.logs.Prune()
 }
 
 // Reaped accepts one terminal observation, including after Stop or Close timed
@@ -209,6 +212,13 @@ func (o *Owner) Reaped(h Handle, exit Exit) error {
 	e.elapsed = b.at.Sub(b.attached)
 	if exit.Stopped && b.request == nil {
 		b.err = errors.Join(b.err, ErrState)
+	}
+	// Like DC, an OS exit is visible immediately, independently of
+	// EOF from pipes inherited by a child that outlived the shell.
+	if _, native := b.lifetime.(retryableTermination); native && !o.closing && exit.Err == nil {
+		err := e.record.RecordTermination(b.at, exit.Code, exit.Signal)
+		b.recorded = err == nil
+		b.err = errors.Join(b.err, err)
 	}
 	o.shutdown(e, b)
 	o.reconcile(e, b)
@@ -242,9 +252,50 @@ func (o *Owner) Stop(ctx context.Context, h Handle, reason error) (Result, error
 	ctx, cancel := context.WithTimeout(ctx, ShutdownLimit)
 	defer cancel()
 	o.mu.Lock()
-	o.stop(h.entry, reason)
+	e := h.entry
+	b := o.active[e]
+	var attempt *stopAttempt
+	if b != nil && b.attempt != nil {
+		attempt = b.attempt
+	} else if b != nil && b.exit == nil && b.request == nil && !o.closing {
+		if native, ok := b.lifetime.(retryableTermination); ok {
+			b.request = reason
+			attempt = &stopAttempt{done: make(chan struct{})}
+			b.attempt = attempt
+			go o.terminate(e, b, native, attempt)
+		}
+	}
+	if attempt == nil {
+		o.stop(e, reason)
+	}
 	o.mu.Unlock()
+	if attempt != nil {
+		if err := await(ctx, attempt.done); err != nil {
+			return Result{}, err
+		}
+		if attempt.err != nil {
+			return Result{}, attempt.err
+		}
+	}
 	return o.Wait(ctx, h)
+}
+
+// Coalesce simultaneous native stops, but do not cache a failed attempt
+// against a still-live session. Its owner and streams remain usable.
+func (o *scope) terminate(e *entry, b *binding, native retryableTermination, a *stopAttempt) {
+	err := native.Terminate()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	a.err = err
+	b.attempt = nil
+	if err != nil && b.exit == nil && !o.closing && !b.readDone {
+		b.request = nil
+	} else {
+		b.err = errors.Join(b.err, err)
+		o.shutdown(e, b)
+	}
+	close(a.done)
+	o.reconcile(e, b)
 }
 
 func (o *scope) stop(e *entry, reason error) {
@@ -256,6 +307,10 @@ func (o *scope) stop(e *entry, reason error) {
 		e.record.Close()
 		e.result.Cause = reason
 		o.finish(e)
+		return
+	}
+	if o.closing && b.exit != nil {
+		o.shutdown(e, b)
 		return
 	}
 	if b.exit == nil && b.request == nil {

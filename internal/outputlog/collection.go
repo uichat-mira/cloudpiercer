@@ -1,7 +1,6 @@
 package outputlog
 
 import (
-	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -11,15 +10,9 @@ const (
 	// DC v0.3.5 terminal-manager.ts:409-425 keeps the last 100 exits,
 	// ordered by arrival of the exit notification, without read promotion.
 	MaxCompletedRecords = 100
-
-	// Existing admission and expiry policy; separate from DC output capacity.
-	MaxActiveRecords = 8
-	ExitRetention    = 5 * time.Minute
 )
 
-var ErrCapacity = errors.New("active output record limit reached")
-
-// Collection owns a bounded set of in-memory timelines. Copies refer to the
+// Collection owns a in-memory timelines with a bounded completed history. Copies refer to the
 // same set. The zero value is closed.
 type Collection struct{ *collection }
 
@@ -44,7 +37,7 @@ func NewCollection(now func() time.Time) *Collection {
 	}}
 }
 
-// Open admits a new active record or fails without displacing an active writer.
+// Open admits a new active record without displacing an existing record.
 func (c *Collection) Open() (*Record, error) {
 	if c.collection == nil {
 		return nil, ErrClosed
@@ -55,27 +48,9 @@ func (c *Collection) Open() (*Record, error) {
 		return nil, ErrClosed
 	}
 	now := c.now()
-	c.expire(now)
-	if len(c.active) >= MaxActiveRecords {
-		return nil, ErrCapacity
-	}
 	r := newRecord(now, c.collection)
 	c.active[r.recordState] = struct{}{}
 	return r, nil
-}
-
-// Prune releases expired records even when no one is accessing their output.
-// No background worker or timer is required.
-func (c *Collection) Prune() int {
-	if c.collection == nil {
-		return 0
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.completed) == 0 {
-		return 0
-	}
-	return c.expire(c.now())
 }
 
 // Close releases all buffers, including active ones, and prevents admission.
@@ -96,27 +71,12 @@ func (c *Collection) Close() {
 
 // All membership changes run under the shared lock.
 func (c *collection) complete(r *recordState) {
-	now := c.now()
-	c.expire(now)
 	delete(c.active, r)
 	if len(c.completed) == MaxCompletedRecords {
 		c.completed[0].release()
 		c.completed = slices.Delete(c.completed, 0, 1)
 	}
-	r.data.expires = now.Add(ExitRetention)
 	c.completed = append(c.completed, r)
-}
-
-func (c *collection) expire(now time.Time) int {
-	before := len(c.completed)
-	c.completed = slices.DeleteFunc(c.completed, func(r *recordState) bool {
-		if now.Before(r.data.expires) {
-			return false
-		}
-		r.release()
-		return true
-	})
-	return before - len(c.completed)
 }
 
 func (c *collection) remove(r *recordState) {

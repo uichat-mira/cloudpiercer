@@ -65,6 +65,9 @@ func (o *scope) publish(e *entry, b *binding, text string) error {
 		return nil
 	}
 	if err := e.record.Append(text); err != nil {
+		if b.recorded && errors.Is(err, outputlog.ErrClosed) {
+			return nil
+		}
 		return err
 	}
 	if b.exit == nil && b.request == nil {
@@ -94,18 +97,25 @@ func (o *scope) capture(e *entry, b *binding) {
 // All helpers below enter with the scope lock held. Neither I/O nor external
 // Close calls run under it. Pending cleanup continues to occupy its own slot.
 func (o *scope) shutdown(e *entry, b *binding) {
-	if b.timer != nil {
+	// The native shell's exit is distinct from EOF. Its ordinary
+	// completion preserves late inherited-pipe output; explicit stops
+	// and owner revocation still have bounded cleanup.
+	_, native := b.lifetime.(retryableTermination)
+	if b.timer == nil && (!native || b.request != nil || o.closing) {
+		b.timer = time.AfterFunc(DrainGrace, func() {
+			o.mu.Lock()
+			defer o.mu.Unlock()
+			if !b.readDone {
+				b.err = errors.Join(b.err, ErrDrain)
+				o.closeOutput(e, b)
+			}
+		})
+	}
+	if b.shutdownStarted {
 		return
 	}
+	b.shutdownStarted = true
 	b.tail = streamTail{}
-	b.timer = time.AfterFunc(DrainGrace, func() {
-		o.mu.Lock()
-		defer o.mu.Unlock()
-		if !b.readDone {
-			b.err = errors.Join(b.err, ErrDrain)
-			o.closeOutput(e, b)
-		}
-	})
 	go func() {
 		err := b.lifetime.Close()
 		o.mu.Lock()
@@ -132,10 +142,12 @@ func (o *scope) closeOutput(e *entry, b *binding) {
 }
 
 func (o *scope) reconcile(e *entry, b *binding) {
-	if b.exit == nil || !b.readDone || !b.outputClosed || !b.lifetimeClosed {
+	if b.attempt != nil || b.exit == nil || !b.readDone || !b.outputClosed || !b.lifetimeClosed {
 		return
 	}
-	b.timer.Stop()
+	if b.timer != nil {
+		b.timer.Stop()
+	}
 	e.result = Result{Reaped: true, CodeKnown: b.exit.Err == nil && b.exit.Signal == "", Signal: b.exit.Signal}
 	if e.result.CodeKnown {
 		e.result.Code = b.exit.Code
@@ -146,7 +158,7 @@ func (o *scope) reconcile(e *entry, b *binding) {
 	e.err = errors.Join(b.err, b.exit.Err)
 	if b.exit.Err != nil {
 		e.record.Close()
-	} else if !o.closing {
+	} else if !o.closing && !b.recorded {
 		e.err = errors.Join(e.err, e.record.RecordTermination(b.at, b.exit.Code, b.exit.Signal))
 	}
 	o.finish(e)

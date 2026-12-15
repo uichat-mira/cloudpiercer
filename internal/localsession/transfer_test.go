@@ -10,7 +10,6 @@ import (
 	"testing/synctest"
 
 	"github.com/uichat-mira/cloudpiercer/internal/localsession"
-	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 )
 
 func TestCompetingTransfers(t *testing.T) {
@@ -124,7 +123,7 @@ func TestReapedWhileOutputClosePending(t *testing.T) {
 		if err := o.Attach(h, src, life); err != nil {
 			t.Fatal(err)
 		}
-		for range outputlog.MaxActiveRecords - 1 {
+		for range 12 {
 			if _, err := o.Reserve(); err != nil {
 				t.Fatal(err)
 			}
@@ -138,9 +137,10 @@ func TestReapedWhileOutputClosePending(t *testing.T) {
 			t.Fatal("cleanup reported too early", result, err)
 		}
 		checkStatus(t, o, h, localsession.Status{Phase: localsession.Draining})
-		if _, err := o.Reserve(); err != outputlog.ErrCapacity {
-			t.Fatal("slot released before output close", err)
+		if _, err := o.Reserve(); err != nil {
+			t.Fatal(err)
 		}
+		checkStatus(t, o, h, localsession.Status{Phase: localsession.Draining})
 		close(src.release)
 		for range 2 {
 			result, err := o.Wait(t.Context(), h)

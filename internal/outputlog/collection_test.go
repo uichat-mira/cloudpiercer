@@ -35,40 +35,25 @@ func expectReleased(t *testing.T, r *Record, old *Cursor) {
 	}
 }
 
-func TestCollectionActiveCapacity(t *testing.T) {
+func TestCollectionActiveAdmission(t *testing.T) {
 	c, now := collectionAtEpoch(t)
-	var active [MaxActiveRecords]*Record
+	var active [24]*Record
 	for i := range active {
 		active[i] = openRecord(t, c)
 		add(t, active[i], "before\n")
 	}
-	full := func() {
-		t.Helper()
-		if r, err := c.Open(); r != nil || err != ErrCapacity {
-			t.Fatalf("full collection admitted %p, %v", r, err)
-		}
-	}
-	full()
 	if err := active[0].RecordExit(epoch.Add(-time.Second), 1); err != ErrInvalidExit {
-		t.Fatalf("invalid exit: %v", err)
+		t.Fatal(err)
 	}
-	full()
-	*now = now.Add(2 * ExitRetention)
-	if n := c.Prune(); n != 0 {
-		t.Fatalf("removed %d active records", n)
-	}
-	full()
+	*now = now.Add(time.Hour)
 	for _, r := range active {
 		add(t, r, "after\n")
 		checkPage(t, r.Cursor(), 0, nil, Page{Lines: []string{"before", "after"}, TotalLines: 2})
 	}
 	exitAt(t, active[0], 2, 0)
-	openRecord(t, c)
-	full()
 	active[1].Close()
 	active[1].Close()
 	openRecord(t, c)
-	full()
 }
 
 // DC v0.3.5 src/terminal-manager.ts:409-425 evicts by completion order.
@@ -91,14 +76,10 @@ func TestCollectionLastHundredExits(t *testing.T) {
 			middle = r
 		}
 	}
-	// Fill both budgets at once. Admission pressure alone must not evict
-	// completed output or allow a ninth writer.
-	var writers [MaxActiveRecords - 1]*Record
+	// Admission pressure cannot evict any completed output.
+	var writers [24]*Record
 	for i := range writers {
 		writers[i] = openRecord(t, c)
-	}
-	if r, err := c.Open(); err != ErrCapacity || r != nil {
-		t.Fatalf("both budgets full: %p, %v", r, err)
 	}
 	// Neither access nor late text promotes the oldest entry.
 	add(t, first, "late\n")
@@ -122,70 +103,25 @@ func TestCollectionLastHundredExits(t *testing.T) {
 	}
 }
 
-func TestCollectionExpiryBoundary(t *testing.T) {
+// DC retains completed output by completion count, not elapsed time.
+func TestCollectionRetentionAfterTime(t *testing.T) {
 	c, now := collectionAtEpoch(t)
 	r := openRecord(t, c)
 	cursor := r.Cursor()
 	add(t, r, "first\nsecond\n")
 	checkPage(t, cursor, 0, new(1), Page{Lines: []string{"first"}, TotalLines: 2, Remaining: 1})
-	// A delayed notification sets the retention origin. The event timestamp
-	// determines the runtime only.
-	*now = now.Add(2 * ExitRetention)
 	exit := exitAt(t, r, 40, 7)
-	*now = now.Add(ExitRetention - time.Nanosecond)
-	if n := c.Prune(); n != 0 {
-		t.Fatalf("pruned %d records before expiry", n)
-	}
+	*now = now.Add(24 * time.Hour)
+	openRecord(t, c)
 	add(t, r, "late\n")
 	checkPage(t, cursor, 0, nil, Page{Lines: []string{"second", "late"}, ReadFrom: 1, TotalLines: 3, Exit: exit})
-	*now = now.Add(time.Nanosecond)
-	// No intervening prune. The existing cursor itself must observe expiry.
+	for range MaxCompletedRecords {
+		recent := openRecord(t, c)
+		if err := recent.RecordExit(*now, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	expectReleased(t, r, cursor)
-	if n := c.Prune(); n != 0 {
-		t.Fatalf("record released twice: %d", n)
-	}
-}
-
-func TestCollectionExpiryPaths(t *testing.T) {
-	for _, op := range []string{"append", "exit", "admit", "complete", "prune"} {
-		t.Run(op, func(t *testing.T) {
-			c, now := collectionAtEpoch(t)
-			old, recent, writer := openRecord(t, c), openRecord(t, c), openRecord(t, c)
-			cursor := old.Cursor()
-			exitAt(t, old, 3600000, 0) // future event time cannot extend retention
-			*now = now.Add(time.Second)
-			exit := exitAt(t, recent, 20, 3)
-			*now = epoch.Add(ExitRetention)
-			switch op {
-			case "append":
-				if err := old.Append("stale"); err != ErrClosed {
-					t.Fatalf("late append after expiry: %v", err)
-				}
-			case "exit":
-				if err := old.RecordExit(epoch, 0); err != ErrClosed {
-					t.Fatalf("another exit after expiry: %v", err)
-				}
-			case "admit":
-				openRecord(t, c)
-			case "complete":
-				exitAt(t, writer, 50, 0)
-			case "prune":
-				if n := c.Prune(); n != 1 {
-					t.Fatalf("pruned %d records, want 1", n)
-				}
-			}
-			if old.data != nil {
-				t.Fatal("expired buffer still pinned")
-			}
-			expectReleased(t, old, cursor)
-			checkPage(t, recent.Cursor(), 0, nil, Page{Exit: exit})
-			*now = now.Add(time.Second)
-			if n := c.Prune(); n != 1 {
-				t.Fatalf("second deadline removed %d records, want 1", n)
-			}
-			add(t, writer, "independent")
-		})
-	}
 }
 
 func TestCollectionCloseIsolation(t *testing.T) {
@@ -200,7 +136,7 @@ func TestCollectionCloseIsolation(t *testing.T) {
 	alias := *c
 	alias.Close()
 	c.Close()
-	if r, err := c.Open(); err != ErrClosed || r != nil || c.Prune() != 0 {
+	if r, err := c.Open(); err != ErrClosed || r != nil {
 		t.Fatalf("closed collection admitted %p, %v", r, err)
 	}
 	expectReleased(t, active, activeCursor)
@@ -219,13 +155,13 @@ func TestCollectionCloseIsolation(t *testing.T) {
 func TestCollectionConcurrentAdmissionAndRelease(t *testing.T) {
 	c, _ := collectionAtEpoch(t)
 	var group sync.WaitGroup
-	var attempts [MaxActiveRecords * 3]*Record
+	var attempts [24]*Record
 	start := make(chan struct{})
 	for i := range attempts {
 		group.Go(func() {
 			<-start
 			r, err := c.Open()
-			if !(err == nil && r != nil || err == ErrCapacity && r == nil) {
+			if err != nil || r == nil {
 				t.Errorf("unexpected admission result %p, %v", r, err)
 			}
 			attempts[i] = r
@@ -239,7 +175,7 @@ func TestCollectionConcurrentAdmissionAndRelease(t *testing.T) {
 			admitted = append(admitted, r)
 		}
 	}
-	if len(admitted) != MaxActiveRecords {
+	if len(admitted) != len(attempts) {
 		t.Fatalf("admitted %d records", len(admitted))
 	}
 	victim := admitted[0]
@@ -250,29 +186,37 @@ func TestCollectionConcurrentAdmissionAndRelease(t *testing.T) {
 	group.Wait()
 	expectReleased(t, victim, cursor)
 	openRecord(t, c)
-	if r, err := c.Open(); r != nil || err != ErrCapacity {
-		t.Fatalf("one release freed multiple slots: %p, %v", r, err)
-	}
 	for _, r := range admitted[1:] {
 		add(t, r, "ok")
 	}
 }
 
-func TestCollectionConcurrentPruneDuringWrites(t *testing.T) {
+func TestCollectionConcurrentEvictionDuringWrites(t *testing.T) {
 	c, now := collectionAtEpoch(t)
 	stale, writer := openRecord(t, c), openRecord(t, c)
 	old := stale.Cursor()
 	exitAt(t, stale, 10, 0)
 	add(t, writer, "start\n")
-	*now = epoch.Add(ExitRetention)
+	*now = epoch.Add(time.Hour)
+	for range MaxCompletedRecords - 1 {
+		r := openRecord(t, c)
+		if err := r.RecordExit(*now, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	lines := numbered("row", 64)
 	var group sync.WaitGroup
 	start := make(chan struct{})
-	var removed [8]int
-	for i := range removed {
+	for range 8 {
 		group.Go(func() {
 			<-start
-			removed[i] = c.Prune()
+			r, err := c.Open()
+			if err == nil {
+				err = r.RecordExit(*now, 0)
+			}
+			if err != nil {
+				t.Error(err)
+			}
 		})
 	}
 	group.Go(func() {
@@ -286,13 +230,6 @@ func TestCollectionConcurrentPruneDuringWrites(t *testing.T) {
 	})
 	close(start)
 	group.Wait()
-	total := 0
-	for _, n := range removed {
-		total += n
-	}
-	if total != 1 {
-		t.Fatalf("concurrent prune released %d records", total)
-	}
 	expectReleased(t, stale, old)
 	add(t, writer, "finish\n")
 	want := append([]string{"start"}, lines...)
@@ -313,7 +250,6 @@ func TestCollectionConcurrentClose(t *testing.T) {
 		func() error { c.Close(); return nil },
 		func() error { c.Close(); return nil },
 		func() error { done.Close(); return nil },
-		func() error { c.Prune(); return nil },
 		func() error { _, err := ready.Read(0, nil); return err },
 		func() error { return active.Append("more") },
 		func() error { return active.RecordExit(epoch, 0) },
@@ -340,7 +276,7 @@ func TestCollectionConcurrentClose(t *testing.T) {
 
 func TestCollectionZeroValue(t *testing.T) {
 	var c Collection
-	if r, err := c.Open(); r != nil || err != ErrClosed || c.Prune() != 0 {
+	if r, err := c.Open(); r != nil || err != ErrClosed {
 		t.Fatalf("uninitialized collection admitted %p, %v", r, err)
 	}
 	c.Close()

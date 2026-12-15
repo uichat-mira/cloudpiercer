@@ -155,23 +155,16 @@ func TestPTYOwnerReturnsEarly(t *testing.T) {
 	completedPage(t, cursor, 0, nil, canceledExit, 2, 1, 0, reapedLine)
 }
 
-func TestPTYConcurrentCapacityAndReap(t *testing.T) {
+func TestPTYConcurrentAdmissionAndReap(t *testing.T) {
 	records := newRecords(t)
 	stopped, stoppedCursor := ready(t, records)
 	natural, naturalCursor := ready(t, records)
-	// Fill the other slots in memory. Rejection happens before PTY setup.
-	for range outputlog.MaxActiveRecords - 2 {
+	// Admission of other sessions must not disturb these live PTYs.
+	for range 12 {
 		if _, err := records.Reserve(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	full := func() {
-		t.Helper()
-		if p, err := startPeer(t, records); err != outputlog.ErrCapacity || p != nil {
-			t.Fatalf("admission when full: %p, %v", p, err)
-		}
-	}
-	full()
 	active, err := records.Active()
 	if err != nil || len(active) != 2 || active[stopped.handle].Phase != localsession.Attached || active[natural.handle].Phase != localsession.Attached {
 		t.Fatalf("expected two attached handles and no reservations: %v, %v", active, err)
@@ -202,7 +195,6 @@ func TestPTYConcurrentCapacityAndReap(t *testing.T) {
 			t.Fatalf("active slot not returned: %v", err)
 		}
 	}
-	full()
 	if err := records.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -211,5 +203,5 @@ func TestPTYConcurrentCapacityAndReap(t *testing.T) {
 			t.Fatalf("cursor after close: %v", err)
 		}
 	}
-	t.Log("two concurrent PTYs, four stop requests, exactly two slots returned, old cursors closed")
+	t.Log("two concurrent PTYs, four stop requests, both peers reaped, old cursors closed")
 }
