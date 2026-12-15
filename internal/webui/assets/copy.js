@@ -3,7 +3,7 @@ document.addEventListener("click", async (event) => {
   const button=event.target.closest("[data-copy-target]");
   if(!button)return;
   const target=document.getElementById(button.dataset.copyTarget);
-  const status=document.querySelector("[data-copy-status]");
+  const status=button.closest("[popover]")?.querySelector("[data-copy-status]") ?? document.querySelector("[data-copy-status]");
   if(!target)return;
   const value=target.value ?? target.textContent;
   if(!value)return;
@@ -29,8 +29,6 @@ applyTheme();themeMedia.addEventListener("change",applyTheme);
 document.addEventListener("click",e=>{
   const toggle=e.target.closest("[data-theme-toggle],[data-theme-choice]");
   if(toggle){preference=toggle.dataset.themeChoice|| (document.documentElement.dataset.theme==="dark"?"light":"dark");try{localStorage.setItem("cloudpiercer-theme",preference)}catch{}applyTheme();}
-  const tab=e.target.closest("[data-tab]");
-  if(tab){const tabs=tab.closest(".cp-tabs");tabs.querySelectorAll("[data-tab]").forEach(el=>el.setAttribute("aria-selected",String(el===tab)));tabs.querySelectorAll("[data-tab-panel]").forEach(el=>el.hidden=el.dataset.tabPanel!==tab.dataset.tab);}
   const filter=e.target.closest("[data-filter]");
   if(filter){document.querySelectorAll("[data-filter]").forEach(el=>el.setAttribute("aria-pressed",String(el===filter)));let shown=0;const rows=document.querySelectorAll("[data-auth-kind]");rows.forEach(el=>{el.hidden=filter.dataset.filter!=="all"&&el.dataset.authKind!==filter.dataset.filter;if(!el.hidden)shown++;});const empty=document.getElementById("filter-empty");if(empty)empty.hidden=shown>0||!rows.length;}
 });

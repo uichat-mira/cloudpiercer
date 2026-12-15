@@ -4,7 +4,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CLOUDPIERCER_CHROME, headless:true});
   try {
-    for (const [width,height,scheme,account] of [[390,844,"light","browser-owner"],[1280,900,"dark","browser-owner"],[320,740,"light","browser-empty"]]) {
+    for (const [width,height,scheme,account] of [[390,844,"light","browser-owner"],[1280,900,"dark","browser-owner"],[430,932,"dark","browser-owner"],[320,740,"light","browser-empty"]]) {
       const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height},colorScheme:scheme});
       const page=await context.newPage();
       const checkLayout=async()=>{
@@ -59,12 +59,29 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       await checkLayout();
       await page.screenshot({path:out+"/hosted-connection-"+width+".png",fullPage:true});
       await context.grantPermissions(["clipboard-read","clipboard-write"],{origin});
+      assert.equal(await page.getByRole("tab").count(),0);
+      await page.getByRole("button",{name:"复制地址",exact:true}).click();
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),origin+"/mcp");
+      await page.getByRole("button",{name:"查看配置",exact:true}).click();
+      assert.equal(await page.locator("#oauth-details").evaluate(el=>el.matches(":popover-open")),true);
+      await checkLayout();
+      await page.screenshot({path:out+"/hosted-oauth-config-"+width+".png"});
       await page.getByRole("button",{name:"复制 MCP 配置",exact:true}).click();
       await page.getByRole("status").filter({hasText:"已复制"}).waitFor();
       const oauthConfig=JSON.parse(await page.evaluate(()=>navigator.clipboard.readText()));
       assert.equal(oauthConfig.mcpServers.cloudpiercer.url,origin+"/mcp");
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator("#oauth-details").evaluate(el=>el.matches(":popover-open")),false);
+      const rect=async(sel)=>page.locator(sel).evaluate(el=>{const r=el.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width)]});
+      const connectionRect=await rect("#connection");
+      await page.getByRole("link",{name:"设置",exact:true}).first().click();
+      await checkLayout();
+      assert.deepEqual(await rect(".settings"),connectionRect);
+      await page.getByRole("link",{name:"管理 Mira ID"}).waitFor();
+      await page.screenshot({path:out+"/hosted-settings-"+width+".png",fullPage:true});
       await page.getByRole("link",{name:"授权",exact:true}).click();
       await checkLayout();
+      assert.deepEqual(await rect("#authorizations"),connectionRect);
       if(account==="browser-owner"){
         // Prove the real browser management path is local after login.
         assert.equal((await context.request.post(issuer+"/fixture/down")).status(),204);
@@ -119,6 +136,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         await page.screenshot({path:out+"/hosted-authorizations-"+width+".png",fullPage:true});
       }
       await page.getByRole("link",{name:"设备",exact:true}).click();
+      assert.deepEqual(await rect("#devices"),connectionRect);
       await page.getByRole("button",{name:"添加设备",exact:true}).click();
       assert.equal(await page.locator("#add-device").evaluate(el=>el.matches(":popover-open")),true);
       await page.screenshot({path:out+"/hosted-add-"+width+".png"});
@@ -148,8 +166,8 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         const rejected=await context.request.post(origin+"/pair/approve",{headers:{Origin:origin},form:{code}});
         assert.equal(rejected.status(),403);
       } else {
-        await page.getByRole("link",{name:"设置",exact:true}).first().click();
-        await page.getByRole("button",{name:"退出",exact:true}).click();
+        await page.goto(origin+"/self-host");
+        await page.locator(".pubnav__actions").getByRole("button",{name:"退出",exact:true}).click();
         await page.getByRole("link",{name:"登录",exact:true}).waitFor();
       }
       console.log("HOSTED_BROWSER_LOGIN_RETURN_ISOLATION_PAIRING_OWNER_LOGOUT_OK",width,scheme,account);

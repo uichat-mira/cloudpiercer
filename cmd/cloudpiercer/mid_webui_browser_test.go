@@ -228,7 +228,7 @@ func TestMIDWebUIBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", "../../scripts/mid-web-ui-browser.cjs", origin, authOrigin, ticket.UserCode, out)
 	log, err := cmd.CombinedOutput()

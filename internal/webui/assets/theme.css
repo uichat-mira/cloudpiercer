@@ -204,7 +204,7 @@ html[data-theme="light"] .acct:hover{background:rgba(0,0,0,0.04)}
 .acct__name{display:block; font-size:13px;font-weight:510;line-height:1.25}
 .acct__role{display:block; font-size:11px;color:var(--meta);line-height:1.3;margin-top:1px}
 .main{min-width:0}
-.page{max-width:1040px; margin:0 auto; padding:32px 32px 72px}
+.page{max-width:1240px; margin:0 auto; padding:32px 32px 72px}
 @media(max-width:1100px){ .page{padding:24px 20px 64px} }
 
 /* mobile chrome */
@@ -225,11 +225,11 @@ html[data-theme="light"] .acct:hover{background:rgba(0,0,0,0.04)}
 }
 
 /* page head */
-.page-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:24px}
+.page-head{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px}
 .page-head h1{font-size:24px; letter-spacing:-0.03em}
 .page-head p{color:var(--muted); font-size:13.5px; margin-top:6px; max-width:56ch}
 .page-head__actions{display:flex; gap:8px; align-items:center; flex:none}
-@media(max-width:640px){ .page-head{flex-direction:column} .page-head__actions{width:100%} .page-head__actions .btn{flex:1} }
+@media(max-width:640px){ .page-head{flex-direction:column;align-items:stretch} .page-head__actions{width:100%} .page-head__actions .btn{flex:1} }
 
 /* ---------- device list ---------- */
 .list{display:flex; flex-direction:column; gap:10px}
@@ -257,7 +257,7 @@ html[data-theme="light"] .acct:hover{background:rgba(0,0,0,0.04)}
 .empty__actions{display:flex; gap:10px; margin-top:22px; flex-wrap:wrap; justify-content:center}
 
 /* ---------- settings ---------- */
-.settings{display:flex; flex-direction:column; gap:20px; max-width:760px}
+.settings{display:flex; flex-direction:column; gap:20px; min-width:0}
 .set-card{border:1px solid var(--border-soft); border-radius:var(--radius-lg); background:var(--surface); overflow:hidden}
 .set-card__head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--border-soft)}
 .set-card__head h2{font-size:14.5px; font-weight:590}
@@ -288,13 +288,13 @@ html[data-theme="light"] .segmented button[aria-pressed="true"]{background:#fff}
 html[data-theme="light"] .copy-inline{background:var(--surface-2)}
 
 /* ---------- connect ---------- */
-.tabs{display:flex; gap:4px; border-bottom:1px solid var(--border-soft); margin-bottom:24px; overflow-x:auto; scrollbar-width:none}
-.tabs::-webkit-scrollbar{display:none}
-.tab{position:relative; padding:11px 14px; background:none; border:0; color:var(--muted); font-size:13.5px; font-weight:510; white-space:nowrap; border-bottom:2px solid transparent; margin-bottom:-1px; transition:color var(--motion-fast), border-color var(--motion-fast)}
-.tab:hover{color:var(--fg)}
-.tab[aria-selected="true"]{color:var(--fg); border-bottom-color:var(--accent)}
-.connect-panel{display:flex; flex-direction:column; gap:18px}
-.connect-panel .lead{font-size:14px; color:var(--fg-2); line-height:1.65; max-width:62ch}
+.endpoint-value{min-width:0;overflow-wrap:anywhere;color:var(--fg);font-size:13px}
+.endpoint-row .btn{flex:none}
+.copy-status:empty{display:none}
+.copy-status:not(:empty){padding-bottom:12px}
+.set-row h3{font-size:14px;font-weight:590}
+.set-row .meta{margin-top:4px;line-height:1.55}
+.set-row__value{min-width:0;overflow-wrap:anywhere}
 .info-line{display:flex; gap:9px; align-items:flex-start; font-size:12.5px; color:var(--muted); padding:12px 14px; background:var(--surface-2); border:1px solid var(--border-soft); border-radius:var(--radius-sm); line-height:1.6}
 .info-line .od-icon{color:var(--accent-hover); font-size:15px; margin-top:1px; flex:none}
 
