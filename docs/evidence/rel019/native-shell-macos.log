@@ -1,0 +1,172 @@
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.12s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.04s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.04s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.12s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.04s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.06s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+=== RUN   TestNativeShellInteraction
+    process_unix_test.go:104: real shell input, observation timeout, both streams, exit=7 and retained cursor passed
+--- PASS: TestNativeShellInteraction (0.04s)
+=== RUN   TestSplitUTF8AcrossStreams
+    process_unix_test.go:124: independent stream UTF-8 decoding passed
+--- PASS: TestSplitUTF8AcrossStreams (0.01s)
+=== RUN   TestNativeExitAndStop
+    process_unix_test.go:148: stopping a real child did not stop the sibling session
+--- PASS: TestNativeExitAndStop (0.01s)
+=== RUN   TestLateOutputAfterShellExit
+--- PASS: TestLateOutputAfterShellExit (0.11s)
+=== RUN   TestLaunchFailureReturnsReservation
+--- PASS: TestLaunchFailureReturnsReservation (0.03s)
+=== RUN   TestBlockedInputCancellation
+--- PASS: TestBlockedInputCancellation (0.05s)
+=== RUN   TestNativeZshGrammar
+--- PASS: TestNativeZshGrammar (0.01s)
+PASS
+ok  	github.com/uichat-mira/cloudpiercer/internal/localprocess	4.328s

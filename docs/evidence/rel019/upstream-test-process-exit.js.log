@@ -1,0 +1,36 @@
+
+--- output written after the exit is readable ---
+ok
+
+--- a read after the exit moves forward ---
+ok
+
+--- an unfinished line is returned again only when it changed ---
+ok
+
+--- split UTF-8 stays whole on stdout and stderr ---
+ok
+
+--- every exit is reported as finished ---
+ok
+
+--- "Error:" in the output of a running process is not an exit ---
+ok
+
+--- interact_with_process returns when the process exits ---
+ok
+
+--- read_process_output returns when the process exits ---
+ok
+
+--- a line ending in ">" is not a prompt ---
+ok
+
+--- a killed process is reported with its signal ---
+force_terminate ended it with signal SIGTERM
+ok
+
+--- a process error while the process runs keeps its session ---
+ok
+
+✅ process exit tests passed

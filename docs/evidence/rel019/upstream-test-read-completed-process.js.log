@@ -1,0 +1,10 @@
+Testing read_process_output on completed process...
+✅ Successfully read from completed process
+✅ Retrieved echo output: [Reading 1 new lines (total: 1 lines)]
+
+SUCCESS MESSAGE
+✅ Process completed with exit code 0 (runtime: 1.05s)
+Testing immediate completion...
+✅ Successfully read from immediately completed process
+
+🎉 All tests passed - read_process_output works on completed processes!
