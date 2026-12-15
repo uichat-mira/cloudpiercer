@@ -1,0 +1,9 @@
+target=darwin/arm64 archive_integrity=verified rg_sha256=6ef40346bf31fcce79d9614c7745c198542925a0c7d4911e1ffe794c53392ac1 executable_bytes=7327506
+ripgrep 15.0.0 (rev 3a612f88b8)
+embedded_rg_bytes=4528512
+native_ignore_files=[utf16.txt digits.txt]
+pinned_stdin_digits.txt=["٢"]
+pinned_stdin_utf16.txt=["٢"]
+RG_EMBED_PROBE_OK
+target=windows/amd64 archive_integrity=verified rg_sha256=f9dde63498b3193f098355dbec97af99dc4f6b8fa0df5ed04114a03012c042cb executable_bytes=8494080
+cross-build only; not executed
