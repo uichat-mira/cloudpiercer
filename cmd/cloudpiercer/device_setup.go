@@ -30,11 +30,11 @@ func deviceSetup(ctx context.Context, args []string) error {
 		return errors.New("run setup as the device user, not root")
 	}
 	if *root == "" {
-		base, err := os.UserConfigDir()
+		path, err := defaultDeviceRoot()
 		if err != nil {
 			return err
 		}
-		*root = filepath.Join(base, "Cloudpiercer")
+		*root = path
 	}
 	if !filepath.IsAbs(*root) {
 		return errors.New("installation directory must be absolute")

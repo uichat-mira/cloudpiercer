@@ -16,7 +16,19 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) < 2 {
+		if nativeDeviceCandidate() {
+			if err := nativeCLI(ctx, "help", nil); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
 		log.Fatal("usage: cloudpiercer server|device|device-setup|device-check|device-service|version|smoke|pair|pair-request|pair-approve|prepare-dc [flags]")
+	}
+	if nativeDeviceCandidate() && isNativeCLICommand(os.Args[1]) {
+		if err := nativeCLI(ctx, os.Args[1], os.Args[2:]); err != nil && !errors.Is(err, context.Canceled) {
+			log.Fatal(err)
+		}
+		return
 	}
 	var err error
 	switch os.Args[1] {

@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +83,10 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
+		t.Fatal(err)
+	}
+	root = filepath.Join(root, "private-install")
+	if err := createPrivateDir(root); err != nil {
 		t.Fatal(err)
 	}
 	pair := filepath.Join(root, "pair")
@@ -163,6 +168,9 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	ctx := context.Background()
 	run := func(action string, extra ...string) error {
 		t.Helper()
+		if standalone && action != "install" && action != "update" {
+			return nativeRun(ctx, binary, append([]string{action, "-dir", root}, extra...)...)
+		}
 		return nativeRun(ctx, binary, append([]string{"device-service", action, "-paired-dir", pair}, extra...)...)
 	}
 	attempted := false
@@ -179,7 +187,7 @@ func TestNativeServiceLifecycle(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(pair, ".cloudpiercer-service")); os.IsNotExist(err) {
 				return
 			}
-			if err := run("uninstall"); err != nil {
+			if err := nativeRun(ctx, binary, "device-service", "uninstall", "-paired-dir", pair); err != nil {
 				t.Errorf("native fixture cleanup: %v", err)
 			}
 		}
@@ -217,6 +225,12 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	if err := run("status"); err != nil {
 		t.Fatal(err)
 	}
+	if standalone {
+		out, err := nativeOutput(ctx, binary, "status", "-dir", root)
+		if err != nil || !strings.Contains(out, "Connection: disconnected") {
+			t.Fatalf("local service is running but unavailable fixture must be disconnected: %s %v", out, err)
+		}
+	}
 	if err := run("stop"); err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +239,15 @@ func TestNativeServiceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(true)
+	if standalone {
+		if err := run("login"); err != nil {
+			t.Fatal(err)
+		}
+		if err := run("restart"); err != nil {
+			t.Fatal(err)
+		}
+		wait(true)
+	}
 	if err := run("update"); err != nil {
 		t.Fatal(err)
 	}

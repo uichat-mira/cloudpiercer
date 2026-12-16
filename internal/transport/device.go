@@ -21,6 +21,7 @@ type Device struct {
 	address         string
 	config          *tls.Config
 	websocketClient *http.Client
+	controlObserver func(bool)
 }
 
 func NewDevice(address string, config *tls.Config) (*Device, error) {
@@ -45,6 +46,17 @@ func NewDevice(address string, config *tls.Config) (*Device, error) {
 		d.websocketClient = &http.Client{Transport: base, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	return d, nil
+}
+
+// SetControlObserver installs an optional local-only observer before Run.
+// True means the authenticated Server acknowledged the control stream or a
+// heartbeat; false means no verified control stream is currently held.
+func (d *Device) SetControlObserver(observer func(bool)) { d.controlObserver = observer }
+
+func (d *Device) reportControl(connected bool) {
+	if d.controlObserver != nil {
+		d.controlObserver(connected)
+	}
 }
 
 func (d *Device) dial(ctx context.Context) (*tls.Conn, error) {
@@ -87,6 +99,7 @@ func (d *Device) RunOnce(ctx context.Context, handler func(context.Context, net.
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	d.reportControl(false)
 	c, err := d.dial(ctx)
 	if err != nil {
 		return err
@@ -109,6 +122,8 @@ func (d *Device) RunOnce(ctx context.Context, handler func(context.Context, net.
 	slots := make(chan struct{}, maxWork)
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }()
+	d.reportControl(true)
+	defer d.reportControl(false)
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(heartbeatTimeout))
 		m, err := readMessage(c)
@@ -125,6 +140,7 @@ func (d *Device) RunOnce(ctx context.Context, handler func(context.Context, net.
 				return err
 			}
 			_ = c.SetWriteDeadline(time.Time{})
+			d.reportControl(true)
 		case "open":
 			if m.Session != id || m.Request == "" {
 				return ErrProtocol

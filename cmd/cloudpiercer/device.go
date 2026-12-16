@@ -79,6 +79,11 @@ func device(ctx context.Context, args []string) error {
 			return err
 		}
 		if *nativeProvider {
+			if *pairedDir != "" {
+				observe := connectionObserver(*pairedDir)
+				observe(false)
+				d.SetControlObserver(observe)
+			}
 			exe, err := os.Executable()
 			if err != nil {
 				return err
