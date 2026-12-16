@@ -1,7 +1,7 @@
 name: REL-020 Windows standard-user acceptance
 on:
   push:
-    branches: [beta]
+    branches: [dev, beta]
     paths:
       - '.github/workflows/rel020-windows.yml'
       - 'scripts/test-rel020-windows.ps1'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   standard-user:
-    if: github.ref == 'refs/heads/beta'
+    if: github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/dev'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

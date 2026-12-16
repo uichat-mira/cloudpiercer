@@ -23,6 +23,8 @@ jobs:
           go mod verify
           go vet ./...
           go test -race -count=1 ./...
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-offline-device-archives.py
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-device-release-offline.py
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-migrate-mid.py
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-owner.py
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-prepare-ingress.py
@@ -49,9 +51,8 @@ jobs:
           path: dist/server-image.tar
           if-no-files-found: error
           retention-days: 3
-  beta-linux-arm64:
-    name: Beta Linux ARM64 native runtime
-    if: github.ref == 'refs/heads/beta'
+  native-linux-arm64:
+    name: Linux ARM64 native runtime
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -77,9 +78,8 @@ jobs:
           go test -race -count=1 -v -timeout=120s ./internal/transport -run '^TestNative(Device|Terminal)Registry$'
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/cloudpiercer" ./cmd/cloudpiercer
           file "$RUNNER_TEMP/cloudpiercer"
-  beta-windows:
-    name: Beta Windows native filesystem
-    if: github.ref == 'refs/heads/beta'
+  native-windows:
+    name: Windows native filesystem
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -161,10 +161,10 @@ jobs:
       - name: Build Classic candidate
         run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist" legacy
       - name: Build Native beta candidate
-        if: github.ref == 'refs/heads/beta'
         run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/native-dist" native
+      - name: Verify both channel archives before upload
+        run: python3 scripts/verify-device-pair.py "${{ matrix.os }}" "${{ matrix.arch }}" "$GITHUB_SHA" "$RUNNER_TEMP/device-dist" "$RUNNER_TEMP/native-dist"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.ref == 'refs/heads/beta'
         with:
           name: cloudpiercer-native-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/native-dist/
@@ -266,10 +266,10 @@ jobs:
     name: Mira Gate
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [check, publish, device-candidates, native-device, beta-windows, beta-linux-arm64]
+    needs: [check, publish, device-candidates, native-device, native-windows, native-linux-arm64]
     env:
-      WINDOWS_RESULT: ${{ needs.beta-windows.result }}
-      ARM64_RESULT: ${{ needs.beta-linux-arm64.result }}
+      WINDOWS_RESULT: ${{ needs.native-windows.result }}
+      ARM64_RESULT: ${{ needs.native-linux-arm64.result }}
       CHECK_RESULT: ${{ needs.check.result }}
       NATIVE_DEVICE_RESULT: ${{ needs.native-device.result }}
       DEVICE_RESULT: ${{ needs.device-candidates.result }}
@@ -277,13 +277,8 @@ jobs:
     steps:
       - run: |
           test "$CHECK_RESULT" = success
-          if [ "$GITHUB_REF" = refs/heads/beta ]; then
-            test "$WINDOWS_RESULT" = success
-            test "$ARM64_RESULT" = success
-          else
-            test "$WINDOWS_RESULT" = skipped
-            test "$ARM64_RESULT" = skipped
-          fi
+          test "$WINDOWS_RESULT" = success
+          test "$ARM64_RESULT" = success
           test "$DEVICE_RESULT" = success
           test "$NATIVE_DEVICE_RESULT" = success
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then

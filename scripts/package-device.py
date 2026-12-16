@@ -31,15 +31,14 @@ def main(os_name, arch, output, mode="legacy"):
                         "./cmd/cloudpiercer"], cwd=ROOT, check=True,
                        env=dict(os.environ, CGO_ENABLED="0", GOOS=os_name, GOARCH=arch))
         license_data = (ROOT / "LICENSE").read_bytes()
-        guide = "device-install.md"
-        if mode == "native":
-            guide = "device-install-native.md"
-            notices = sorted(p for d in ("rel016", "rel017", "rel018", "rel019", "rel020")
-                             for p in (ROOT / "docs/evidence" / d).iterdir()
-                             if p.name == "LICENSE" or p.suffix in (".LICENSE", ".NOTICE"))
-            notices += sorted(p for p in (ROOT / "internal/ripgrep/assets").iterdir() if "LICENSE" in p.name)
-            for notice in notices:
-                license_data += b"\n\n--- " + str(notice.relative_to(ROOT)).encode() + b" ---\n" + notice.read_bytes()
+        guide = "device-install-native.md" if mode == "native" else "device-install.md"
+        # Both binaries link the provider and embedded rg; only the default differs.
+        notices = sorted(p for d in ("rel016", "rel017", "rel018", "rel019", "rel020")
+                         for p in (ROOT / "docs/evidence" / d).iterdir()
+                         if p.name == "LICENSE" or p.suffix in (".LICENSE", ".NOTICE"))
+        notices += sorted(p for p in (ROOT / "internal/ripgrep/assets").iterdir() if "LICENSE" in p.name)
+        for notice in notices:
+            license_data += b"\n\n--- " + str(notice.relative_to(ROOT)).encode() + b" ---\n" + notice.read_bytes()
         files = [(executable, binary.read_bytes(), 0o755),
                  ("LICENSE", license_data, 0o644),
                  ("DEVICE.md", (ROOT / "docs" / guide).read_bytes(), 0o644),

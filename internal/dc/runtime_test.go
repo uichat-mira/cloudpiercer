@@ -16,6 +16,14 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
+// Fixtures build Config directly. Production loaders validate the grant and working directory separately.
+func (c *Config) validate() error {
+	if err := c.validateGrantWithStat(os.Stat); err != nil {
+		return err
+	}
+	return c.validateWorkingDirectory()
+}
+
 type bridgeReply struct {
 	Result     *mcp.CallToolResult `json:"result"`
 	Tools      []*mcp.Tool         `json:"tools"`

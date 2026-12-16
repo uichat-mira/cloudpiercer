@@ -131,13 +131,6 @@ func load(path string, statAllowed func(string) (os.FileInfo, error), configured
 	}
 	return cfg, nil
 }
-func (c *Config) validate(protected ...string) error {
-	if err := c.validateGrantWithStat(os.Stat, protected...); err != nil {
-		return err
-	}
-	return c.validateWorkingDirectory()
-}
-
 func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, error), protected ...string) error {
 	var err error
 	var root string

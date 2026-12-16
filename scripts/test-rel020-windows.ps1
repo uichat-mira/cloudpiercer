@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REF -ne 'refs/heads/beta') {
-    throw 'REL-020 account fixture is restricted to disposable hosted beta runners'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REF -notin @('refs/heads/beta', 'refs/heads/dev')) {
+    throw 'REL-020 account fixture is restricted to disposable GitHub-hosted dev or beta runners'
 }
 $evidence = Join-Path $env:RUNNER_TEMP 'rel020-evidence'
 New-Item -ItemType Directory -Path $evidence | Out-Null

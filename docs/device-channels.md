@@ -1,11 +1,11 @@
 # Device dual-channel release (REL-039)
 
-The beta build produces five cloudpiercer-device-* (Classic) and five
+The shared CI build produces five cloudpiercer-device-* (Classic) and five
 cloudpiercer-native-* (Native) artifacts. Keep the two groups in separate
 directories. Preserve the original REL-012 filenames inside each group.
 No tag, upload or deployment is part of preparation.
 
-1. Take the ten artifacts from the same successful beta CI revision. Use
+1. Take the ten artifacts from the same successful CI revision on beta or dev. Use
    scripts/prepare-device-release-offline.py plan and candidate separately
    with each flat input and its complete channel store. Use matching tags,
    independent reviewed plan pins and an identical revision. Never reuse
