@@ -1,0 +1,44 @@
+[one]
+client 0 devices 2 Mac/Win [ true, false ]
+AssertionError The expression evaluated to a falsy value:
+
+  assert(ds.every(d=>d.online))
+
+[joint]
+client 0 devices 2 Mac/Win [ true, true ]
+0 0 tools 12
+0 1 tools 12
+client 1 devices 2 Mac/Win [ true, true ]
+1 0 tools 12
+1 1 tools 12
+1:1 calls 2 overlap_ms 106.05
+N:1 calls 2 overlap_ms 143.23
+ownership and stop isolation PASS 0
+1:1 calls 2 overlap_ms 80.18
+N:1 calls 2 overlap_ms 95.74
+ownership and stop isolation PASS 1
+1:N calls 2 overlap_ms 76.95
+N:N calls 4 overlap_ms 92.73
+N:N calls 4 overlap_ms 78.50
+N:N calls 4 overlap_ms 78.11
+PASS
+[stale]
+client 0 devices 2 Mac/Win [ true, true ]
+0 0 tools 12
+0 1 tools 12
+client 1 devices 2 Mac/Win [ true, true ]
+1 0 tools 12
+1 1 tools 12
+old handle rejected, fresh reads pass
+PASS
+[extra]
+0 outside fixture rejected
+0 SDK cancellation observed, independent and next read PASS
+1 outside fixture rejected
+1 SDK cancellation observed, independent and next read PASS
+PASS
+[revoke]
+revoked 1 401
+other client preserved
+revoked 0 401
+PASS
