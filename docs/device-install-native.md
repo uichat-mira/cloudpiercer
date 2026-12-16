@@ -10,6 +10,11 @@ Shells and commands invoked by agents are the device user's OS tools.
 Extract outside the granted workspace. Run as the intended device user, not
 root. On Unix preserve executable permission; on Windows use cloudpiercer.exe.
 
+Run `cloudpiercer` without arguments in an interactive terminal for the Chinese device menu.
+Use ↑/↓ and Enter to run one action, r to refresh, or q/Esc to exit.
+The menu reads the default installation. Unavailable service metrics show as —.
+Redirected input or output still prints help. Explicit commands keep their usual flags.
+
 From the verified extracted executable on macOS/Linux:
 
     ./cloudpiercer version

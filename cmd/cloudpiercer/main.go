@@ -17,7 +17,7 @@ func main() {
 	defer cancel()
 	if len(os.Args) < 2 {
 		if nativeDeviceCandidate() {
-			if err := nativeCLI(ctx, "help", nil); err != nil {
+			if err := nativeWelcome(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				log.Fatal(err)
 			}
 			return
