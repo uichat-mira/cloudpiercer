@@ -22,7 +22,13 @@ func main() {
 			}
 			return
 		}
-		log.Fatal("usage: cloudpiercer server|device|device-setup|device-check|device-service|version|smoke|pair|pair-request|pair-approve|prepare-dc [flags]")
+		log.Fatal("usage: cloudpiercer server|device|device-setup|device-check|device-service|update|version|smoke|pair|pair-request|pair-approve|prepare-dc [flags]")
+	}
+	if os.Args[1] == "update" {
+		if err := releaseUpdate(ctx, os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if nativeDeviceCandidate() && isNativeCLICommand(os.Args[1]) {
 		if err := nativeCLI(ctx, os.Args[1], os.Args[2:]); err != nil && !errors.Is(err, context.Canceled) {

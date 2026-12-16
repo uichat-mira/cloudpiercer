@@ -182,3 +182,15 @@ Mira ID account approval, a real user login after host reboot, or a fresh
 production authorization. Those are still acceptance gaps, not a reason to
 modify existing devices, restart a work machine, or alter the production
 server user's login policy.
+
+
+## Dual-channel candidate updates (REL-040)
+
+Use a separately extracted REL-040 or later executable with
+`cloudpiercer update -tag TAG -pin SHA256` to update Classic in place.
+Use the independent checksum of the canonical channels.json. Add
+`-source DIRECTORY` for offline assets. Explicit `-channel native -migrate`
+requires an unchanged, supported grant. Keep DC and Node for recovery.
+Use the same updater with `update -rollback SNAPSHOT_ID` to restore the
+saved CLI, service and configuration. Include `-dir ABSOLUTE_PATH` for
+custom installations. See the Native guide for limitations.

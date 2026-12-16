@@ -19,7 +19,7 @@ Usage: cloudpiercer <command> [-dir PATH]
   start       Start the paired device
   stop        Stop the paired device
   restart     Restart the paired device
-  update      Update from an explicit release (not yet available)
+  update      Install a pinned release or restore a snapshot (update -h)
   uninstall   Remove the managed service; retain pairing for recovery
   version     Show build identity
   help        Show this help
@@ -30,7 +30,7 @@ Web manages account and grants; this CLI manages your local device.
 
 func isNativeCLICommand(command string) bool {
 	switch command {
-	case "login", "status", "start", "stop", "restart", "update", "uninstall", "help", "-h", "--help":
+	case "login", "status", "start", "stop", "restart", "uninstall", "help", "-h", "--help":
 		return true
 	}
 	return false
@@ -76,7 +76,7 @@ func nativeCLIConfig(root string) (string, error) {
 		return "", errors.New("invalid installation configuration")
 	}
 	if provider.Node != "" || provider.Entry != "" {
-		return "", errors.New("Classic installation detected; use its existing commands until an explicit migration is available")
+		return "", errors.New("Classic installation detected; use its existing commands or explicitly migrate with update -channel native -migrate")
 	}
 	return config, nil
 }
@@ -99,9 +99,6 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	}
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
-	}
-	if command == "update" {
-		return errors.New("release-based update is not available in this candidate")
 	}
 	root, err := nativeCLIRoot(*dir)
 	if err != nil {

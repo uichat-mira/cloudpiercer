@@ -1,4 +1,4 @@
-# Cloudpiercer Device — Native CLI beta candidate (REL-038)
+# Cloudpiercer Device — Native CLI beta candidate (REL-040)
 
 This is a private verification candidate, not an authorized public release or
 production replacement. Verify the adjacent SHA-256 and REVISION before use.
@@ -49,26 +49,38 @@ CLI with `login -dir ABSOLUTE_PATH` and use that directory's executable and
 automatically. Unknown shell or a conflicting executable on PATH is reported
 with manual recovery instructions.
 
-Release-based `cloudpiercer update` is not available yet (REL-039/040);
-it returns an explicit error, never a successful no-op. For low-level
-diagnosis and candidate recovery, the existing commands remain available:
+## Explicit release update and recovery
 
-    cloudpiercer device-check -dc-config /absolute/install/dc.json -paired-dir /absolute/install/pair
-    cloudpiercer device-service status -paired-dir /absolute/install/pair
-    cloudpiercer device-service update -paired-dir /absolute/install/pair
+Use an extracted REL-040 or later updater. Windows requires a separate
+executable outside the installation. Keep this updater for recovery even
+after restoring a version without the update command. Use the intended OS
+user and the same absolute -dir for custom installs.
 
-Run low-level update from the newly extracted, verified candidate. It changes
-the managed service binary, not the portable CLI on PATH; coordinated
-release-based update and rollback of both are REL-040 work.
+    cloudpiercer update -tag TAG -pin SHA256
+    cloudpiercer update -tag TAG -pin SHA256 -source /absolute/release
+    cloudpiercer update -tag TAG -pin SHA256 -channel native -migrate
+    cloudpiercer update -rollback SNAPSHOT_ID
 
-For an existing DC installation, preserve its provider files, configuration,
-pairing directory and known-good original executable. Native candidates
-reject unsupported legacy grants rather than silently removing tools. No
-production migration is authorized here. Rolling back a fresh standalone
-installation to phase one would require the legacy provider and a compatible
-explicit grant; that migration/rollback must be verified before replacement
-qualification. Do not overwrite an existing installation or pair again to
-work around an error.
+TAG names one Device release. SHA256 pins its canonical GitHub channels.json
+from an independently verified source. The offline directory must contain
+that file and the selected ZIP. An optional -mirror HTTPS_BASE can retry
+transport failures for that exact ZIP. Check the minimum Server revision
+against deployment records. The client cannot infer Server compatibility
+from commit ordering.
 
-The public one-command bootstrap remains phase one; beta packages are
-private CI/local artifacts. No public tag or production promotion is implied.
+Update starts from a running service. It preserves the installed channel by
+default. Classic to Native requires explicit migration and an unchanged grant.
+Unsupported tools block migration. Keep the original Node and DC installation
+available to restore Classic. New Native installations have no Classic
+snapshot. Changing directory, tool or host permissions invalidates rollback
+to snapshots with different grants.
+
+Save the printed snapshot ID. The CLI, service executable and dc.json are
+retained under pair/.cloudpiercer-service/snapshot-ID until service removal.
+Snapshots consume disk space. Credentials stay in the original pair directory.
+The low-level device-service update command only replaces the service binary.
+A swap or startup error triggers recovery of the previous files and local
+service. If recovery reports failure, preserve the snapshot and logs. A power
+loss mid-swap may require manual repair. Check status and an authorized MCP
+tool call before relying on the new installation. Local start alone does
+not verify remote connectivity. No public release is implied.

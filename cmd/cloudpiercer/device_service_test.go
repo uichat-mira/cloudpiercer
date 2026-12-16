@@ -252,6 +252,30 @@ func TestNativeServiceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(true)
+	if os.Getenv("CP_TEST_UPDATE_FAILURE") == "1" {
+		managed := filepath.Join(pair, ".cloudpiercer-service")
+		exe := cliExecutable(managed)
+		spec := serviceSpec{Name: serviceName(pair), Pair: pair, Config: config, Binary: exe}
+		before, err := snapshotHashes([]string{exe, config})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A missing staged config fails after the executable has been replaced.
+		stage := filepath.Join(managed, "trial")
+		if err := copyExecutable(binary, stage); err != nil {
+			t.Fatal(err)
+		}
+		err = replaceService(ctx, spec, []replacement{{exe, stage, exe + ".old"}, {config, config + ".missing", config + ".old"}})
+		if err == nil || !strings.Contains(err.Error(), "previous files restored and service running") {
+			t.Fatalf("unexpected recovery: %v", err)
+		}
+		wait(true)
+		after, err := snapshotHashes([]string{exe, config})
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("rollback did not restore original files", err)
+		}
+		t.Log("UPDATE_FAILURE_RESTORED")
+	}
 	if err := run("uninstall"); err != nil {
 		t.Fatal(err)
 	}

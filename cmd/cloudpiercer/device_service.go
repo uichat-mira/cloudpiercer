@@ -21,6 +21,15 @@ import (
 
 var errDeviceLockBusy = errors.New("paired device already running")
 
+func lockPairedDevice(dir string) (*os.File, error) {
+	return lockDeviceFile(filepath.Join(dir, "device.lock"))
+}
+
+// Service commands must serialize separately from the long-lived device.
+func lockService(pair string) (*os.File, error) {
+	return lockDeviceFile(filepath.Join(pair, "service.lock"))
+}
+
 type serviceSpec struct {
 	Name, Pair, Config, Binary string
 }
@@ -72,6 +81,13 @@ func deviceService(ctx context.Context, args []string) error {
 	manifest := filepath.Join(dir, "service.json")
 	if err := checkPrivatePath(pair); err != nil {
 		return err
+	}
+	if action != "status" {
+		lock, err := lockService(pair)
+		if err != nil {
+			return fmt.Errorf("service operation lock: %w", err)
+		}
+		defer lock.Close()
 	}
 	source, err := os.Executable()
 	if err != nil {
@@ -236,42 +252,76 @@ func updateService(ctx context.Context, s serviceSpec, source string) error {
 	if runtime.GOOS == "windows" {
 		backup += ".exe"
 	}
-	if err := nativeService(ctx, "stop", s); err != nil {
+	if err := replaceService(ctx, s, []replacement{{s.Binary, stage, backup}}); err != nil {
 		return err
-	}
-	if err := waitServiceProcess(ctx, s, false); err != nil {
-		return err
-	}
-	if err := os.Rename(s.Binary, backup); err != nil {
-		return errors.Join(err, nativeService(ctx, "start", s))
-	}
-	if err := os.Rename(stage, s.Binary); err != nil {
-		if restore := os.Rename(backup, s.Binary); restore != nil {
-			return errors.Join(err, restore)
-		}
-		return errors.Join(err, nativeService(ctx, "start", s))
-	}
-	startErr := nativeService(ctx, "start", s)
-	if startErr == nil {
-		startErr = waitServiceProcess(ctx, s, true)
-	}
-	if err := startErr; err != nil {
-		if stop := nativeService(ctx, "stop", s); stop != nil {
-			return errors.Join(err, stop)
-		}
-		if stop := waitServiceProcess(ctx, s, false); stop != nil {
-			return errors.Join(err, stop)
-		}
-		if remove := os.Remove(s.Binary); remove != nil {
-			return errors.Join(err, remove)
-		}
-		if restore := os.Rename(backup, s.Binary); restore != nil {
-			return errors.Join(err, restore)
-		}
-		return errors.Join(err, nativeService(ctx, "start", s))
 	}
 	fmt.Printf("DEVICE_UPDATE_STARTED previous=%q (native start accepted; verify actual connection)\n", backup)
 	return nil
+}
+
+type replacement struct{ live, stage, backup string }
+
+func swapFiles(files []replacement) (func() error, error) {
+	moved := 0
+	undo := func() error {
+		var result error
+		for i := moved - 1; i >= 0; i-- {
+			f := files[i]
+			if err := os.Rename(f.backup, f.live); err != nil {
+				result = errors.Join(result, err)
+			}
+		}
+		return result
+	}
+	for _, f := range files {
+		if err := os.Rename(f.live, f.backup); err != nil {
+			return undo, err
+		}
+		moved++
+		if err := os.Rename(f.stage, f.live); err != nil {
+			return undo, err
+		}
+	}
+	return undo, nil
+}
+
+func startAndCheck(ctx context.Context, s serviceSpec) error {
+	if err := nativeService(ctx, "start", s); err != nil {
+		return err
+	}
+	return waitServiceProcess(ctx, s, true)
+}
+
+func stopAndCheck(ctx context.Context, s serviceSpec) error {
+	if err := nativeService(ctx, "stop", s); err != nil {
+		return err
+	}
+	return waitServiceProcess(ctx, s, false)
+}
+
+// Never reuse a cancelled update context to recover the original service.
+func replaceService(ctx context.Context, s serviceSpec, files []replacement) error {
+	recoverCtx := context.WithoutCancel(ctx)
+	if err := stopAndCheck(ctx, s); err != nil {
+		return errors.Join(err, startAndCheck(recoverCtx, s))
+	}
+	undo, err := swapFiles(files)
+	if err == nil {
+		err = startAndCheck(ctx, s)
+		if err == nil {
+			return nil
+		}
+		if stop := stopAndCheck(recoverCtx, s); stop != nil {
+			return errors.Join(err, stop)
+		}
+	}
+	if restore := undo(); restore != nil {
+		return errors.Join(err, fmt.Errorf("restore failed; retain backups: %w", restore))
+	}
+	if restart := startAndCheck(recoverCtx, s); restart != nil {
+		return errors.Join(err, fmt.Errorf("previous service restart failed: %w", restart))
+	}
+	return fmt.Errorf("previous files restored and service running: %w", err)
 }
 
 // Native start/stop acceptance is not proof of a running or terminated

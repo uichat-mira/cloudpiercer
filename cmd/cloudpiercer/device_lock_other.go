@@ -7,6 +7,6 @@ import (
 	"os"
 )
 
-func lockPairedDevice(string) (*os.File, error) {
+func lockDeviceFile(string) (*os.File, error) {
 	return nil, errors.New("paired device locking unsupported on this platform")
 }

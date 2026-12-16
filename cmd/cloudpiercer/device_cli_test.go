@@ -25,7 +25,6 @@ func TestNativeCLICommands(t *testing.T) {
 		{"start", []string{"-dir", root}, "not installed"},
 		{"status", []string{"-dir", "relative"}, "absolute"},
 		{"status", []string{"unexpected"}, "unexpected arguments"},
-		{"update", nil, "not available"},
 		{"help", []string{"unexpected"}, "no arguments"},
 	} {
 		if err := nativeCLI(ctx, tc.command, tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
