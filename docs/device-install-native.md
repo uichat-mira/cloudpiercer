@@ -1,7 +1,6 @@
-# Cloudpiercer Device — Native CLI beta candidate (REL-040)
+# Cloudpiercer Device — Native Beta
 
-This is a private verification candidate, not an authorized public release or
-production replacement. Verify the adjacent SHA-256 and REVISION before use.
+This is a Native Beta pre-release. Verify the adjacent SHA-256 and REVISION before use.
 The archive contains one Go executable, this guide and license notices. It
 requires no Node.js, npm, installed Desktop Commander or external ripgrep.
 The bundled ripgrep is extracted into the private search state as needed.
