@@ -248,6 +248,11 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	}
 	attempted = true
 	if err := run("install", "-dc-config", config); err != nil {
+		if status, diag := nativeOutput(ctx, binary, "device-service", "status", "-paired-dir", pair); diag == nil {
+			t.Logf("scheduler after install failure: %s", status)
+		} else {
+			t.Logf("scheduler status: %v", diag)
+		}
 		t.Fatal(err)
 	}
 	wait(true)
