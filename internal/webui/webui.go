@@ -10,6 +10,9 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
+
+	"github.com/uichat-mira/cloudpiercer/internal/devicerelease"
 )
 
 //go:embed assets/*
@@ -44,6 +47,7 @@ type Authorization struct {
 	Devices                                 []string
 }
 type Page struct {
+	Edition                                                                   *edition
 	PATConfig, PATExpiry, OAuthConfig                                         string
 	Account                                                                   string
 	ServerRevision, ServerModified                                            string
@@ -92,6 +96,11 @@ func Render(w http.ResponseWriter, status int, data Page) {
 }
 
 func Register(mux *http.ServeMux, public Page, session func(*http.Request) string) {
+	registerPublic(mux, public, session, publishedDevices(), deviceMirror)
+}
+
+func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request) string, c *devicerelease.Catalog, mirror string) {
+	editions := registerDevices(mux, c, mirror)
 	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -102,6 +111,26 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) strin
 		if session != nil {
 			data.Account = session(r)
 			data.SignedIn = data.Account != ""
+		}
+		params, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil || len(params["channel"]) > 1 {
+			http.NotFound(w, r)
+			return
+		}
+		switch params.Get("channel") {
+		case "", "classic":
+			if len(editions) > 0 {
+				data.Edition = &editions[0]
+			}
+		case "native":
+			if len(editions) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			data.Edition = &editions[1]
+		default:
+			http.NotFound(w, r)
+			return
 		}
 		data.View, data.Title = "download", "下载客户端"
 		Render(w, http.StatusOK, data)

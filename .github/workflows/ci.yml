@@ -200,6 +200,7 @@ jobs:
         run: |
           node --check internal/webui/assets/install.cjs
           node --test scripts/test-device-bootstrap.cjs
+          go test ./internal/webui -run ^TestChannelInstallers$ -count=1
           go test ./cmd/cloudpiercer -run '^TestSetup' -count=1
       - name: Unix bootstrap syntax
         if: runner.os == 'Linux'

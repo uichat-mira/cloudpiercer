@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+(
+  [ -t 1 ] && [ -r /dev/tty ] || { echo 'Use an interactive terminal.' >&2; exit 1; }
+  {{if eq .Channel "classic"}}node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||a===22&&b>=12?0:1)' && command -v npm >/dev/null || { echo 'Classic requires Node.js >=22.12 and npm.' >&2; exit 1; }
+  {{end}}case "$(uname -s)" in
+    Darwin) os=darwin ;;
+    Linux) os=linux ;;
+    *) echo 'Unsupported OS' >&2; exit 1 ;;
+  esac
+  case "$(uname -m)" in
+    arm64|aarch64) arch=arm64 ;;
+    x86_64) arch=amd64 ;;
+    *) echo 'Unsupported architecture' >&2; exit 1 ;;
+  esac
+  case "$os-$arch" in
+{{range .Downloads}}{{if ne .Platform "windows"}}    {{.Platform}}-{{.Arch}})
+      url='{{.URL}}'
+      mirror='{{.Mirror}}'
+      digest='{{.SHA256}}' ;;
+{{end}}{{end}}    *) echo 'No matching archive' >&2; exit 1 ;;
+  esac
+  umask 077
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  zip="$tmp/device.zip"
+  fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 300 "$1" -o "$zip"; }
+  if ! fetch "$url"; then
+    [ -n "$mirror" ] || exit 1
+    fetch "$mirror"
+  fi
+  if command -v sha256sum >/dev/null; then
+    actual=$(sha256sum < "$zip")
+  else
+    actual=$(shasum -a 256 < "$zip")
+  fi
+  [ "${actual%% *}" = "$digest" ] || { echo 'SHA-256 mismatch' >&2; exit 1; }
+  unzip -q "$zip" -d "$tmp"
+  [ "$(cat "$tmp/REVISION")" = '{{.Revision}}' ] || { echo 'Revision mismatch' >&2; exit 1; }
+  chmod 700 "$tmp/cloudpiercer"
+  "$tmp/cloudpiercer" {{.Command}} < /dev/tty
+)

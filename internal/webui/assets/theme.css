@@ -458,3 +458,4 @@ html[data-theme="light"] .network-art{--net-accent:#4f5bd0;--net-line:#7b85c9;--
 @media(max-width:760px){.self-host-page{padding-bottom:32px}.self-host-intro{grid-template-columns:minmax(0,1fr);gap:16px}.self-host-art{justify-self:center;max-width:360px}.self-host-steps>section{padding:20px 0}}
 
 .download-install{display:grid;gap:12px;padding:20px 32px;border-top:1px solid var(--border-soft);min-width:0}.download-install p{margin:0;font-size:14px;line-height:1.65;color:var(--muted)}.download-install .code{min-width:0}@media(max-width:900px){.download-install{padding:20px}}
+details.download-requirements summary{cursor:pointer}details.download-requirements code{overflow-wrap:anywhere}
