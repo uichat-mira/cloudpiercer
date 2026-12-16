@@ -7,6 +7,8 @@
 {{if eq .View "manage"}}{{template "console" .}}
 {{else}}{{template "pubnav" .}}
 {{if eq .View "home"}}{{template "home" .}}
+{{else if eq .View "api"}}{{template "api" .}}
+{{else if eq .View "go"}}{{template "go-overview" .}}
 {{else if eq .View "download"}}{{template "download" .}}
 {{else if eq .View "guide"}}{{template "guide" .}}
 {{else if eq .View "self-host"}}{{template "self-host" .}}

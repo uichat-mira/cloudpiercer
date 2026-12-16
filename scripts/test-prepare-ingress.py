@@ -22,6 +22,9 @@ device_routes = (
     "/device/native/install.sh /device/native/install.ps1"
 )
 expected = previous.replace("icon-192.png\n", f"icon-192.png {device_routes}\n")
+installed = expected
+expected = installed.replace("/device/native/install.ps1\n", "/device/native/install.ps1 /go /api\n")
+assert prepare(installed) == expected
 assert prepare(previous) == expected
 assert new == expected
 assert prepare(new) == new

@@ -232,6 +232,20 @@ func TestConsentCallbackPolicy(t *testing.T) {
 	}
 }
 
+func TestGuideInstallCommands(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{}, nil)
+	for _, route := range []string{"/connect", "/download?channel=native"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+		for _, cmd := range []string{"curl -fsSL https://cloud-piercer.tomzlab.cn/device/native/install.sh | sh", "irm https://cloud-piercer.tomzlab.cn/device/native/install.ps1 | iex", `data-copy-target="install-unix"`, `data-copy-target="install-windows"`} {
+			if strings.Count(w.Body.String(), cmd) != 1 {
+				t.Errorf("%s missing or duplicate %s", route, cmd)
+			}
+		}
+	}
+}
+
 func TestPublicConnectionGuide(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux, Page{}, nil)
@@ -240,7 +254,7 @@ func TestPublicConnectionGuide(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	for _, want := range []string{"连接方法", "安装并启动客户端", "配对设备", "接入智能体", "href=\"/pair/connection\"", "href=\"/download\""} {
+	for _, want := range []string{"连接方法", "安装并启动客户端", "穿云 Go", "经典版", "无需 Node.js", "cloudpiercer status", `href="/download?channel=native"`, "配对设备", "接入智能体", "href=\"/pair/connection\"", "href=\"/download\""} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -421,5 +435,73 @@ func TestSettingsPresentation(t *testing.T) {
 	Render(w, 200, Page{View: "manage", Section: "settings", ServerRevision: "unknown"})
 	if !strings.Contains(w.Body.String(), "修订未知") || strings.Contains(w.Body.String(), "data-server-revision") {
 		t.Fatal("unknown build identity must not be fabricated")
+	}
+}
+
+func TestGoOverview(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{}, nil)
+	get := func(method, path string, code int) string {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		if w.Code != code {
+			t.Fatalf("%s %s: %d", method, path, w.Code)
+		}
+		return w.Body.String()
+	}
+	for _, item := range []string{`href="/go"`, "穿云 Go"} {
+		if !strings.Contains(get("GET", "/download", 200), item) {
+			t.Errorf("missing %s", item)
+		}
+	}
+	body := get("GET", "/go", 200)
+	for _, row := range []string{
+		"Apple 芯片</small></th><td>12.04</td><td>21.53</td>",
+		"Intel</small></th><td>12.79</td><td>未实测</td>",
+		"x64</small></th><td>13.69</td><td>17.97</td>",
+		"x64</small></th><td>12.83</td><td>17.84</td>",
+		"ARM64</small></th><td>11.68</td><td>未实测</td>",
+	} {
+		if !strings.Contains(body, row) {
+			t.Errorf("missing platform row %q", row)
+		}
+	}
+	for _, item := range []string{"Apple 芯片", "Intel", "Linux", "Windows", "21.53", "17.97", "17.84", "工作集", "RSS", "21.52", "167.66", "825.73", "614.40", "29 字节", "paired.csv", "kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf", "/download?channel=native"} {
+		if !strings.Contains(body, item) {
+			t.Errorf("missing %s", item)
+		}
+	}
+	get("HEAD", "/go", 200)
+	get("POST", "/go", 405)
+}
+
+func TestPublicAPIReference(t *testing.T) {
+	mux := http.NewServeMux()
+	Register(mux, Page{}, nil)
+	for method, want := range map[string]int{"GET": 200, "HEAD": 200, "POST": 405} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, "/api", nil))
+		if w.Code != want {
+			t.Errorf("%s /api: %d", method, w.Code)
+			continue
+		}
+		if method != "GET" {
+			continue
+		}
+		body := w.Body.String()
+		for _, fragment := range []string{"./cloudpiercer login", `.\cloudpiercer.exe login`} {
+			if !strings.Contains(body, fragment) {
+				t.Errorf("missing first-run syntax %q", fragment)
+			}
+		}
+		if !strings.Contains(body, `href="/api" aria-current="page">API</a>`) {
+			t.Error("missing API navigation")
+		}
+		for _, cmd := range []string{"login", "status", "start", "stop", "restart", "version", "help", "update -h", "uninstall"} {
+			id := "cli-" + strings.Fields(cmd)[0]
+			if strings.Count(body, `id="`+id+`">cloudpiercer `+cmd+`</code>`) != 1 || strings.Count(body, `data-copy-target="`+id+`"`) != 1 {
+				t.Errorf("missing copyable %s", cmd)
+			}
+		}
 	}
 }

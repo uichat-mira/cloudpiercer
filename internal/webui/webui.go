@@ -136,35 +136,29 @@ func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request)
 		Render(w, http.StatusOK, data)
 	})
 
-	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		data := public
-		if session != nil {
-			data.Account = session(r)
-			data.SignedIn = data.Account != ""
-		}
-		data.View, data.Title = "guide", "连接方法"
-		Render(w, http.StatusOK, data)
-	})
-
-	mux.HandleFunc("/self-host", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		data := public
-		if session != nil {
-			data.Account = session(r)
-			data.SignedIn = data.Account != ""
-		}
-		data.View, data.Title = "self-host", "私有化部署"
-		Render(w, http.StatusOK, data)
-	})
+	publicPage := func(route, view, title string) {
+		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.Header().Set("Allow", "GET, HEAD")
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			data := public
+			if session != nil {
+				data.Account = session(r)
+				data.SignedIn = data.Account != ""
+			}
+			data.View, data.Title = view, title
+			if view == "guide" && len(editions) > 1 {
+				data.Edition = &editions[1]
+			}
+			Render(w, http.StatusOK, data)
+		})
+	}
+	publicPage("/connect", "guide", "连接方法")
+	publicPage("/self-host", "self-host", "私有化部署")
+	publicPage("/api", "api", "API · 命令行")
+	publicPage("/go", "go", "穿云 Go 与经典版对比")
 
 	for _, asset := range []struct{ path, file, contentType string }{
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},

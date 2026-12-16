@@ -1,0 +1,105 @@
+{{define "go-overview"}}
+<main class="pub go-page">
+  <div class="go-intro">
+    <section class="go-lead">
+      <span class="eyebrow">Cloudpiercer · Native Beta</span>
+      <h1>穿云 <em>Go</em></h1>
+      <h2>一个智能体，连接三大系统。</h2>
+      <p>在 Mac 上改代码，在 Windows 上跑测试，在 Linux 上查日志。每台电脑只需一条安装命令，无需预装 Node.js、npm 或 Desktop Commander。</p>
+      <div class="hero__cta"><a class="btn btn-primary" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost" href="/connect">连接方法 →</a></div>
+    </section>
+    <section class="go-platforms">
+      <div class="go-heading"><h2>各平台运行内存</h2><span>单位 MiB</span></div>
+      <table aria-label="各架构安装包和首次读取后的主进程内存，单位 MiB">
+        <thead><tr><th scope="col">系统与架构</th><th scope="col">安装包</th><th scope="col">首读后内存</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">{{template "platform-mac"}}macOS<small>Apple 芯片</small></th><td>12.04</td><td>21.53</td></tr>
+          <tr class="go-unsampled"><th scope="row">{{template "platform-mac"}}macOS<small>Intel</small></th><td>12.79</td><td>未实测</td></tr>
+          <tr><th scope="row">{{template "platform-win"}}Windows<small>x64</small></th><td>13.69</td><td>17.97</td></tr>
+          <tr><th scope="row">{{template "platform-linux"}}Linux<small>x64</small></th><td>12.83</td><td>17.84</td></tr>
+          <tr class="go-unsampled"><th scope="row">{{template "platform-linux"}}Linux<small>ARM64</small></th><td>11.68</td><td>未实测</td></tr>
+        </tbody>
+      </table>
+      <details>
+        <summary>这些数字是怎么测的？</summary>
+        <p>安装包为 v0.1.0-rc.4 的 ZIP 文件。每轮重启客户端，通过本机 MCP 读取 29 字节文件后，记录主进程内存，三轮取中位数。macOS 和 Linux 记录 RSS，Windows 记录工作集。不同系统的统计方式有差异。</p>
+      </details>
+    </section>
+  </div>
+  <section class="go-resident">
+    <div><h2>常驻 3 小时后</h2><p>两台日常工作机的主进程快照，非峰值。</p></div>
+    <div><span>macOS · Apple M2</span><strong>25.8 <small>MiB</small></strong></div>
+    <div><span>Windows · x64</span><strong>23.8 <small>MiB</small></strong></div>
+  </section>
+  <section class="go-block">
+    <span class="eyebrow">Go vs Classic</span>
+    <h2>在 Mac 上，首读后少占约 146 MiB</h2>
+    <p>经典版要同时运行 Node.js 和 Desktop Commander。Go 版把文件、搜索和终端操作放进一个客户端。下面比较的是整个设备进程树，包括子进程。</p>
+    <figure class="go-memory">
+      <figcaption>首次读取后，内存占用降低</figcaption>
+      <strong>87.2<small>%</small></strong>
+      <div class="go-bars">
+        <span>穿云 Go</span><b>21.52 MiB</b>
+        <svg viewBox="0 0 1000 18" aria-hidden="true"><rect width="128.4" height="18"/></svg>
+        <span>经典版 1.5</span><b>167.66 MiB</b>
+        <svg viewBox="0 0 1000 18" aria-hidden="true"><rect width="1000" height="18"/></svg>
+      </div>
+    </figure>
+    <h2>四路并发，每秒多读约 211 次</h2>
+    <p>同一台 Mac 上，四个 HTTP 会话同时读取同一个 29 字节文件。每轮持续 30 秒，两版各测三轮，取各项指标的中位数。</p>
+    <div class="go-plots">
+      <figure><figcaption>每秒成功读取 <b>提高 34.4%</b></figcaption>
+        <div class="go-bars">
+          <span>穿云 Go</span><b>825.73 次</b>
+          <svg viewBox="0 0 1000 18" aria-hidden="true"><rect width="1000" height="18"/></svg>
+          <span>经典版 1.5</span><b>614.40 次</b>
+          <svg viewBox="0 0 1000 18" aria-hidden="true"><rect width="744.1" height="18"/></svg>
+        </div>
+      </figure>
+      <figure><figcaption>并发读取延迟 P95 <b>降低 26.7%</b></figcaption>
+        <div class="go-bars">
+          <span>穿云 Go</span><b>6.83 ms</b>
+          <svg viewBox="0 0 1000 18" aria-hidden="true"><rect width="732.9" height="18"/></svg>
+          <span>经典版 1.5</span><b>9.31 ms</b>
+          <svg viewBox="0 0 1000 18" aria-hidden="true"><rect width="1000" height="18"/></svg>
+        </div>
+      </figure>
+    </div>
+    <p class="go-note">P95 表示 95% 的请求在这个时间内完成。以上数据仅反映本机 MCP 小文件读取，公网速度还受网络和实际任务影响。</p>
+    <details>
+      <summary>查看启动表现、串行延迟与原始数据</summary>
+      <p>从启动到首次调用成功，Go 版三轮分别用时 1,950、57、58 毫秒，经典版为 1,263、1,200、1,121 毫秒。Go 版第一轮更慢，原因未确定。各轮重启进程，保留系统缓存。RSS 包括设备进程和子进程，不代表峰值。串行读取的 P95 分别为 3.54 和 4.94 毫秒。</p>
+      <p>2026 年 12 月 16 日 · Apple M2 / 8 GiB / macOS 26.6 · 本机回环网络。Go 版采用 ccdb079，经典版对照采用穿云 1.5（76a491a）与 DC 0.3.5。</p>
+      <a class="go-link" href="https://github.com/uichat-mira/cloudpiercer/tree/ecd6e2d38da8c75c700e93c49a22586ca59ec2c7/docs/evidence/rel022/ccdb079">测试方法 ↗</a>
+      <a class="go-link" href="https://github.com/uichat-mira/cloudpiercer/blob/ecd6e2d38da8c75c700e93c49a22586ca59ec2c7/docs/evidence/rel022/ccdb079/paired.csv">六轮原始数据 ↗</a>
+    </details>
+  </section>
+  <section id="capabilities" class="go-block">
+    <span class="eyebrow">Features</span>
+    <h2>日常开发，两版都能做</h2>
+    <p>找代码、批量改文件、在终端里跑测试，两版都支持。需要按系统 PID 结束进程、直接生成 PDF，或读取 DC 的配置和使用记录，选经典版。</p>
+    <table aria-label="客户端能力对比">
+      <thead><tr><th scope="col">能力</th><th scope="col">穿云 Go · Beta</th><th scope="col">经典版</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">安装依赖</th><td>独立运行</td><td>Node.js 22.12+、npm、DC 0.3.5</td></tr>
+        <tr><th scope="row">文件读写、编辑与目录操作</th><td>支持</td><td>支持</td></tr>
+        <tr><th scope="row">文件名与内容搜索、分页和停止</th><td>支持</td><td>支持</td></tr>
+        <tr><th scope="row">启动命令、交互、回读、终止会话与查看进程</th><td>支持</td><td>支持</td></tr>
+        <tr><th scope="row">按系统 PID 结束进程</th><td>不提供</td><td>支持</td></tr>
+        <tr><th scope="row">读写 DC 配置</th><td>不提供</td><td>支持</td></tr>
+        <tr><th scope="row">用量统计与近期调用记录</th><td>不提供</td><td>支持</td></tr>
+        <tr><th scope="row">专用 PDF 写入工具</th><td>不提供</td><td>支持</td></tr>
+      </tbody>
+    </table>
+    <details><summary>查看工具数量与经典版独有的 6 个工具</summary>
+      <p>两版均有 12 项文件与搜索工具。开放主机执行后，Go 版最多 18 项，经典版最多 24 项。</p>
+      <p><code>kill_process</code>、<code>get_config</code>、<code>set_config_value</code>、<code>get_usage_stats</code>、<code>get_recent_tool_calls</code>、<code>write_pdf</code></p>
+    </details>
+  </section>
+  <section class="go-block go-choice">
+    <h2>选哪个版本？</h2>
+    <p>日常写代码、查日志、跑测试，建议试试穿云 Go。两版共用账号、配对和授权方式。现有设备不会自动切换。 <a class="go-link" href="/api">查看命令参考 →</a></p>
+    <div class="hero__cta"><a class="btn btn-primary" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost" href="/download">下载经典版</a></div>
+  </section>
+</main>
+{{end}}

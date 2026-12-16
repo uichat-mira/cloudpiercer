@@ -1,4 +1,5 @@
 // Same-origin enhancement only; no credentials are stored or transmitted.
+let apiCopyTimer;
 document.addEventListener("click", async (event) => {
   const button=event.target.closest("[data-copy-target]");
   if(!button)return;
@@ -12,6 +13,10 @@ document.addEventListener("click", async (event) => {
     if(target instanceof HTMLTextAreaElement){target.focus();target.select();}
     else {const range=document.createRange();range.selectNodeContents(target);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);}
     if(status)status.textContent="已选中文本，请手动复制。";
+  }
+  if(status?.classList.contains("api-feedback")){
+    clearTimeout(apiCopyTimer);
+    apiCopyTimer=setTimeout(()=>{status.textContent="";},2400);
   }
 });
 window.addEventListener("pagehide",()=>{document.querySelectorAll("[data-secret]").forEach(el=>{el.value="";el.textContent="";});});
