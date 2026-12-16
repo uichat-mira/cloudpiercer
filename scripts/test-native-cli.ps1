@@ -28,7 +28,7 @@ $env:CP_NATIVE_STANDALONE = '1'
 $env:CLOUDPIERCER_NATIVE_SERVICE_TEST = '1'
 $env:CLOUDPIERCER_NATIVE_CANDIDATE = "$PSScriptRoot\candidate.exe"
 Write-Output "standard user $($id.Name) profile=$env:APPDATA"
-& "$PSScriptRoot\fixture.exe" -test.v -test.run '^TestNativeServiceLifecycle$' -test.timeout 240s
+& "$PSScriptRoot\fixture.exe" '-test.v' '-test.run=^TestNativeServiceLifecycle$' '-test.timeout=240s'
 exit $LASTEXITCODE
 '@ | Set-Content "$root\test.ps1" -Encoding ascii
 $password = ConvertTo-SecureString ("Cp!" + [Guid]::NewGuid().ToString('N') + "a7") -AsPlainText -Force

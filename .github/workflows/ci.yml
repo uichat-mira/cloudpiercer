@@ -301,7 +301,7 @@ jobs:
           ln -s "$(command -v systemctl)" "$RUNNER_TEMP/os-bin/systemctl"
           export PATH="$RUNNER_TEMP/os-bin" SHELL=/bin/bash
           export CP_TEST_USER_PROFILE=1 CP_NATIVE_STANDALONE=1 CLOUDPIERCER_NATIVE_SERVICE_TEST=1
-          "$RUNNER_TEMP/fixture" -test.v -test.run '^TestNativeServiceLifecycle$' -test.timeout 180s
+          "$RUNNER_TEMP/fixture" -test.v -test.run '^(TestNativeServiceLifecycle|TestNativeLoginOnline)$' -test.timeout 280s
   gate:
     name: Mira Gate
     runs-on: ubuntu-latest
