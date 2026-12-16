@@ -194,7 +194,21 @@ func (m deviceMenu) view(w, h int, color bool) string {
 		} else if platform == "linux" {
 			platform = "Linux"
 		}
-		titles := map[int]string{3: "穿云 GO", 5: cyan + "Cloudpiercer", 7: muted + menuBuild(), 8: muted + platform + " / " + runtime.GOARCH}
+		system := platform + " / " + runtime.GOARCH
+		titles := [len(menuMark)]string{}
+		if width >= 70 {
+			titles[1] = "█▀▀▀▀▀ █      █▀▀▀▀█ █    █ █▀▀▀▀▄"
+			titles[2] = "█      █      █    █ █    █ █    █"
+			titles[3] = "▀▀▀▀▀▀ ▀▀▀▀▀▀ ▀▀▀▀▀▀ ▀▀▀▀▀▀ ▀▀▀▀▀▀"
+			titles[5] = "█▀▀█ ▀█▀ █▀▀▀ █▀▀█ █▀▀▀ █▀▀▀ █▀▀█   " + cyan + "█▀▀▀ █▀▀█"
+			titles[6] = "█▀▀▀  █  █▀▀  █▀█▄ █    █▀▀  █▀█▄   " + cyan + "█ ▀█ █  █"
+			titles[7] = "▀    ▀▀▀ ▀▀▀▀ ▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀  ▀   " + cyan + "▀▀▀▀ ▀▀▀▀"
+			titles[9] = muted + menuBuild() + "   ·   " + system
+		} else {
+			titles[3] = "CLOUD PIERCER " + cyan + "GO"
+			titles[5] = muted + menuBuild()
+			titles[6] = muted + system
+		}
 		for i, row := range menuMark {
 			var b strings.Builder
 			for col, r := range []rune(row) {
@@ -214,7 +228,7 @@ func (m deviceMenu) view(w, h int, color bool) string {
 		}
 		rule()
 	} else if h >= 12 {
-		line("  穿云 GO  " + cyan + "Cloudpiercer")
+		line("  CLOUD PIERCER " + cyan + "GO")
 	}
 	status := muted
 	if m.state == "在线" {

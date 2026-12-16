@@ -71,7 +71,7 @@ func TestMenuObservation(t *testing.T) {
 
 func TestMenuBrand(t *testing.T) {
 	m := deviceMenu{name: "Mac mini", state: "在线", uptime: "3h26m", memory: "18.6 MiB"}
-	for _, size := range [][2]int{{48, 24}, {80, 24}, {120, 30}, {42, 15}, {32, 12}} {
+	for _, size := range [][2]int{{48, 24}, {70, 24}, {71, 24}, {80, 24}, {120, 30}, {42, 15}, {32, 12}} {
 		out := m.view(size[0], size[1], true)
 		plain := ansi.Strip(out)
 		if plain != m.view(size[0], size[1], false) {
@@ -87,10 +87,17 @@ func TestMenuBrand(t *testing.T) {
 			}
 		}
 		full := size[0] >= 48 && size[1] >= 24
-		if strings.Contains(plain, "█") != full || !strings.Contains(plain, "穿云 GO") {
+		if strings.Contains(plain, "█") != full || strings.Contains(plain, "穿云") || strings.Contains(plain, "Cloudpiercer") {
 			t.Fatal(plain)
 		}
-		if full && (!strings.Contains(out, "\x1b[48;") || !strings.Contains(out, "\x1b[92m") || !strings.Contains(plain, "Cloudpiercer")) {
+		if full && size[0] >= 71 {
+			if !strings.Contains(rows[1], "█▀▀▀▀█") || !strings.HasSuffix(rows[5], "█▀▀▀ █▀▀█") || !strings.Contains(plain, " / ") {
+				t.Fatal(plain)
+			}
+		} else if !strings.Contains(plain, "CLOUD PIERCER GO") {
+			t.Fatal(plain)
+		}
+		if full && (!strings.Contains(out, "\x1b[48;") || !strings.Contains(out, "\x1b[92m")) {
 			t.Fatal(out)
 		}
 	}
