@@ -1,0 +1,13 @@
+['aa', 'aa'] client overlap ns 41101291 [(100108976006500, 100109017267708), (100108975509791, 100109017107791)]
+['aa', 'ab'] client overlap ns 4349292 [(100109017573458, 100109021922750), (100109017516708, 100109022519041)]
+['aa', 'ba'] client overlap ns 5309584 [(100109022669166, 100109027978750), (100109022624625, 100109030793958)]
+['aa', 'ab', 'ba', 'bb'] client overlap ns 3596375 [(100109031213291, 100109037529708), (100109031336958, 100109034933333), (100109031275416, 100109037807625), (100109031144375, 100109036991666)]
+2x2 parallel read_file PASS
+a foreign denial device: authorization: handle not owned by this consumer
+a new provider listing [{'type': 'text', 'text': 'No retained searches owned by this consumer.'}]
+a restart denial device: handle: missing or stale provider generation; obtain a new handle
+a owner page / foreign denied / restarted stale denied / fresh stop PASS
+b foreign denial device: authorization: handle not owned by this consumer
+b new provider listing [{'type': 'text', 'text': 'No retained searches owned by this consumer.'}]
+b restart denial device: handle: missing or stale provider generation; obtain a new handle
+b owner page / foreign denied / restarted stale denied / fresh stop PASS
