@@ -1,0 +1,60 @@
+{{define "api"}}
+<main class="pub"><section class="api-page">
+  <header class="public-page-head">
+    <span class="eyebrow">API · Native CLI</span>
+    <h1>穿云 Go 命令行</h1>
+    <p>安装后新开终端或 PowerShell，在要管理的电脑上运行命令。<a class="go-link" href="/connect">安装与配对 →</a></p>
+  </header>
+  <section class="api-group">
+    <h2>设备连接</h2>
+      <div class="api-row">
+        <div><h3>查看连接状态</h3><p>检查本机服务和最近一次连接心跳。</p></div>
+        <div class="api-command"><code id="cli-status">cloudpiercer status</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制查看连接状态命令" data-copy-target="cli-status">复制</button></div>
+      </div>
+    <details class="api-example"><summary>如何看懂连接状态？</summary>
+      <p><code>connected</code> 代表最近已连上服务端。要确认授权生效，可以让智能体列出工作目录。</p>
+      <p><code>not running locally</code> 表示本机服务未运行，可用 <code>cloudpiercer start</code> 启动。<code>disconnected</code> 表示连接中断，<code>unknown</code> 表示暂无有效的连接记录。</p>
+    </details>
+      <div class="api-row">
+        <div><h3>安装与配对</h3><p>已有配对会复用原设备身份。一键安装时已自动执行此步骤。</p></div>
+        <div class="api-command"><code id="cli-login">cloudpiercer login</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制安装与配对命令" data-copy-target="cli-login">复制</button></div>
+      </div>
+      <div class="api-row">
+        <div><h3>启动服务</h3><p>让已配对的电脑重新上线。</p></div>
+        <div class="api-command"><code id="cli-start">cloudpiercer start</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制启动服务命令" data-copy-target="cli-start">复制</button></div>
+      </div>
+      <div class="api-row">
+        <div><h3>暂停服务</h3><p>暂时断开这台电脑，保留配对。</p></div>
+        <div class="api-command"><code id="cli-stop">cloudpiercer stop</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制暂停服务命令" data-copy-target="cli-stop">复制</button></div>
+      </div>
+      <div class="api-row">
+        <div><h3>重启服务</h3><p>网络恢复后仍无法连接时，重启本机服务。</p></div>
+        <div class="api-command"><code id="cli-restart">cloudpiercer restart</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制重启服务命令" data-copy-target="cli-restart">复制</button></div>
+      </div>
+  </section>
+  <section class="api-group">
+    <h2>版本与帮助</h2>
+      <div class="api-row">
+        <div><h3>查看版本</h3><p>查看构建版本、系统架构和客户端类型。</p></div>
+        <div class="api-command"><code id="cli-version">cloudpiercer version</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制查看版本命令" data-copy-target="cli-version">复制</button></div>
+      </div>
+      <div class="api-row">
+        <div><h3>查看帮助</h3><p>列出当前版本支持的命令。</p></div>
+        <div class="api-command"><code id="cli-help">cloudpiercer help</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制查看帮助命令" data-copy-target="cli-help">复制</button></div>
+      </div>
+  </section>
+  <details class="api-group api-more">
+    <summary>进阶操作</summary>
+      <div class="api-row">
+        <div><h3>更新与回滚</h3><p>查看版本、校验值和回滚参数。此命令只显示帮助。</p></div>
+        <div class="api-command"><code id="cli-update">cloudpiercer update -h</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制更新与回滚命令" data-copy-target="cli-update">复制</button></div>
+      </div>
+      <div class="api-row">
+        <div><h3>卸载常驻服务</h3><p>保留命令行程序和配对信息。撤销访问请前往设备管理。</p></div>
+        <div class="api-command"><code id="cli-uninstall">cloudpiercer uninstall</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制卸载常驻服务命令" data-copy-target="cli-uninstall">复制</button></div>
+      </div>
+    <p>手动解压后，首次配对请在解压目录运行 <code>./cloudpiercer login</code>（macOS / Linux）或 <code>.\cloudpiercer.exe login</code>（Windows PowerShell）。</p><p>要指定安装目录，请在命令末尾加上 <code>-dir "绝对路径"</code>。后续管理时使用该目录下的程序，并传入相同的 <code>-dir</code> 参数。</p>
+  </details>
+  <div role="status" data-copy-status class="api-feedback"></div>
+</section></main>
+{{end}}

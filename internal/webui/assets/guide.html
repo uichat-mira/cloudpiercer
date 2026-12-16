@@ -1,6 +1,12 @@
 {{define "guide"}}
 <main class="pub"><section class="connect-guide" id="connect-guide">
-  <header class="public-page-head"><h1>连接方法</h1><p>三步，让智能体连接你的电脑。</p></header>
+  <header class="public-page-head"><h1>连接方法</h1><p>在要连接的电脑上打开终端或 PowerShell，复制对应命令并回车。</p></header>
+  {{if .Edition}}
+  <section class="guide-install" aria-label="穿云 Go 一键安装">
+    <h2>穿云 Go 一键安装</h2>
+    {{template "install-commands" .}}
+  </section>
+  {{end}}
   <ol class="guide-steps">
     <li>
       <div class="guide-number">01</div>
@@ -15,7 +21,12 @@
         <path d="M155 113h38m-38 9h26m-26 9h32" class="guide-detail"/>
         <circle cx="202" cy="143" r="4" class="guide-live"/>
       </svg>
-      <div class="guide-copy"><h2>安装并启动客户端</h2><p>安装 Node.js 22.12+，在目标电脑运行一键安装命令，按提示授权目录。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/download">下载客户端</a><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/device-install.md">安装说明 {{template "i-arrowRight"}}</a></div></div>
+      <div class="guide-copy">
+        <h2>安装并启动客户端</h2>
+        <p>穿云 Go 无需 Node.js。按提示输入工作目录的绝对路径，再选择是否允许执行主机命令。</p>
+        <p>使用经典版？请先安装 Node.js 22.12+ 和 npm，再到经典版下载页复制安装命令。</p>
+        <div class="cp-actions"><a class="btn btn-primary btn-sm" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost btn-sm" href="/download">下载经典版</a></div>
+      </div>
     </li>
     <li>
       <div class="guide-number">02</div>
@@ -34,7 +45,7 @@
         <path d="m201 116 5 5 10-11" class="guide-confirm-check"/>
         <text x="140" y="166" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">输入短码 · 确认配对</text>
       </svg>
-      <div class="guide-copy"><h2>配对设备</h2><p>安装时会显示配对短码。输入短码，核对设备并确认连接，客户端随后注册常驻服务。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/verify">管理设备 {{template "i-arrowRight"}}</a></div></div>
+      <div class="guide-copy"><h2>配对设备</h2><p>登录穿云，在设备页输入终端显示的配对短码，核对设备后确认。等待终端提示安装完成。</p><p>穿云 Go 用户可新开终端，运行 <code>cloudpiercer status</code> 查看服务状态。 <a class="go-link" href="/api">命令参考 →</a></p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/verify">管理设备 {{template "i-arrowRight"}}</a></div></div>
     </li>
     <li>
       <div class="guide-number">03</div>
@@ -52,7 +63,7 @@
         <rect x="94" y="148" width="92" height="27" rx="6" class="guide-node"/>
         <text x="140" y="166" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">穿云 MCP</text>
       </svg>
-      <div class="guide-copy"><h2>接入智能体</h2><p>复制服务地址或授权配置，添加到智能体的 MCP 设置。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/connection">获取接入配置 {{template "i-arrowRight"}}</a></div></div>
+      <div class="guide-copy"><h2>接入智能体</h2><p>在智能体的 MCP 设置中添加穿云服务地址，按下方方式完成授权。两版使用相同的接入配置。</p><p>连接后，让智能体列出刚才授权的工作目录，确认能访问目标电脑。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/connection">获取接入配置 {{template "i-arrowRight"}}</a></div></div>
     </li>
   </ol>
   <dl class="guide-methods"><div><dt>OAuth</dt><dd>由支持 OAuth 的远程 MCP 客户端发起登录授权。</dd></div><div><dt>个人访问令牌（PAT）</dt><dd>在穿云创建令牌，复制完整配置到支持 HTTP Bearer 的客户端。</dd></div><div><dt>Mira ID</dt><dd>支持关联服务的实例可通过 Mira 客户端接入。</dd></div></dl>
