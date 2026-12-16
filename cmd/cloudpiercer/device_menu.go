@@ -148,51 +148,112 @@ func (m *deviceMenu) refresh(ctx context.Context) {
 	m.memory = residentMemory(ctx, v.PID)
 }
 
+// Each row occupies 21 cells, roughly square with a 2:1 terminal font.
+var menuMark = [...]string{
+	"╭───────────────────╮",
+	"│         ●         │",
+	"│  ●───╮╭─┴─╮╭───●  │",
+	"│    ╭─┴╯   ╰┴─╮    │",
+	"│    █▀▀▀▀ █▀▀▀█    │",
+	"│ ●──█     █▄▄▄█──● │",
+	"│    ▀▀▀▀▀ █        │",
+	"│    ╰─┬╮   ╭┬─╯    │",
+	"│  ●───╯╰─┬─╯╰───●  │",
+	"│         ●         │",
+	"╰───────────────────╯",
+}
+
+func menuBuild() string {
+	revision, modified := buildIdentity()
+	if revision == "unknown" {
+		return "Native Beta"
+	}
+	label := "build " + revision[:min(len(revision), 7)]
+	if modified == "true" {
+		label += "+"
+	}
+	return label
+}
+
 func (m deviceMenu) view(w, h int, color bool) string {
-	accent, dim, reset := "", "", ""
+	var cyan, muted, green, selected, reset, blue string
 	if color {
-		accent, dim, reset = "\x1b[1;96m", "\x1b[90m", "\x1b[0m"
+		cyan, muted, green = "\x1b[1;96m", "\x1b[38;5;110m", "\x1b[92m"
+		selected, reset, blue = "\x1b[48;5;23;97m", "\x1b[0m", "\x1b[38;5;117m"
 	}
+	width := min(72, max(0, w-1))
 	var lines []string
-	line := func(style, s string) { lines = append(lines, style+ansi.Truncate(s, max(0, w-1), "")+reset) }
-	if h >= 18 && w >= 48 {
-		line(accent, "    _________      穿云 GO")
-		line(accent, "   / ___/ __ \\     Cloudpiercer")
-		line(accent, "  / /__/ ____/     "+runtime.GOOS+" / "+runtime.GOARCH)
-		line(accent, "  \\___/_/")
-		line("", "")
+	line := func(s string) { lines = append(lines, ansi.Truncate(s, width, "")+reset) }
+	rule := func() { line(muted + strings.Repeat("─", width)) }
+	if h >= len(menuMark)+13 && w >= 48 {
+		platform := runtime.GOOS
+		if platform == "darwin" {
+			platform = "macOS"
+		} else if platform == "windows" {
+			platform = "Windows"
+		} else if platform == "linux" {
+			platform = "Linux"
+		}
+		titles := map[int]string{3: "穿云 GO", 5: cyan + "Cloudpiercer", 7: muted + menuBuild(), 8: muted + platform + " / " + runtime.GOARCH}
+		for i, row := range menuMark {
+			var b strings.Builder
+			for col, r := range []rune(row) {
+				style := blue
+				switch {
+				case i == 0 || i == len(menuMark)-1 || col == 0 || col == 20 || r == '█' || r == '▀' || r == '▄':
+					style = reset
+				case r == '●' || r == '│' || (i == 2 || i == 8) && (col <= 7 || col >= 13) || r == '─' && (col < 5 || col > 15):
+					style = cyan
+				}
+				if r != ' ' {
+					b.WriteString(style)
+				}
+				b.WriteRune(r)
+			}
+			line(" " + b.String() + reset + "   " + titles[i])
+		}
+		rule()
 	} else if h >= 12 {
-		line(accent, "  穿云 GO  /  Cloudpiercer")
+		line("  穿云 GO  " + cyan + "Cloudpiercer")
 	}
-	line("", "  "+m.state+"  ·  "+m.name)
+	status := muted
+	if m.state == "在线" {
+		status = green
+	}
+	if h >= 3 {
+		line(" " + status + "● " + m.state + reset + "    " + m.name)
+	}
 	if h >= 12 {
-		if w < 42 {
-			line(dim, "  "+m.uptime+" · "+m.memory)
+		if width < 38 {
+			line(" " + m.uptime + "  " + m.memory)
 		} else {
-			line(dim, "  运行 "+m.uptime+"    内存 "+m.memory)
+			line(" 运行  " + m.uptime + "    内存  " + m.memory)
 		}
 	}
-	if h >= 16 {
-		line("", "")
+	if h >= 13 {
+		rule()
 	}
 	rows := min(len(menuActions), max(1, h-len(lines)-1))
 	start := max(0, m.selected-rows+1)
+	gap := strings.Repeat(" ", max(2, min(9, width-27)))
 	for i := start; i < start+rows; i++ {
 		a := menuActions[i]
-		label := a.label + "    " + a.command
 		if i == m.selected {
-			line(accent, "  › "+label)
+			label := " › " + a.label + gap + a.command
+			line(selected + label + strings.Repeat(" ", max(0, width-ansi.StringWidth(label))))
 		} else {
-			line("", "    "+label)
+			line("   " + a.label + gap + muted + a.command)
 		}
 	}
-	if h >= 18 {
-		line("", "")
+	if len(lines)+2 <= h {
+		rule()
 	}
-	if w < 44 {
-		line(dim, "  ↑↓  Enter  q 退出")
-	} else {
-		line(dim, "  ↑↓ 选择   Enter 执行   r 刷新   q 退出")
+	if len(lines) < h {
+		if width < 40 {
+			line(" " + cyan + "↑↓  Enter  q" + reset + " 退出")
+		} else {
+			line(" " + cyan + "↑↓" + reset + " 选择   " + cyan + "Enter" + reset + " 执行   " + cyan + "r" + reset + " 刷新   " + cyan + "q" + reset + " 退出")
+		}
 	}
 	return strings.Join(lines[:min(len(lines), max(0, h))], "\r\n")
 }

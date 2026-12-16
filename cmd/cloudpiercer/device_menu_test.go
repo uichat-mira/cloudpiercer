@@ -68,3 +68,30 @@ func TestMenuObservation(t *testing.T) {
 		t.Fatal(rss)
 	}
 }
+
+func TestMenuBrand(t *testing.T) {
+	m := deviceMenu{name: "Mac mini", state: "在线", uptime: "3h26m", memory: "18.6 MiB"}
+	for _, size := range [][2]int{{48, 24}, {80, 24}, {120, 30}, {42, 15}, {32, 12}} {
+		out := m.view(size[0], size[1], true)
+		plain := ansi.Strip(out)
+		if plain != m.view(size[0], size[1], false) {
+			t.Fatal("color changes layout")
+		}
+		rows := strings.Split(plain, "\r\n")
+		if len(rows) > size[1] || !strings.Contains(plain, "● 在线") || !strings.Contains(plain, "› 查看状态") || !strings.Contains(plain, "help") {
+			t.Fatal(plain)
+		}
+		for _, row := range rows {
+			if ansi.StringWidth(row) >= size[0] {
+				t.Fatal(row)
+			}
+		}
+		full := size[0] >= 48 && size[1] >= 24
+		if strings.Contains(plain, "█") != full || !strings.Contains(plain, "穿云 GO") {
+			t.Fatal(plain)
+		}
+		if full && (!strings.Contains(out, "\x1b[48;") || !strings.Contains(out, "\x1b[92m") || !strings.Contains(plain, "Cloudpiercer")) {
+			t.Fatal(out)
+		}
+	}
+}
