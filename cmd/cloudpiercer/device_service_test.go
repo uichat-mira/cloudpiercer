@@ -86,6 +86,19 @@ func TestNativeServiceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	root = filepath.Join(root, "private-install")
+	profile := os.Getenv("CP_TEST_USER_PROFILE") == "1"
+	if profile {
+		if !standalone || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+			t.Fatal("requires disposable hosted profile")
+		}
+		root, err = defaultDeviceRoot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(root); !os.IsNotExist(err) {
+			t.Fatal("expected clean profile")
+		}
+	}
 	if err := createPrivateDir(root); err != nil {
 		t.Fatal(err)
 	}
@@ -165,9 +178,25 @@ func TestNativeServiceLifecycle(t *testing.T) {
 			t.Fatalf("build: %v %s", err, b)
 		}
 	}
+	if profile {
+		if err := copyExecutable(binary, cliExecutable(root)); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"node", "npm", "go", "cloudpiercer"} {
+			if path, err := exec.LookPath(name); err == nil {
+				t.Fatalf("unexpected %s", path)
+			}
+		}
+	}
 	ctx := context.Background()
 	run := func(action string, extra ...string) error {
 		t.Helper()
+		if profile && action != "update" {
+			if action == "install" {
+				action = "login"
+			}
+			return nativeRun(ctx, binary, action)
+		}
 		if standalone && action != "install" && action != "update" {
 			return nativeRun(ctx, binary, append([]string{action, "-dir", root}, extra...)...)
 		}
@@ -242,6 +271,23 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	if standalone {
 		if err := run("login"); err != nil {
 			t.Fatal(err)
+		}
+		if profile {
+			// A new shell must locate the installed CLI without the bootstrap directory.
+			shell, args := "/bin/bash", []string{"-ic", `set -e; test "$(command -v cloudpiercer)" = "$CP_EXPECTED"; cloudpiercer help; cloudpiercer version; cloudpiercer status`}
+			if runtime.GOOS == "windows" {
+				shell = "powershell.exe"
+				args = []string{"-NoProfile", "-Command", `$ErrorActionPreference='Stop'
+$env:Path += ';'+[Environment]::GetEnvironmentVariable('Path','User')
+if ((Get-Command cloudpiercer).Source -ne $env:CP_EXPECTED) { throw 'wrong executable' }
+foreach ($op in 'help','version','status') { cloudpiercer $op; if ($LASTEXITCODE) {exit $LASTEXITCODE} }`}
+			}
+			t.Setenv("CP_EXPECTED", cliExecutable(root))
+			out, err := exec.Command(shell, args...).CombinedOutput()
+			t.Logf("new terminal: %s", out)
+			if err != nil || !bytes.Contains(out, []byte("provider=native")) || !bytes.Contains(out, []byte("Connection: disconnected")) {
+				t.Fatalf("terminal check failed: %v", err)
+			}
 		}
 		if err := run("restart"); err != nil {
 			t.Fatal(err)

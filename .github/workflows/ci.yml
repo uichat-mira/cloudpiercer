@@ -262,6 +262,46 @@ jobs:
           path: ${{ runner.temp }}/cloudpiercer-device-test.exe
           if-no-files-found: error
           retention-days: 7
+  cli-profile:
+    name: Native CLI profile (${{ matrix.os }})
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - name: Standard user Task Scheduler and user PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-native-cli.ps1
+      - name: User systemd and Bash profile
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo loginctl enable-linger "$(id -un)"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          for _ in $(seq 1 15); do
+            if systemctl --user show-environment >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          export CLOUDPIERCER_NATIVE_CANDIDATE="$RUNNER_TEMP/candidate"
+          go build -tags cloudpiercer_native -o "$CLOUDPIERCER_NATIVE_CANDIDATE" ./cmd/cloudpiercer
+          go test -c -o "$RUNNER_TEMP/fixture" ./cmd/cloudpiercer
+          mkdir "$RUNNER_TEMP/os-bin"
+          ln -s "$(command -v systemctl)" "$RUNNER_TEMP/os-bin/systemctl"
+          export PATH="$RUNNER_TEMP/os-bin" SHELL=/bin/bash
+          export CP_TEST_USER_PROFILE=1 CP_NATIVE_STANDALONE=1 CLOUDPIERCER_NATIVE_SERVICE_TEST=1
+          "$RUNNER_TEMP/fixture" -test.v -test.run '^TestNativeServiceLifecycle$' -test.timeout 180s
   gate:
     name: Mira Gate
     runs-on: ubuntu-latest
