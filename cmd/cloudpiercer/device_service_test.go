@@ -158,7 +158,7 @@ func TestNativeServiceLifecycle(t *testing.T) {
 	} else {
 		args := []string{"build", "-o", binary}
 		if standalone {
-			args = append(args, "-ldflags", "-X main.deviceProvider=native")
+			args = append(args, "-tags", "cloudpiercer_native")
 		}
 		cmd := exec.Command("go", append(args, ".")...)
 		if b, err := cmd.CombinedOutput(); err != nil {

@@ -158,8 +158,18 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: go.mod
-      - name: Build portable native candidate
-        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist" "${{ github.ref == 'refs/heads/beta' && 'native' || 'legacy' }}"
+      - name: Build Classic candidate
+        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist" legacy
+      - name: Build Native beta candidate
+        if: github.ref == 'refs/heads/beta'
+        run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/native-dist" native
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.ref == 'refs/heads/beta'
+        with:
+          name: cloudpiercer-native-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/native-dist/
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cloudpiercer-device-${{ matrix.os }}-${{ matrix.arch }}

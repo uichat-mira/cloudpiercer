@@ -26,7 +26,7 @@ def main(os_name, arch, output, mode="legacy"):
     executable = "cloudpiercer.exe" if os_name == "windows" else "cloudpiercer"
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / executable
-        flags = ["-ldflags", "-X main.deviceProvider=native"] if mode == "native" else []
+        flags = ["-tags", "cloudpiercer_native"] if mode == "native" else []
         subprocess.run(["go", "build", "-trimpath", "-buildvcs=true", *flags, "-o", str(binary),
                         "./cmd/cloudpiercer"], cwd=ROOT, check=True,
                        env=dict(os.environ, CGO_ENABLED="0", GOOS=os_name, GOARCH=arch))
