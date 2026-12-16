@@ -15,7 +15,15 @@ old = """cloud-piercer.tomzlab.cn {
 }
 """
 new = prepare(old)
-assert new == old.replace("/other-existing\n", "/other-existing /install.sh /install.ps1 /install.cjs /download /connect /self-host /pair/connection /pair/authorizations /pair/settings /pair/pat/create /pair/pat/replace /pair/authorization/list /brand/cloudpiercer/copy.js /brand/cloudpiercer/mira-organization.png /brand/cloudpiercer/favicon.svg /brand/cloudpiercer/favicon.ico /brand/cloudpiercer/apple-touch-icon.png /brand/cloudpiercer/site.webmanifest /brand/cloudpiercer/icon-192.png\n")
+previous = old.replace("/other-existing\n", "/other-existing /install.sh /install.ps1 /install.cjs /download /connect /self-host /pair/connection /pair/authorizations /pair/settings /pair/pat/create /pair/pat/replace /pair/authorization/list /brand/cloudpiercer/copy.js /brand/cloudpiercer/mira-organization.png /brand/cloudpiercer/favicon.svg /brand/cloudpiercer/favicon.ico /brand/cloudpiercer/apple-touch-icon.png /brand/cloudpiercer/site.webmanifest /brand/cloudpiercer/icon-192.png\n")
+device_routes = (
+    "/device/channels.json /device/install.sh /device/install.ps1 "
+    "/device/classic/install.sh /device/classic/install.ps1 "
+    "/device/native/install.sh /device/native/install.ps1"
+)
+expected = previous.replace("icon-192.png\n", f"icon-192.png {device_routes}\n")
+assert prepare(previous) == expected
+assert new == expected
 assert prepare(new) == new
 for invalid in [old.replace("18444", "18445"), old.replace(" /owner ", " "),
                 old.replace(" /other-existing", " /*"), old + "\nother.example {}\n",
