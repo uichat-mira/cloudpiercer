@@ -12,13 +12,20 @@ if ($LASTEXITCODE) { throw 'fixture build failed' }
 $ErrorActionPreference = 'Stop'
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 if ([Security.Principal.WindowsPrincipal]::new($id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'elevated fixture' }
-$env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
-$env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
-if ((Split-Path $env:USERPROFILE -Leaf) -ne 'cpclitest' -or !$env:APPDATA.StartsWith($env:USERPROFILE)) { throw 'wrong profile' }
-$env:TEMP = $env:TMP = $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+$key = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($id.User.Value)"
+$env:USERPROFILE = (Get-ItemProperty -LiteralPath $key).ProfileImagePath
+if ((Split-Path $env:USERPROFILE -Leaf) -ne 'cpclitest' -or !(Test-Path "Registry::HKEY_USERS\$($id.User.Value)")) { throw 'wrong profile' }
+# Secondary logon on Server Core can precede shell folder initialization.
+$env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
+$env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
+$env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
+$env:TMP = $env:TEMP
+New-Item -Force -ItemType Directory -Path $env:APPDATA,$env:TEMP | Out-Null
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:SystemRoot"
 $env:RUNNER_ENVIRONMENT = 'github-hosted'
-$env:CP_TEST_USER_PROFILE = $env:CP_NATIVE_STANDALONE = $env:CLOUDPIERCER_NATIVE_SERVICE_TEST = '1'
+$env:CP_TEST_USER_PROFILE = '1'
+$env:CP_NATIVE_STANDALONE = '1'
+$env:CLOUDPIERCER_NATIVE_SERVICE_TEST = '1'
 $env:CLOUDPIERCER_NATIVE_CANDIDATE = "$PSScriptRoot\candidate.exe"
 Write-Output "standard user $($id.Name) profile=$env:APPDATA"
 & "$PSScriptRoot\fixture.exe" -test.v -test.run '^TestNativeServiceLifecycle$' -test.timeout 240s
