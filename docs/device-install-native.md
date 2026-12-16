@@ -15,7 +15,11 @@ From the verified extracted executable on macOS/Linux:
     ./cloudpiercer version
     ./cloudpiercer login
 
-On Windows use `.\cloudpiercer.exe login`.
+On Windows, sign in to the desktop as the intended user and run `.\cloudpiercer.exe login`.
+The scheduled task uses that user's interactive session. A secondary
+logon alone can register the task but cannot start it. If status reports
+267011 (task has never run), sign in as that user and run
+`.\cloudpiercer.exe start`, then `.\cloudpiercer.exe login` to register PATH.
 Version output must say provider=native. Login reuses the existing HTTPS
 pairing and native user-service flow. Choose a workspace outside the
 installation directory and explicitly decide whether to grant host

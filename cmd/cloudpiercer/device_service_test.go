@@ -73,6 +73,19 @@ func TestPairedDeviceLock(t *testing.T) {
 // loopback port; no production account, identity, or remote grant is created.
 // The real pinned DC is prepared separately by the operator.
 func TestNativeServiceLifecycle(t *testing.T) {
+	testNativeService(t, false)
+}
+
+// A secondary logon loads HKCU but does not provide a desktop token to Task
+// Scheduler. The real console user's lifecycle is exercised separately.
+func TestWindowsSecondaryLogon(t *testing.T) {
+	if runtime.GOOS != "windows" || os.Getenv("CP_TEST_USER_PROFILE") != "1" {
+		t.Skip("disposable Windows secondary account required")
+	}
+	testNativeService(t, true)
+}
+
+func testNativeService(t *testing.T, secondary bool) {
 	if os.Getenv("CLOUDPIERCER_NATIVE_SERVICE_TEST") != "1" {
 		t.Skip("opt-in native user service test")
 	}
@@ -247,6 +260,28 @@ func TestNativeServiceLifecycle(t *testing.T) {
 		t.Fatalf("device lock did not settle to active=%t", active)
 	}
 	attempted = true
+	if secondary {
+		err := run("install", "-dc-config", config)
+		if err == nil || !strings.Contains(err.Error(), "device process did not settle to running=true") {
+			t.Fatalf("expected explicit startup failure outside a desktop session: %v", err)
+		}
+		wait(false)
+		status, err := nativeOutput(ctx, binary, "status")
+		if err != nil || !strings.Contains(status, "267011") || !strings.Contains(status, "Connection: not running locally") {
+			t.Fatalf("expected registered but never run (SCHED_S_TASK_HAS_NOT_RUN): %s %v", status, err)
+		}
+		// Test PATH independently: a failed first login must not claim to have installed it.
+		if err := registerUserCLIPath(root); err != nil {
+			t.Fatal(err)
+		}
+		checkNewTerminal(t, root, "Connection: not running locally")
+		if err := run("uninstall"); err != nil {
+			t.Fatal(err)
+		}
+		attempted = false
+		t.Log("SECONDARY_LOGON_OK: ordinary HKCU PATH, registered but never run, no false online status")
+		return
+	}
 	if err := run("install", "-dc-config", config); err != nil {
 		if status, diag := nativeOutput(ctx, binary, "device-service", "status", "-paired-dir", pair); diag == nil {
 			t.Logf("scheduler after install failure: %s", status)
@@ -278,21 +313,7 @@ func TestNativeServiceLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		if profile {
-			// A new shell must locate the installed CLI without the bootstrap directory.
-			shell, args := "/bin/bash", []string{"-ic", `set -e; test "$(command -v cloudpiercer)" = "$CP_EXPECTED"; cloudpiercer help; cloudpiercer version; cloudpiercer status`}
-			if runtime.GOOS == "windows" {
-				shell = "powershell.exe"
-				args = []string{"-NoProfile", "-Command", `$ErrorActionPreference='Stop'
-$env:Path += ';'+[Environment]::GetEnvironmentVariable('Path','User')
-if ((Get-Command cloudpiercer).Source -ne $env:CP_EXPECTED) { throw 'wrong executable' }
-foreach ($op in 'help','version','status') { cloudpiercer $op; if ($LASTEXITCODE) {exit $LASTEXITCODE} }`}
-			}
-			t.Setenv("CP_EXPECTED", cliExecutable(root))
-			out, err := exec.Command(shell, args...).CombinedOutput()
-			t.Logf("new terminal: %s", out)
-			if err != nil || !bytes.Contains(out, []byte("provider=native")) || !bytes.Contains(out, []byte("Connection: disconnected")) {
-				t.Fatalf("terminal check failed: %v", err)
-			}
+			checkNewTerminal(t, root, "Connection: disconnected")
 		}
 		if err := run("restart"); err != nil {
 			t.Fatal(err)
@@ -340,4 +361,23 @@ foreach ($op in 'help','version','status') { cloudpiercer $op; if ($LASTEXITCODE
 		t.Fatal("managed installation was not removed")
 	}
 	t.Log("NATIVE_SERVICE_LIFECYCLE_OK: install/start/stop/update/uninstall; pairing key retained")
+}
+
+func checkNewTerminal(t *testing.T, root, want string) {
+	t.Helper()
+	// A new shell must locate the installed CLI without the bootstrap directory.
+	shell, args := "/bin/bash", []string{"-ic", `set -e; test "$(command -v cloudpiercer)" = "$CP_EXPECTED"; cloudpiercer help; cloudpiercer version; cloudpiercer status`}
+	if runtime.GOOS == "windows" {
+		shell = "powershell.exe"
+		args = []string{"-NoProfile", "-Command", `$ErrorActionPreference='Stop'
+$env:Path += ';'+[Environment]::GetEnvironmentVariable('Path','User')
+if ((Get-Command cloudpiercer).Source -ne $env:CP_EXPECTED) { throw 'wrong executable' }
+foreach ($op in 'help','version','status') { cloudpiercer $op; if ($LASTEXITCODE) {exit $LASTEXITCODE} }`}
+	}
+	t.Setenv("CP_EXPECTED", cliExecutable(root))
+	out, err := exec.Command(shell, args...).CombinedOutput()
+	t.Logf("new terminal: %s", out)
+	if err != nil || !bytes.Contains(out, []byte("provider=native")) || !bytes.Contains(out, []byte(want)) {
+		t.Fatalf("terminal check failed: %v", err)
+	}
 }
