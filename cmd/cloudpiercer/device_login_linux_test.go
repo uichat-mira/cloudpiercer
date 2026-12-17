@@ -127,8 +127,8 @@ func TestNativeLoginOnline(t *testing.T) {
 		}
 	})
 	exe := os.Getenv("CLOUDPIERCER_NATIVE_CANDIDATE")
-	cmd := exec.CommandContext(ctx, exe, "login", "-dir", root)
-	cmd.Stdin = strings.NewReader(server.URL + "\n" + grant + "\nn\ny\n")
+	cmd := exec.CommandContext(ctx, exe, "login", "-dir", root, "-server", server.URL, "-workspace", grant)
+	cmd.Stdin = strings.NewReader("n\ny\n")
 	done := make(chan error, 1)
 	var output bytes.Buffer
 	cmd.Stdout = &output
