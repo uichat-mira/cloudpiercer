@@ -15,7 +15,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
-	"log"
+
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -270,6 +270,9 @@ func (p *pairHTTP) canPair(subject, id string) bool {
 	return !exists || (slot.Owner == subject && slot.Pin != nil && *slot.Pin == "")
 }
 
+func (s pinEntry) view() webui.Device {
+	return webui.Device{ID: s.ID, Name: s.displayName(), SystemName: strings.TrimSpace(s.Info.Hostname), OS: s.Info.OS, Arch: s.Info.Arch, State: "未配对"}
+}
 func (p *pairHTTP) managementPage(subject string) webui.Page {
 	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp", Account: subject}
 	if p.app != nil {
@@ -296,7 +299,7 @@ func (p *pairHTTP) managementPage(subject string) webui.Page {
 		}
 	}
 	for _, slot := range slots {
-		d := webui.Device{ID: slot.ID, State: "未配对"}
+		d := slot.view()
 		if slot.Pin != nil && *slot.Pin != "" && slot.Owner == subject {
 			d.Bound, d.Pin, d.State = true, *slot.Pin, "离线"
 			data.HasBoundDevice = true
@@ -380,14 +383,11 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "management authorization expired", 403)
 			return
 		}
-		if err = p.bindings.change(a.DeviceID, a.Subject, "", pin, p.disconnect); err != nil {
+		if err = p.bindings.changeWithProfile(a.DeviceID, a.Subject, "", pin, p.disconnect, deviceProfile{Info: a.Info, Name: a.Name}); err != nil {
 			http.Error(w, "device binding failed; contact administrator", 409)
 			return
 		}
-		principal, _ := parsePin(pin)
-		if err := p.bindings.report(principal, a.Info); err != nil {
-			log.Printf("pair metadata: %v", err)
-		}
+
 		pairJSON(w, 200, pairPollResponse{Status: "approved", Certificate: cert, CA: p.ca})
 		return
 	}
@@ -441,13 +441,15 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		if data.Code != "" {
 			data.Section, data.Title = "pairing", "配对设备"
-			req, err := p.queue.Review(subject, data.Code)
+			req, info, err := p.queue.ReviewWithInfo(subject, data.Code)
 			if err != nil {
 				data.Error = "配对码无效、已过期或不可用，请在设备上重新发起。"
 				webui.Render(w, http.StatusNotFound, data)
 				return
 			}
 			data.Device = req.DeviceID
+			data.PairName = strings.TrimSpace(info.Hostname)
+			data.PairPlatform = webui.Device{OS: info.OS, Arch: info.Arch}.Platform()
 			data.Fingerprint = hex.EncodeToString(req.Fingerprint[:])
 		}
 		webui.Render(w, http.StatusOK, data)
@@ -491,7 +493,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/pair/approve":
 		pin, err := parsePin(fp)
-		if err != nil || p.queue.Approve(subject, r.PostForm.Get("code"), pairing.Request{DeviceID: id, Fingerprint: pin}, reference) != nil {
+		if err != nil || len(r.PostForm["name"]) > 1 || p.queue.ApproveNamed(subject, r.PostForm.Get("code"), pairing.Request{DeviceID: id, Fingerprint: pin}, reference, strings.TrimSpace(r.PostForm.Get("name"))) != nil {
 			http.Error(w, "pairing unavailable", 409)
 			return
 		}
@@ -501,7 +503,14 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := p.bindings.rename(id, subject, fp, r.PostForm.Get("name")); err != nil {
-			http.Error(w, "device rename failed", 409)
+			data := p.managementPage(subject)
+			if p.app != nil {
+				data.Account = p.managementAccount(r)
+			}
+			data.RenameID = id
+			data.RenameValue = r.PostForm.Get("name")
+			data.RenameError = "保存失败，请核对设备状态后重试。"
+			webui.Render(w, http.StatusConflict, data)
 			return
 		}
 		http.Redirect(w, r, "/pair/verify", http.StatusSeeOther)

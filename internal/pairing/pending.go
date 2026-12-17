@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,6 +42,7 @@ type Ticket struct {
 
 // Approval is an association decision only, not a device credential or a grant.
 type Approval struct {
+	Name string
 	Info deviceinfo.Info
 	Request
 	Subject   string
@@ -48,6 +50,7 @@ type Approval struct {
 }
 
 type pending struct {
+	name      string
 	info      deviceinfo.Info
 	request   Request
 	code      string
@@ -177,6 +180,11 @@ func (q *Queue) ReviewWithInfo(subject, code string) (Request, deviceinfo.Info, 
 // Approve requires the exact reviewed request. Reference is an opaque
 // management-session identifier, never a bearer token.
 func (q *Queue) Approve(subject, code string, reviewed Request, reference string) error {
+	return q.ApproveNamed(subject, code, reviewed, reference, "")
+}
+
+// ApproveNamed records only the owner-provided override, never a device-supplied alias.
+func (q *Queue) ApproveNamed(subject, code string, reviewed Request, reference, name string) error {
 	if len(reference) > 128 {
 		return ErrUnavailable
 	}
@@ -188,6 +196,9 @@ func (q *Queue) Approve(subject, code string, reviewed Request, reference string
 	}
 	if p.request != reviewed {
 		return ErrUnavailable
+	}
+	if name != strings.TrimSpace(p.info.Hostname) {
+		p.name = name
 	}
 	p.subject = subject
 	p.reference = reference
@@ -221,5 +232,5 @@ func (q *Queue) Claim(secret string, request Request) (Approval, error) {
 		return Approval{}, ErrUnavailable
 	}
 	q.remove(hash, p)
-	return Approval{Info: p.info, Request: p.request, Subject: p.subject, Reference: p.reference}, nil
+	return Approval{Name: p.name, Info: p.info, Request: p.request, Subject: p.subject, Reference: p.reference}, nil
 }

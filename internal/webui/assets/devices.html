@@ -1,7 +1,52 @@
 {{define "devices"}}<div class="page-head"><div><h1>我的设备</h1></div><div class="page-head__actions"><a class="btn btn-ghost" href="/pair/verify">{{template "i-refresh"}}刷新</a><button class="btn btn-primary" type="button" popovertarget="add-device">{{template "i-plus"}}添加设备</button></div></div>
-<div id="devices" class="list">{{range $i,$d:=.Devices}}<article class="device" data-status="{{if .Online}}online{{else}}offline{{end}}"><div class="device__icon">{{template "i-monitor"}}</div><div class="device__body"><h3 class="device__name">{{.ID}}</h3><div class="device__meta">{{if .Bound}}已连接设备{{else}}等待配对{{end}}</div></div><div class="device__side"><span class="status {{if .Online}}online{{else}}offline{{end}}"><span class="dot"></span>{{.State}}</span>{{if .Bound}}<button class="icon-btn device-revoke" type="button" popovertarget="revoke-{{$i}}" aria-label="撤销设备" title="撤销 {{.ID}}">{{template "i-unplug"}}</button>{{end}}</div></article>
-{{if .Bound}}<div popover id="revoke-{{$i}}" class="dlg" role="dialog" aria-labelledby="revoke-title-{{$i}}"><div class="dlg-panel"><div class="dlg-head"><h2 id="revoke-title-{{$i}}">撤销 {{.ID}}？</h2><button class="icon-btn" type="button" popovertarget="revoke-{{$i}}" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div><form method="post" action="/pair/revoke"><div class="dlg-body"><p>撤销后，当前设备连接将断开，原凭据失效。</p><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="fingerprint" value="{{.Pin}}"></div><div class="dlg-foot"><span class="spacer"></span><button class="btn btn-ghost" type="button" popovertarget="revoke-{{$i}}" popovertargetaction="hide">取消</button><button class="btn btn-danger" type="submit">确认撤销 {{.ID}}</button></div></form></div></div>{{end}}
+
+{{if .RenameError}}<p class="form-error" role="alert">{{.RenameError}} <bdi>{{.RenameValue}}</bdi></p>{{end}}
+<div id="devices" class="list">{{range $i,$d:=.Devices}}
+<article class="device" data-status="{{if .Online}}online{{else}}offline{{end}}">
+ <div class="device__icon">{{template "platform-icon" .}}</div>
+ <div class="device__body">
+  <h3 class="device__name"><button class="device-details" type="button" popovertarget="detail-{{$i}}" title="设备详情 · {{.Label}}"><span>{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</span>{{if .Suffix}}<small>{{.Suffix}}</small>{{end}}</button></h3>
+  <div class="device__meta">{{.Platform}}</div>
+ </div>
+ <div class="device__side"><span class="status {{if .Online}}online{{else}}offline{{end}}"><span class="dot"></span>{{.State}}</span>
+ {{if .Bound}}<button class="icon-btn device-edit" type="button" popovertarget="rename-{{$i}}" aria-label="重命名" title="重命名"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg></button>
+ <button class="icon-btn device-revoke" type="button" popovertarget="revoke-{{$i}}" aria-label="撤销设备" title="撤销 {{.Label}}">{{template "i-unplug"}}</button>{{end}}</div>
+</article>
+<div popover id="detail-{{$i}}" class="dlg" role="dialog" aria-label="设备详情"><div class="dlg-panel">
+ <div class="dlg-head"><h2>设备详情</h2><button class="icon-btn" type="button" popovertarget="detail-{{$i}}" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div>
+ <div class="dlg-body"><div><h3>{{.Label}}</h3><p class="muted">{{.Platform}} · {{.State}}</p></div>
+ {{if .SystemName}}<div class="field">系统名称<bdi>{{.SystemName}}</bdi></div>{{end}}
+ <div class="field">设备 ID<div class="set-row endpoint-row"><code class="endpoint-value" id="device-id-{{$i}}">{{.ID}}</code><button type="button" class="icon-btn" data-copy-target="device-id-{{$i}}" aria-label="复制设备 ID" title="复制设备 ID">{{template "i-copy"}}</button></div><span role="status" data-copy-status></span></div></div>
+</div></div>
+{{if .Bound}}{{$failed:=eq $.RenameID .ID}}
+<div popover id="rename-{{$i}}" class="dlg" role="dialog" aria-label="重命名设备" data-rename {{if $failed}}data-reopen{{end}}><div class="dlg-panel">
+ <div class="dlg-head"><h2>重命名设备</h2><button class="icon-btn" type="button" popovertarget="rename-{{$i}}" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div>
+ <form method="post" action="/pair/rename">
+ <input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="fingerprint" value="{{.Pin}}">
+ <div class="dlg-body"><label class="field">设备名称<input autofocus class="input" name="name" value="{{if $failed}}{{$.RenameValue}}{{else}}{{.Name}}{{end}}" placeholder="{{.SystemName}}" autocomplete="off"></label>
+ {{if .SystemName}}<p class="muted">系统名称 · {{.SystemName}}</p>{{end}}{{if $failed}}<p role="alert" class="form-error">{{$.RenameError}}</p>{{end}}</div>
+ <div class="dlg-foot"><button class="btn btn-ghost btn-sm" type="button" data-restore>恢复系统名称</button><span class="spacer"></span><button class="btn btn-ghost" type="button" popovertarget="rename-{{$i}}" popovertargetaction="hide">取消</button><button class="btn btn-primary" type="submit">保存</button></div>
+ </form>
+</div></div>
+<div popover id="revoke-{{$i}}" class="dlg" role="dialog" aria-labelledby="revoke-title-{{$i}}"><div class="dlg-panel"><div class="dlg-head"><h2 id="revoke-title-{{$i}}">撤销 {{.Label}}？</h2><button class="icon-btn" type="button" popovertarget="revoke-{{$i}}" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div><form method="post" action="/pair/revoke"><div class="dlg-body"><p>撤销后，当前设备连接将断开，原凭据失效。</p><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="fingerprint" value="{{.Pin}}"></div><div class="dlg-foot"><span class="spacer"></span><button class="btn btn-ghost" type="button" popovertarget="revoke-{{$i}}" popovertargetaction="hide">取消</button><button class="btn btn-danger" type="submit">确认撤销</button></div></form></div></div>{{end}}
 {{else}}<div class="empty"><div class="empty__art">{{template "i-monitor"}}</div><h2>还没有设备</h2><p>安装穿云客户端，获取设备短码，然后完成配对。</p><div class="empty__actions"><a class="btn btn-ghost" href="/download">安装客户端</a><button class="btn btn-primary" type="button" popovertarget="add-device">已有短码</button></div></div>{{end}}</div>
 <div popover id="add-device" class="dlg" role="dialog" aria-labelledby="add-title"><div class="dlg-panel"><div class="dlg-head"><div><h2 id="add-title">添加设备</h2><p>输入客户端显示的短码。</p></div><button class="icon-btn" type="button" popovertarget="add-device" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div><div class="dlg-body">{{template "pair-form" .}}<a class="text-link" href="/download">下载客户端</a></div></div></div>{{end}}
 {{define "pair-form"}}<form class="form" method="get" action="/pair/verify"><label class="field">设备短码<input class="input" name="code" value="{{.Code}}" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label><button class="btn btn-primary" type="submit">核对</button></form>{{end}}
-{{define "pairing"}}<div id="pairing" class="page-head"><div><h1>配对设备</h1><p>核对短码并确认设备信息。</p></div><a class="btn btn-ghost" href="/pair/verify">返回设备</a></div><section class="card open-wrap stack">{{template "pair-form" .}}{{if .Error}}<p role="alert" class="form-error">{{.Error}}</p>{{end}}{{if .Device}}<h3>确认设备 · {{.Device}}</h3><p class="muted">请与设备显示的请求指纹核对。</p><p class="pair-fingerprint mono">{{.Fingerprint}}</p><form method="post" action="/pair/approve"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="id" value="{{.Device}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}"><button class="btn btn-primary" type="submit">确认配对</button></form>{{end}}</section>{{end}}
+
+{{define "pairing"}}
+<div id="pairing" class="page-head"><h1>配对设备</h1><a class="btn btn-ghost" href="/pair/verify">返回设备</a></div>
+{{if .Device}}
+<dialog open class="pair-review" aria-label="确认配对"><div class="dlg-panel">
+ <div class="dlg-head"><div><h2>确认配对</h2><p>{{.PairPlatform}} · {{.Code}}</p></div><a class="icon-btn" href="/pair/verify" aria-label="关闭">{{template "i-x"}}</a></div>
+ <form method="post" action="/pair/approve">
+ <div class="dlg-body"><label class="field">设备名称<input class="input" name="name" value="{{.PairName}}" placeholder="可选" autocomplete="off"></label>
+ <div class="field">请与设备显示的请求指纹核对。<p class="pair-fingerprint mono">{{.Fingerprint}}</p></div></div>
+ <input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="id" value="{{.Device}}"><input type="hidden" name="fingerprint" value="{{.Fingerprint}}">
+ <div class="dlg-foot"><span class="spacer"></span><a class="btn btn-ghost" href="/pair/verify">取消</a><button class="btn btn-primary" type="submit">确认配对</button></div></form></div></dialog>
+{{else}}<section class="card open-wrap stack">{{template "pair-form" .}}{{if .Error}}<p role="alert" class="form-error">{{.Error}}</p>{{end}}</section>{{end}}{{end}}
+{{define "platform-icon"}}
+{{if eq .OS "windows"}}<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5l18-3v20L3 19zM3 12h18M11 4v16"/></svg>
+{{else if eq .OS "darwin"}}<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20M11 14h2"/></svg>
+{{else if eq .OS "android"}}<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+{{else if eq .OS "linux"}}<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+{{else}}{{template "i-monitor"}}{{end}}{{end}}

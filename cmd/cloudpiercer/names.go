@@ -71,6 +71,9 @@ func (b *liveBindings) rename(id, owner, pin, name string) error {
 	for i, s := range b.snapshot.Devices {
 		if s.ID == id && owner != "" && owner == s.Owner && pin != "" && pin == *s.Pin {
 			next := s.deviceProfile
+			if strings.TrimSpace(name) == s.displayName() {
+				return nil
+			}
 			next.Name = strings.TrimSpace(name)
 			return b.saveProfile(&b.snapshot.Devices[i], next)
 		}
