@@ -80,7 +80,7 @@ func TestListDirectory(t *testing.T) {
 		want  string
 	}{
 		{".", nil, normal}, {root, new(1.0), shallow}, {".", new(2.0), normal}, {".", new(1.5), normal},
-		{".", new(3.0), deep}, {".", new(0.0), ""}, {".", new(-1.0), ""},
+		{".", new(3.0), deep}, {".", new(1e12), deep}, {".", new(0.0), ""}, {".", new(-1.0), ""},
 		{"plain.txt", new(0.0), "[FILE] plain.txt"},
 		{"missing/path", nil, "[NOT_FOUND] path — path does not exist"},
 	} {
@@ -89,7 +89,7 @@ func TestListDirectory(t *testing.T) {
 			t.Errorf("list %s: %q, %v, want %q", tc.path, got, err, tc.want)
 		}
 	}
-	for _, d := range []float64{math.NaN(), math.Inf(1), 1e12} {
+	for _, d := range []float64{math.NaN(), math.Inf(1)} {
 		if got, err := g.ListDirectory(t.Context(), ".", &d); err == nil || got != "" {
 			t.Errorf("depth %v: %q %v", d, got, err)
 		}
