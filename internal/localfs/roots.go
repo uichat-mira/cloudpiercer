@@ -25,10 +25,12 @@ import (
 
 // Roots borrows one generation's directory handles in grant order.
 type Roots struct {
-	mutations sync.Mutex // Serialize replacements and moves within this grant.
-	dirs      []rootBinding
-	home      string
-	cwd       string
+	mutations    sync.Mutex // Serialize replacements and moves within this grant.
+	dirs         []rootBinding
+	home         string
+	cwd          string
+	private      []os.FileInfo
+	privatePaths []string
 }
 
 type rootBinding struct {
@@ -65,7 +67,7 @@ func NewAt(dirs []*os.Root, home, cwd string, configured ...string) (*Roots, err
 		if runtime.GOOS == "windows" && (!ordinaryWindowsPath(name) || !ordinaryWindowsPath(home)) {
 			return nil, fs.ErrPermission
 		}
-		if !filepath.IsAbs(name) || filepath.Clean(name) != name || filepath.Dir(name) == name {
+		if !filepath.IsAbs(name) || filepath.Clean(name) != name {
 			return nil, fs.ErrInvalid
 		}
 		if len(configured) != 0 && configured[i] != name {
@@ -156,4 +158,33 @@ func (r *Roots) DisplayPath(name string) string {
 		return filepath.Clean(name)
 	}
 	return filepath.Join(r.cwd, name)
+}
+
+// Protect records device-owned objects by identity, including aliases and hard links.
+// The caller sets these before publishing the grant.
+func (r *Roots) Protect(paths ...string) error {
+	for _, name := range paths {
+		if name == "" {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(name)
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(real)
+		if err != nil {
+			return err
+		}
+		r.private = append(r.private, info)
+		r.privatePaths = append(r.privatePaths, real)
+	}
+	return nil
+}
+func (r *Roots) isPrivate(info os.FileInfo) bool {
+	for _, object := range r.private {
+		if os.SameFile(info, object) {
+			return true
+		}
+	}
+	return false
 }

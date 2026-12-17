@@ -14,7 +14,7 @@ const nativeHelp = `Cloudpiercer Native
 
 Usage: cloudpiercer <command> [-dir PATH]
 
-  login       Install and pair with your server
+  login       Install and pair with your server [-server URL] [-workspace PATH]
   status      Show local service and connection information
   start       Start the paired device
   stop        Stop the paired device
@@ -91,6 +91,11 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	}
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
 	dir := f.String("dir", "", "absolute installation directory (default: user configuration/Cloudpiercer)")
+	var server, scope string
+	if command == "login" {
+		f.StringVar(&server, "server", "", "first install: HTTPS server")
+		f.StringVar(&scope, "workspace", "", "first install: restrict file access to one directory")
+	}
 	if err := f.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -107,7 +112,7 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	if _, err := os.Lstat(root); os.IsNotExist(err) {
 		switch command {
 		case "login":
-			if err := deviceSetup(ctx, []string{"-dir", root}); err != nil {
+			if err := deviceSetup(ctx, []string{"-dir", root, "-server", server, "-workspace", scope}); err != nil {
 				return err
 			}
 			return finishNativeLogin(root, *dir == "")
@@ -119,6 +124,9 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 		}
 	} else if err != nil {
 		return err
+	}
+	if server != "" || scope != "" {
+		return errors.New("server and workspace options apply only on first install")
 	}
 	config, err := nativeCLIConfig(root)
 	if err != nil {

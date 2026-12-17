@@ -41,6 +41,7 @@ const (
 var errListLimit = errors.New("directory listing exceeds local limit")
 
 type listing struct {
+	roots     *Roots
 	root      *os.Root
 	remaining int
 	text      strings.Builder
@@ -71,7 +72,7 @@ func (r *Roots) ListDirectory(ctx context.Context, name string, depth float64) (
 	if math.IsNaN(depth) || math.IsInf(depth, 0) || depth > maxDepth {
 		return "", fs.ErrInvalid
 	}
-	l := listing{root: root, remaining: maxEntries}
+	l := listing{roots: r, root: root, remaining: maxEntries}
 	info, err := root.Stat(rel)
 	if err != nil {
 		if depth <= 0 && errors.Is(err, fs.ErrNotExist) {
@@ -157,6 +158,9 @@ func (l *listing) walk(ctx context.Context, rel, display string, depth int) erro
 		}
 		path, label := filepath.Join(rel, name), filepath.Join(display, name)
 		info, err := l.root.Stat(path)
+		if err == nil && l.roots.isPrivate(info) {
+			continue
+		}
 		if err != nil {
 			if err := l.failure(label, err); err != nil {
 				return err

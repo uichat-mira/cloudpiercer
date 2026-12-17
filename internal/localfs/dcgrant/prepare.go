@@ -31,7 +31,7 @@ func Prepare(configPath, home string, protected ...string) (*Grant, error) {
 	if err != nil {
 		return nil, err
 	}
-	return prepare(cfg, dirs, home)
+	return prepare(cfg, dirs, home, append(protected, configPath)...)
 }
 
 // PrepareDevice uses the launching OS user's home. Only the phase-one
@@ -48,10 +48,10 @@ func PrepareDevice(configPath string, protected ...string) (*Grant, error) {
 		}
 		return nil, err
 	}
-	return prepare(cfg, dirs, home)
+	return prepare(cfg, dirs, home, append(protected, configPath)...)
 }
 
-func prepare(cfg dc.Config, dirs []*os.Root, home string) (*Grant, error) {
+func prepare(cfg dc.Config, dirs []*os.Root, home string, protected ...string) (*Grant, error) {
 	g := &Grant{Tools: cfg.Tools, dirs: dirs, HostExecution: cfg.AllowHostExecution}
 	if cfg.AllowHostExecution {
 		g.ExecutionDir = cfg.WorkingDirectory
@@ -65,6 +65,9 @@ func prepare(cfg dc.Config, dirs []*os.Root, home string) (*Grant, error) {
 		snapshots: make(map[string]*searchSnapshot),
 	}
 	g.Files, err = localfs.NewAt(g.dirs, home, cfg.WorkingDirectory, cfg.AllowedDirectories...)
+	if err == nil && cfg.Entry == "" {
+		err = g.Files.Protect(append(protected, cfg.StateDir)...)
+	}
 	if err != nil {
 		return nil, errors.Join(err, g.Close())
 	}

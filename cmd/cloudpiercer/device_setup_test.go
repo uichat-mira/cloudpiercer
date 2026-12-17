@@ -55,3 +55,27 @@ func TestSetupPromptAndGrant(t *testing.T) {
 		t.Fatal("mutated authoritative grant list")
 	}
 }
+
+func TestNativeSetupDefaults(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs, cwd, err := nativeDirectories("")
+	if err != nil || cwd != home || len(dirs) == 0 {
+		t.Fatalf("%v %s %v", dirs, cwd, err)
+	}
+	for _, dir := range dirs {
+		if !filepath.IsAbs(dir) || filepath.Dir(dir) != dir {
+			t.Fatal(dir)
+		}
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs, cwd, err = nativeDirectories(base)
+	if err != nil || len(dirs) != 1 || dirs[0] != base || cwd != base {
+		t.Fatalf("%v %s %v", dirs, cwd, err)
+	}
+}

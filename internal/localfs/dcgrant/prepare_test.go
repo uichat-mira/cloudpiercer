@@ -235,3 +235,40 @@ func TestUnixLinkEscape(t *testing.T) {
 		t.Fatal("outside file changed", string(got), err)
 	}
 }
+
+func TestNativeParentGrant(t *testing.T) {
+	f := newGrantFixture(t)
+	f.cfg.Entry, f.cfg.Node = "", ""
+	f.cfg.Tools = dc.NativeGrantTools(false)
+	note := filepath.Join(f.base, "note")
+	if err := os.WriteFile(note, []byte("allowed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{f.base, filepath.VolumeName(f.base) + string(os.PathSeparator)} {
+		t.Run(dir, func(t *testing.T) {
+			g, err := f.prepare(t, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer g.Close()
+			if data, err := g.Files.ReadRegular(t.Context(), note, 100); err != nil || string(data) != "allowed" {
+				t.Fatal(err)
+			}
+			for _, name := range []string{f.config, f.credential, filepath.Join(f.cfg.StateDir, "home")} {
+				if _, err := g.Files.Open(name); !errors.Is(err, fs.ErrPermission) {
+					t.Fatalf("opened private path %s: %v", name, err)
+				}
+			}
+			if runtime.GOOS != "windows" {
+				alias := filepath.Join(f.base, "alias")
+				if err := os.Symlink(f.credential, alias); err != nil {
+					t.Fatal(err)
+				}
+				defer os.Remove(alias)
+				if _, err := g.Files.Open(alias); !errors.Is(err, fs.ErrPermission) {
+					t.Fatal("alias", err)
+				}
+			}
+		})
+	}
+}

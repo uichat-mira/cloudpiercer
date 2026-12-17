@@ -56,12 +56,12 @@ func GrantTools(host bool) []string {
 }
 
 func canonical(path string, dir bool) (string, error) {
-	return canonicalWithStat(path, dir, os.Stat)
+	return canonicalWithStat(path, dir, os.Stat, false)
 }
 
 // Only the opt-in local filesystem path retains the directory it inspects.
 // Both loaders run the same type, overlap and tool checks.
-func canonicalWithStat(path string, dir bool, stat func(string) (os.FileInfo, error)) (string, error) {
+func canonicalWithStat(path string, dir bool, stat func(string) (os.FileInfo, error), allowRoot bool) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", errors.New("absolute local path required")
 	}
@@ -76,7 +76,7 @@ func canonicalWithStat(path string, dir bool, stat func(string) (os.FileInfo, er
 	if dir && !info.IsDir() || !dir && !info.Mode().IsRegular() {
 		return "", errors.New("unexpected path type")
 	}
-	if dir && filepath.Dir(real) == real {
+	if dir && filepath.Dir(real) == real && !allowRoot {
 		return "", errors.New("filesystem root not permitted")
 	}
 	return real, nil
@@ -162,7 +162,7 @@ func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, er
 	}
 	seen := map[string]bool{}
 	for i, path := range c.AllowedDirectories {
-		dir, err := canonicalWithStat(path, true, statAllowed)
+		dir, err := canonicalWithStat(path, true, statAllowed, c.nativeOnly)
 		if err != nil {
 			return fmt.Errorf("allowed directory: %w", err)
 		}
@@ -170,7 +170,7 @@ func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, er
 			return errors.New("duplicate allowed directory")
 		}
 		seen[dir] = true
-		if within(dir, c.StateDir) || within(c.StateDir, dir) || (!c.nativeOnly && (within(dir, root) || within(root, dir) || within(dir, c.Node))) {
+		if (!c.nativeOnly && within(dir, c.StateDir)) || within(c.StateDir, dir) || (!c.nativeOnly && (within(dir, root) || within(root, dir) || within(dir, c.Node))) {
 			return errors.New("allowed directory overlaps provider state or executable")
 		}
 		for _, path := range protected {
@@ -185,7 +185,7 @@ func (c *Config) validateGrantWithStat(statAllowed func(string) (os.FileInfo, er
 			if err != nil {
 				return err
 			}
-			if within(dir, real) {
+			if within(real, dir) || (!c.nativeOnly && within(dir, real)) {
 				return errors.New("allowed directory includes device configuration or credential")
 			}
 		}
@@ -219,7 +219,7 @@ func (c *Config) validateWorkingDirectory() error {
 		c.WorkingDirectory = c.AllowedDirectories[0]
 	}
 	var err error
-	c.WorkingDirectory, err = canonical(c.WorkingDirectory, true)
+	c.WorkingDirectory, err = canonicalWithStat(c.WorkingDirectory, true, os.Stat, c.nativeOnly)
 	if err != nil {
 		return fmt.Errorf("working directory: %w", err)
 	}

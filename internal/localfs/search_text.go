@@ -178,7 +178,7 @@ func (r *Roots) VisitText(ctx context.Context, engine *ripgrep.Engine, dir strin
 	defer scan.closePending()
 	var firstReadErr error
 	visible := searchVisibility{dirs: q.IncludeHidden, files: q.IncludeHidden || plan.positive}
-	err = walkSearchTarget(ctx, root, rel, visible, func(relative, name string) int {
+	err = r.walkSearchTarget(ctx, root, rel, visible, func(relative, name string) int {
 		decision := 0
 		for _, entry := range plan.filters {
 			if matchesSearchGlob(strings.TrimPrefix(entry, "!"), relative, name, true) {

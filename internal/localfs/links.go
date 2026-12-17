@@ -50,6 +50,9 @@ func (r *Roots) resolve(name string, entry bool) (*os.Root, string, error) {
 		}
 		candidate := filepath.Join(append(resolved, part)...)
 		info, err := root.Lstat(candidate)
+		if err == nil && r.isPrivate(info) {
+			return nil, "", fs.ErrPermission
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			// Missing components stay beneath the resolved parent, just
 			// as the upstream resolver does for a new/dangling target.
@@ -96,6 +99,17 @@ func (r *Roots) resolve(name string, entry bool) (*os.Root, string, error) {
 	}
 	if leaf != "" {
 		resolved = append(resolved, leaf)
+		if len(r.private) > 0 {
+			name := filepath.Join(resolved...)
+			if info, err := root.Lstat(name); err == nil && r.isPrivate(info) {
+				return nil, "", fs.ErrPermission
+			}
+			for _, p := range r.privatePaths {
+				if child, err := filepath.Rel(filepath.Join(root.Name(), name), p); err == nil && filepath.IsLocal(child) {
+					return nil, "", fs.ErrPermission
+				}
+			}
+		}
 	}
 	if len(resolved) == 0 {
 		return root, ".", nil

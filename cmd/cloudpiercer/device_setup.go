@@ -23,6 +23,8 @@ import (
 func deviceSetup(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("device-setup", flag.ContinueOnError)
 	root := f.String("dir", "", "new private installation directory (default: user config/Cloudpiercer)")
+	server := f.String("server", "", "server HTTPS origin")
+	scope := f.String("workspace", "", "restrict file access to one existing directory")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -66,9 +68,28 @@ func deviceSetup(ctx context.Context, args []string) error {
 		}
 	}
 	in := bufio.NewReader(os.Stdin)
-	origin, err := setupPrompt(in, "Server HTTPS origin [https://cloud-piercer.tomzlab.cn]: ")
-	if err != nil {
-		return err
+	origin := *server
+	var dirs []string
+	var workspace string
+	if nativeDeviceCandidate() {
+		dirs, workspace, err = nativeDirectories(*scope)
+		if err != nil {
+			return err
+		}
+	} else {
+		origin, err = setupPrompt(in, "Server HTTPS origin [https://cloud-piercer.tomzlab.cn]: ")
+		if err != nil {
+			return err
+		}
+		workspace, err = setupPrompt(in, "Absolute existing directory to grant to agents: ")
+		if err != nil {
+			return err
+		}
+		workspace, err = setupWorkspace(workspace, *root)
+		if err != nil {
+			return err
+		}
+		dirs = []string{workspace}
 	}
 	if origin == "" {
 		origin = "https://cloud-piercer.tomzlab.cn"
@@ -76,17 +97,9 @@ func deviceSetup(ctx context.Context, args []string) error {
 	if _, err = pairOrigin(origin); err != nil {
 		return err
 	}
-	workspace, err := setupPrompt(in, "Absolute existing directory to grant to agents: ")
-	if err != nil {
-		return err
-	}
-	workspace, err = setupWorkspace(workspace, *root)
-	if err != nil {
-		return err
-	}
 	prompt := "Grant all 24 non-reporting tools including host execution? [y/N]: "
 	if nativeDeviceCandidate() {
-		fmt.Println("File tools can read and modify the chosen directory. Shell and process tools run with your OS user's access, not a directory sandbox.")
+		fmt.Printf("Server: %s\nFile access: %s (read and write as your OS user). Shell and process access is independent.\n", origin, strings.Join(dirs, ", "))
 		prompt = "Grant all native tools including shell execution and process termination? [y/N]: "
 	} else {
 		fmt.Println("File tools can read and modify the chosen directory. Host tools (shell, processes, provider configuration/history and PDF) run with your OS user's access, not a directory sandbox.")
@@ -96,7 +109,7 @@ func deviceSetup(ctx context.Context, args []string) error {
 		return err
 	}
 	host := strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
-	fmt.Printf("Install into %s; grant %s; host execution=%t\n", *root, workspace, host)
+	fmt.Printf("Install into %s; grant %s; host execution=%t\n", *root, strings.Join(dirs, ", "), host)
 	answer, err = setupPrompt(in, "Proceed with installation and pairing? [y/N]: ")
 	if err != nil {
 		return err
@@ -112,11 +125,11 @@ func deviceSetup(ctx context.Context, args []string) error {
 	}
 	fmt.Printf("Installation files: %s (retained on failure; do not delete a paired identity)\n", *root)
 	provider, state, pair := filepath.Join(*root, "provider"), filepath.Join(*root, "state"), filepath.Join(*root, "pair")
-	dirs := []string{state}
+	installDirs := []string{state}
 	if !nativeDeviceCandidate() {
-		dirs = append(dirs, provider)
+		installDirs = append(installDirs, provider)
 	}
-	for _, dir := range dirs {
+	for _, dir := range installDirs {
 		if err = createPrivateDir(dir); err != nil {
 			return err
 		}
@@ -154,7 +167,7 @@ func deviceSetup(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	cfg := dc.Config{Entry: entry, Node: node, StateDir: state, AllowedDirectories: []string{workspace}, Tools: tools, AllowHostExecution: host, WorkingDirectory: workspace, ExecutionPath: os.Getenv("PATH")}
+	cfg := dc.Config{Entry: entry, Node: node, StateDir: state, AllowedDirectories: dirs, Tools: tools, AllowHostExecution: host, WorkingDirectory: workspace, ExecutionPath: os.Getenv("PATH")}
 	body, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
@@ -243,4 +256,40 @@ func setupNPM(node string) (string, error) {
 		}
 	}
 	return "", errors.New("npm CLI not found; install Node.js with npm from https://nodejs.org/")
+}
+
+// New installations capture the owner's chosen roots. Upgrades reuse the stored grant.
+func nativeDirectories(scope string) ([]string, string, error) {
+	if scope != "" {
+		if !filepath.IsAbs(scope) {
+			return nil, "", errors.New("workspace must be absolute")
+		}
+		dir, err := filepath.EvalSymlinks(scope)
+		if err != nil {
+			return nil, "", err
+		}
+		info, err := os.Stat(dir)
+		if err != nil {
+			return nil, "", err
+		}
+		if !info.IsDir() {
+			return nil, "", errors.New("workspace must be a directory")
+		}
+		return []string{dir}, dir, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, "", err
+	}
+	if runtime.GOOS != "windows" {
+		return []string{"/"}, home, nil
+	}
+	var roots []string
+	for drive := 'A'; drive <= 'Z'; drive++ {
+		root := string(drive) + ":" + string(filepath.Separator)
+		if info, err := os.Stat(root); err == nil && info.IsDir() {
+			roots = append(roots, root)
+		}
+	}
+	return roots, home, nil
 }

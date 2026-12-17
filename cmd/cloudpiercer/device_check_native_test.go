@@ -51,6 +51,11 @@ func TestStandaloneDeviceCheck(t *testing.T) {
 	cfg.Tools = dc.NativeGrantTools(false)
 	cfg.AllowedDirectories = []string{base}
 	save()
+	if err := deviceCheck(context.Background(), args); err != nil {
+		t.Fatal(err)
+	}
+	cfg.AllowedDirectories = []string{state}
+	save()
 	if err := deviceCheck(context.Background(), args); err == nil {
 		t.Fatal("accepted private state in file grant")
 	}

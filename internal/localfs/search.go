@@ -142,7 +142,7 @@ func (r *Roots) VisitFileNames(ctx context.Context, dir string, q FileQuery, emi
 		return err
 	}
 	matches := 0
-	err = walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(relative, name string) int {
+	err = r.walkSearchTarget(ctx, root, rel, searchVisibility{dirs: q.IncludeHidden, files: true}, func(relative, name string) int {
 		for _, filter := range plan.filters {
 			if strings.HasPrefix(filter, "!") && matchesSearchGlob(strings.TrimPrefix(filter, "!"), relative, name, plan.caseSensitive) {
 				return -1
@@ -178,7 +178,7 @@ func (r *Roots) VisitFileNames(ctx context.Context, dir string, q FileQuery, emi
 type searchVisibility struct{ dirs, files bool }
 
 // Walk a validated directory or explicit file under the existing pinned root.
-func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, override func(relative, name string) int, visit func(child, name string) error) error {
+func (r *Roots) walkSearchTarget(ctx context.Context, root *os.Root, start string, includeHidden searchVisibility, override func(relative, name string) int, visit func(child, name string) error) error {
 	var firstErr error
 	record := func(err error) {
 		if firstErr == nil {
@@ -221,6 +221,9 @@ func walkSearchTarget(ctx context.Context, root *os.Root, start string, includeH
 				info, err := root.Lstat(child)
 				if err != nil {
 					record(err)
+					continue
+				}
+				if r.isPrivate(info) {
 					continue
 				}
 				hidden, skip := searchEntry(name, info)
