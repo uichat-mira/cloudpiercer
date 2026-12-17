@@ -40,6 +40,9 @@ func (op *terminalOperations) register(s *mcp.Server, t *mcp.Tool) bool {
 	case "interact_with_process":
 		t.Description = "Send input to an active process and optionally wait for output or a fresh prompt."
 		s.AddTool(t, op.interact)
+	case "kill_process":
+		t.Description = "Terminate a process by PID. For an active terminal session, stop its process tree."
+		s.AddTool(t, op.kill)
 	case "force_terminate":
 		t.Description = "Stop an active owned process and its process tree."
 		s.AddTool(t, op.stop)
@@ -262,4 +265,22 @@ func (op *terminalOperations) listProcesses(ctx context.Context, req *mcp.CallTo
 		lines = append(lines, fmt.Sprintf("PID: %d, Command: %s, CPU: %s, Memory: %s", row.PID, row.Command, row.CPU, row.Memory))
 	}
 	return answer(strings.Join(lines, "\n"), nil)
+}
+
+func (op *terminalOperations) kill(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var a struct {
+		PID int32 `json:"pid"`
+	}
+	if err := decode(ctx, req, &a); err != nil || a.PID <= 0 {
+		return answer("", fs.ErrInvalid)
+	}
+	pid := int(a.PID)
+	found, err := op.sessions.ForceTerminate(ctx, pid)
+	if err == nil && !found {
+		err = localprocess.TerminatePID(ctx, pid)
+	}
+	if err != nil {
+		return answerWithFallback("", err, "Error: Failed to kill process: "+err.Error())
+	}
+	return answer(fmt.Sprintf("Successfully terminated process %d", pid), nil)
 }

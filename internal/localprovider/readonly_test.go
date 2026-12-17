@@ -281,7 +281,7 @@ func TestReadOnlyRefusals(t *testing.T) {
 			t.Fatal(tool, got)
 		}
 	}
-	if got := call(t, cs, "list_directory", args{"path": ".", "origin": "ui"}, true); got != "Unsupported local operation or option." {
+	if got := call(t, cs, "list_directory", args{"path": ".", "origin": "unknown"}, true); got != "Unsupported local operation or option." {
 		t.Fatal(got)
 	}
 }

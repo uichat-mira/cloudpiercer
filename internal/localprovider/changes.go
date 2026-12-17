@@ -25,7 +25,7 @@ func (op operations) write(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	if !validPathLength(a.Path) || a.Content == nil {
 		return answer("", fs.ErrInvalid)
 	}
-	if a.Origin != nil && *a.Origin != "llm" {
+	if a.Origin != nil && *a.Origin != "llm" && *a.Origin != "ui" {
 		return answer("", errors.ErrUnsupported)
 	}
 	// Preserve absence: materializing the schema's default would authorize

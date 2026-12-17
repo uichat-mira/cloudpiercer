@@ -146,3 +146,14 @@ func (r *Roots) selectRoot(name string) (*os.Root, string, error) {
 	}
 	return nil, "", fs.ErrPermission
 }
+
+// DisplayPath resolves a name for metadata after a successful operation.
+func (r *Roots) DisplayPath(name string) string {
+	if name == "~" || strings.HasPrefix(name, "~/") {
+		return filepath.Join(r.home, name[1:])
+	}
+	if filepath.IsAbs(name) {
+		return filepath.Clean(name)
+	}
+	return filepath.Join(r.cwd, name)
+}

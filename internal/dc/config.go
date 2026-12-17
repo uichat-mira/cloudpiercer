@@ -34,8 +34,8 @@ var fileTools = []string{"read_file", "read_multiple_files", "write_file", "crea
 
 // The trusted-host grant includes DC's non-reporting host-wide tools.
 // The provider environment independently disables outbound telemetry.
-var nativeHostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes"}
-var hostTools = append(slices.Clone(nativeHostTools), "kill_process", "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf")
+var nativeHostTools = []string{"start_process", "read_process_output", "interact_with_process", "force_terminate", "list_sessions", "list_processes", "kill_process"}
+var hostTools = append(slices.Clone(nativeHostTools), "get_config", "set_config_value", "get_usage_stats", "get_recent_tool_calls", "write_pdf")
 
 // NativeGrantTools is the REL-014 native catalog, not the legacy 24-tool grant.
 func NativeGrantTools(host bool) []string {
@@ -256,7 +256,19 @@ func (c Config) CheckNode(ctx context.Context) error {
 // ExecutionEnvironment supplies OS user settings and the configured toolchain
 // PATH without injecting service credentials or DC-specific configuration.
 func (c Config) ExecutionEnvironment(home string) []string {
-	return executionEnv(home, c.ExecutionPath)
+	env := make([]string, 0)
+	for _, item := range os.Environ() {
+		key, _, _ := strings.Cut(item, "=")
+		key = strings.ToUpper(key)
+		if strings.HasPrefix(key, "CLOUDPIERCER_") || strings.HasPrefix(key, "CP_") || key == "HOME" || key == "USERPROFILE" || (key == "PATH" && c.ExecutionPath != "") {
+			continue
+		}
+		env = append(env, item)
+	}
+	if c.ExecutionPath != "" {
+		env = append(env, "PATH="+c.ExecutionPath)
+	}
+	return append(env, "HOME="+home, "USERPROFILE="+home)
 }
 
 func providerEnv(home, executionPath string) []string {

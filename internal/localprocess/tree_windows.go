@@ -56,3 +56,28 @@ func terminateOwnedTree(h windows.Handle, pid int) (bool, error) {
 	}
 	return true, nil
 }
+
+func TerminatePID(ctx context.Context, pid int) error {
+	if pid <= 0 {
+		return syscall.EINVAL
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
+	if err := windows.TerminateProcess(h, 1); err != nil {
+		return err
+	}
+	state, err := windows.WaitForSingleObject(h, 2000)
+	if err != nil {
+		return err
+	}
+	if state != windows.WAIT_OBJECT_0 {
+		return fmt.Errorf("PID %d still runs after termination", pid)
+	}
+	return nil
+}

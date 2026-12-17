@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/uichat-mira/cloudpiercer/internal/dc"
@@ -38,7 +39,7 @@ func TestStandaloneDeviceCheck(t *testing.T) {
 	if err := deviceCheck(context.Background(), args); err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Tools) != 18 {
+	if len(cfg.Tools) != 19 || !slices.Contains(cfg.Tools, "kill_process") {
 		t.Fatal(cfg.Tools)
 	}
 	// No implicit downgrade of a legacy host grant or private path protection.

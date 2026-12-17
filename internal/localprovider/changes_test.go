@@ -315,7 +315,7 @@ func TestChangeRefusals(t *testing.T) {
 		{"write_file", args{"path": "note", "mode": "", "content": ""}, invalid},
 		{"write_file", args{"path": "note", "mode": "other", "content": ""}, invalid},
 		{"write_file", args{"path": "note", "mode": "rewrite", "content": 1}, invalid},
-		{"write_file", args{"path": "note", "mode": "rewrite", "content": "changed", "origin": "ui"}, unsupported},
+		{"write_file", args{"path": "note", "mode": "rewrite", "content": "changed", "origin": "unknown"}, unsupported},
 		{"write_file", args{"path": "note", "mode": "append", "content": "YWJj", "encoding": "base64"}, invalid},
 		{"write_file", json.RawMessage(`{"path":"note","mode":"rewrite","content":"a","content":"b"}`), invalid},
 		{"write_file", args{"path": "note", "mode": "append", "content": "\x00"}, unsupported},

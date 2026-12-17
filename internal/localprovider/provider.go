@@ -79,7 +79,7 @@ func newServerWithTerminal(g *dcgrant.Grant, terminal *terminalOperations) (*mcp
 		}
 		switch t.Name {
 		case "read_file":
-			t.Description = "Read local text pages, or explicitly choose encoding=base64 to read one complete file (max 1 MiB raw). No URL or document options."
+			t.Description = "Read local text pages or images, or fetch a URL with isUrl=true. Use encoding=base64 for raw local files (max 1 MiB)."
 			if err := addByteEncoding(t); err != nil {
 				return nil, err
 			}

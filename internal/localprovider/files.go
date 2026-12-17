@@ -50,7 +50,7 @@ func (a textOptions) check(path string) error {
 	if !validPathLength(path) {
 		return fs.ErrInvalid
 	}
-	if a.Range != "" || len(a.Options) != 0 || a.Origin != nil && *a.Origin != "llm" {
+	if a.Range != "" || len(a.Options) != 0 || a.Origin != nil && *a.Origin != "llm" && *a.Origin != "ui" {
 		return errors.ErrUnsupported
 	}
 	return nil
@@ -72,8 +72,11 @@ func (op operations) read(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 	if err := a.check(a.Path); err != nil {
 		return answer("", err)
 	}
-	if a.IsURL || a.Sheet != "" {
+	if a.Sheet != "" || a.IsURL && a.Encoding != nil {
 		return answer("", errors.ErrUnsupported)
+	}
+	if a.IsURL {
+		return readURL(ctx, a.Path, a.Origin)
 	}
 	if a.Encoding != nil {
 		if *a.Encoding != "base64" || a.Offset != 0 || a.Length != nil {
@@ -90,7 +93,15 @@ func (op operations) read(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		}{"base64", file.Data, file.Size})
 		return answer(string(data), err)
 	}
-	return answer(op.grant.ReadFile(ctx, a.Path, a.Offset, a.Length))
+	if kind := imageType(a.Path, a.Origin); kind != "" {
+		data, err := op.grant.ReadImage(ctx, a.Path)
+		if err != nil {
+			return answer("", err)
+		}
+		return imageResult(a.Path, kind, data, a.Origin), nil
+	}
+	text, err := op.grant.ReadFile(ctx, a.Path, a.Offset, a.Length)
+	return op.filePreview(a.Origin, a.Path, "text", text, err)
 }
 
 func (op operations) readMultiple(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -127,10 +138,11 @@ func (op operations) listDirectory(ctx context.Context, req *mcp.CallToolRequest
 	if !validPathLength(a.Path) {
 		return answer("", fs.ErrInvalid)
 	}
-	if a.Origin != nil && *a.Origin != "llm" {
+	if a.Origin != nil && *a.Origin != "llm" && *a.Origin != "ui" {
 		return answer("", errors.ErrUnsupported)
 	}
-	return answer(op.grant.ListDirectory(ctx, a.Path, a.Depth))
+	text, err := op.grant.ListDirectory(ctx, a.Path, a.Depth)
+	return op.filePreview(a.Origin, a.Path, "directory", text, err)
 }
 
 func (op operations) fileInfo(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

@@ -186,3 +186,10 @@ func (g *Grant) ReadMultipleFiles(ctx context.Context, paths []string) ([]string
 	blocks[0] = strings.Join(summary, "\n")
 	return blocks, nil
 }
+
+func (g *Grant) ReadImage(ctx context.Context, path string) ([]byte, error) {
+	if err := g.authorize(ctx, "read_file", path); err != nil {
+		return nil, err
+	}
+	return g.Files.ReadRegular(ctx, path, maxTextFile)
+}

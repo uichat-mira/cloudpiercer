@@ -126,7 +126,7 @@ func TestLocalBoundaries(t *testing.T) {
 		{"read_file", args{"path": "file://note"}},
 		{"read_file", args{"path": "note", "sheet": "data"}},
 		{"read_file", args{"path": "note", "offset": 1.5}},
-		{"read_file", args{"path": "note", "origin": "ui"}},
+		{"read_file", args{"path": "note", "origin": "unknown"}},
 		{"read_file", args{"path": "note", "options": args{"other": true}}},
 		{"read_file", args{"path": "note", "isUrl": nil}},
 		{"read_file", args{"path": "note", "extra": true}},

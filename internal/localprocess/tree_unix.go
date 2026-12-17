@@ -200,3 +200,49 @@ func terminateTree(root *os.Process) (bool, error) {
 		}
 	}
 }
+
+// TerminatePID follows DC terminatePid for a process outside the session table.
+func TerminatePID(ctx context.Context, pid int) error {
+	if pid <= 0 {
+		return syscall.EINVAL
+	}
+	initial, err := processSnapshot(ctx)
+	if err != nil {
+		return err
+	}
+	target := initial[pid]
+	if !target.live() {
+		return syscall.ESRCH
+	}
+	for _, step := range []struct {
+		signal syscall.Signal
+		wait   time.Duration
+	}{{syscall.SIGTERM, time.Second}, {syscall.SIGKILL, 2 * time.Second}} {
+		if err := syscall.Kill(pid, step.signal); err != nil {
+			if step.signal == syscall.SIGKILL && errors.Is(err, syscall.ESRCH) {
+				return nil
+			}
+			return err
+		}
+		until := time.Now().Add(step.wait)
+		for {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+			}
+			snapshot, err := processSnapshot(ctx)
+			if err != nil {
+				return err
+			}
+			current := snapshot[pid]
+			if !sameProcess(target, current) || !current.live() {
+				return nil
+			}
+			if time.Now().After(until) {
+				break
+			}
+		}
+	}
+	return fmt.Errorf("PID %d still runs after termination", pid)
+}

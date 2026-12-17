@@ -19,7 +19,7 @@ func TestReleaseSelection(t *testing.T) {
 	}
 	c := dc.Config{Node: "/node", Entry: "/dc", AllowedDirectories: []string{"/work"}, Tools: dc.GrantTools(true), AllowHostExecution: true}
 	raw, _ := json.Marshal(c)
-	if _, err := targetConfig(raw, "native", true); err == nil || !strings.Contains(err.Error(), "write_pdf") || !strings.Contains(err.Error(), "kill_process") {
+	if _, err := targetConfig(raw, "native", true); err == nil || !strings.Contains(err.Error(), "write_pdf") || strings.Contains(err.Error(), "kill_process") {
 		t.Fatal("missing grant delta", err)
 	}
 	c.Tools = dc.GrantTools(false)

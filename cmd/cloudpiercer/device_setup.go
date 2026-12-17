@@ -87,7 +87,7 @@ func deviceSetup(ctx context.Context, args []string) error {
 	prompt := "Grant all 24 non-reporting tools including host execution? [y/N]: "
 	if nativeDeviceCandidate() {
 		fmt.Println("File tools can read and modify the chosen directory. Shell and process tools run with your OS user's access, not a directory sandbox.")
-		prompt = "Grant all 18 native tools including host execution? [y/N]: "
+		prompt = "Grant all native tools including shell execution and process termination? [y/N]: "
 	} else {
 		fmt.Println("File tools can read and modify the chosen directory. Host tools (shell, processes, provider configuration/history and PDF) run with your OS user's access, not a directory sandbox.")
 	}
