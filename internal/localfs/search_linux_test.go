@@ -21,10 +21,10 @@ func TestSearchFileNamesBeyondListingDepth(t *testing.T) {
 	if err := root.WriteFile("a.txt", nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := root.MkdirAll(strings.Repeat("d/", maxDepth), 0700); err != nil {
+	if err := root.MkdirAll(strings.Repeat("d/", 65), 0700); err != nil {
 		t.Fatal(err)
 	}
-	deep := filepath.Join(strings.Repeat("d/", maxDepth), "deep.txt")
+	deep := filepath.Join(strings.Repeat("d/", 65), "deep.txt")
 	if err := root.WriteFile(deep, nil, 0600); err != nil {
 		t.Fatal(err)
 	}

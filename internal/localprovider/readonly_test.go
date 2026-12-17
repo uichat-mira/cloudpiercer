@@ -262,7 +262,7 @@ func TestReadOnlyRefusals(t *testing.T) {
 		{"read_multiple_files", json.RawMessage(`{"paths":["a"],"paths":[]}`)},
 		{"list_directory", args{"depth": 1}},
 		{"list_directory", args{"path": ".", "depth": nil}},
-		{"list_directory", args{"path": ".", "depth": 64.5}},
+
 		{"list_directory", args{"path": ".", "depth": "2"}},
 		{"list_directory", args{"path": ".", "origin": nil}},
 		{"list_directory", args{"path": long}},
@@ -338,7 +338,7 @@ func TestDirectoryLimitsThroughSDK(t *testing.T) {
 		t.Fatal("top-level listing truncated")
 	}
 	want := "[DIR] many\n" + strings.Join(nested[:100], "\n") + "\n[WARNING] many: 1 items hidden (showing first 100 of 101 total)"
-	if got := call(t, cs, "list_directory", args{"path": ".", "depth": 64}, false); got != want {
+	if got := call(t, cs, "list_directory", args{"path": ".", "depth": 64.5}, false); got != want {
 		t.Fatal("nested listing limit or order")
 	}
 }

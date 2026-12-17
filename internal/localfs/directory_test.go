@@ -3,7 +3,6 @@
 package localfs
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,15 +19,17 @@ func TestDirectoryBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dir.Close()
-	l := listing{root: dir, remaining: 0}
-	if err := l.walk(t.Context(), ".", "", 1); !errors.Is(err, errListLimit) {
-		t.Fatalf("entry budget: %v", err)
-	}
-	if err := l.line(strings.Repeat("a", maxText)); err != nil {
+	l := listing{root: dir, roots: &Roots{}}
+	if err := l.walk(t.Context(), ".", "", 1); err != nil || l.text.String() != "[DIR] one" {
 		t.Fatal(err)
 	}
-	if err := l.line("over"); !errors.Is(err, errListLimit) {
-		t.Fatalf("byte budget: %v", err)
+	for i := 0; i < 16385; i++ {
+		if err := l.line(strings.Repeat("a", 64)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l.text.Len() != len("[DIR] one")+16385*65 {
+		t.Fatal("truncated listing")
 	}
 }
 
@@ -38,7 +39,7 @@ func TestDirectoryPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dir.Close()
-	l := listing{root: dir, remaining: maxEntries}
+	l := listing{root: dir, roots: &Roots{}}
 	if err := l.line("[DIR] gone"); err != nil {
 		t.Fatal(err)
 	}

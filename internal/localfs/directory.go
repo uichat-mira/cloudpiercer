@@ -30,31 +30,16 @@ func (r *Roots) MkdirAll(name string) error {
 	return root.MkdirAll(rel, 0700)
 }
 
-const (
-	maxNested = 100 // DC's per-directory display limit below the first level.
-	// Local per-call bounds also apply to hidden entries and very wide trees.
-	maxDepth   = 64
-	maxEntries = 16384
-	maxText    = 1 << 20
-)
-
-var errListLimit = errors.New("directory listing exceeds local limit")
+const maxNested = 100 // DC display limit below the top directory.
 
 type listing struct {
-	roots     *Roots
-	root      *os.Root
-	remaining int
-	text      strings.Builder
+	roots *Roots
+	root  *os.Root
+
+	text strings.Builder
 }
 
 func (l *listing) line(s string) error {
-	size := l.text.Len() + len(s)
-	if l.text.Len() != 0 {
-		size++ // separator
-	}
-	if size > maxText {
-		return errListLimit
-	}
 	if l.text.Len() != 0 {
 		l.text.WriteByte('\n')
 	}
@@ -69,10 +54,10 @@ func (r *Roots) ListDirectory(ctx context.Context, name string, depth float64) (
 	if err != nil {
 		return "", err
 	}
-	if math.IsNaN(depth) || math.IsInf(depth, 0) || depth > maxDepth {
+	if math.IsNaN(depth) || math.IsInf(depth, 0) {
 		return "", fs.ErrInvalid
 	}
-	l := listing{roots: r, root: root, remaining: maxEntries}
+	l := listing{roots: r, root: root}
 	info, err := root.Stat(rel)
 	if err != nil {
 		if depth <= 0 && errors.Is(err, fs.ErrNotExist) {
@@ -92,7 +77,7 @@ func (r *Roots) ListDirectory(ctx context.Context, name string, depth float64) (
 	if depth <= 0 {
 		return "", nil
 	}
-	if err := l.walk(ctx, rel, "", int(math.Ceil(depth))); err != nil {
+	if err := l.walk(ctx, rel, "", depth); err != nil {
 		return "", err
 	}
 	return l.text.String(), nil
@@ -110,10 +95,6 @@ func (l *listing) read(ctx context.Context, rel string) ([]string, error) {
 			return nil, err
 		}
 		batch, err := dir.Readdirnames(128)
-		l.remaining -= len(batch)
-		if l.remaining < 0 {
-			return nil, errListLimit
-		}
 		names = append(names, batch...)
 		if err == io.EOF {
 			break
@@ -137,7 +118,7 @@ func (l *listing) failure(display string, err error) error {
 	}
 }
 
-func (l *listing) walk(ctx context.Context, rel, display string, depth int) error {
+func (l *listing) walk(ctx context.Context, rel, display string, depth float64) error {
 	names, err := l.read(ctx, rel)
 	if err != nil {
 		if display == "" {

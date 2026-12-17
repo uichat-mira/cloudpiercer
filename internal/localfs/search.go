@@ -119,12 +119,8 @@ func (p filePlan) selects(relative, name string) bool {
 // visitor is also the publication boundary for the search session.
 func (r *Roots) SearchFileNames(ctx context.Context, dir string, q FileQuery) ([]string, error) {
 	var matches []string
-	remaining := maxText
+
 	err := r.VisitFileNames(ctx, dir, q, func(name string) error {
-		remaining -= len(name)
-		if remaining < 0 {
-			return errListLimit
-		}
 		matches = append(matches, name)
 		return nil
 	})
