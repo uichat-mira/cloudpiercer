@@ -232,6 +232,13 @@ func server(ctx context.Context, args []string) error {
 			}
 			if pairingAPI != nil && registry.AccountOwned() {
 				pairingAPI.broker = broker
+				broker.DevicesForDisplay = func(subject string) []webui.Device {
+					var devices []webui.Device
+					for _, slot := range bindings.ownedSlots(subject) {
+						devices = append(devices, slot.view())
+					}
+					return devices
+				}
 			}
 			broker.Register(mux)
 			mux.Handle("/mcp", broker.Protect(hosted.Handler(srv.Lookup, *proxy, broker.Challenge())))

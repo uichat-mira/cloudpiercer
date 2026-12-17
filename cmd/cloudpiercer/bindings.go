@@ -159,12 +159,15 @@ func (b *liveBindings) ownedSlots(owner string) []pinEntry {
 }
 
 func (b *liveBindings) change(id, owner, expected, replacement string, disconnect func(transport.Principal)) error {
+	return b.changeWithProfile(id, owner, expected, replacement, disconnect, deviceProfile{})
+}
+func (b *liveBindings) changeWithProfile(id, owner, expected, replacement string, disconnect func(transport.Principal), profile deviceProfile) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	next := pinSnapshot{Devices: append([]pinEntry(nil), b.snapshot.Devices...)}
 	history := append([]retiredEntry{}, (*b.snapshot.Retired)...)
 	next.Retired = &history
-	found := false
+	index := -1
 	for i, v := range next.Devices {
 		if v.ID != id {
 			continue
@@ -178,13 +181,14 @@ func (b *liveBindings) change(id, owner, expected, replacement string, disconnec
 		next.Devices[i].deviceProfile = deviceProfile{}
 		next.Devices[i].Pin = &replacement
 		next.Devices[i].Owner = owner
-		found = true
+		index = i
 		break
 	}
-	if !found {
+	if index < 0 {
 		if !b.registry.AccountOwned() || owner == "" || expected != "" || replacement == "" {
 			return errors.New("unknown device slot")
 		}
+		index = len(next.Devices)
 		next.Devices = append(next.Devices, pinEntry{ID: id, Pin: &replacement, Owner: owner})
 	}
 	active, retired, err := next.bindings()
@@ -197,7 +201,15 @@ func (b *liveBindings) change(id, owner, expected, replacement string, disconnec
 	}
 	data = append(data, '\n')
 	removed, err := b.registry.CommitPinSnapshot(active, retired, func() error {
-		return replaceBindingFile(b.path, b.applied, data)
+		// Publish the new profile before its credential becomes visible.
+		if err := b.saveProfile(&next.Devices[index], profile); err != nil {
+			return err
+		}
+		err := replaceBindingFile(b.path, b.applied, data)
+		if err != nil && profile != (deviceProfile{}) {
+			_ = os.Remove(b.profilePath(replacement))
+		}
+		return err
 	})
 	if err != nil {
 		return err

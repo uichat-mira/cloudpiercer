@@ -100,6 +100,9 @@ type DelegationPolicy struct {
 	Restore  func(subject string, pins map[string][32]byte) http.Handler
 }
 type Broker struct {
+	// DevicesForDisplay supplies labels only. Consent still uses the policy IDs.
+	DevicesForDisplay func(string) []webui.Device
+
 	app             *Application
 	policy          DelegationPolicy
 	mu              sync.Mutex
@@ -383,8 +386,13 @@ func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
 	p.formProof = sha256.Sum256([]byte(proof))
 	b.pending[flowID] = p
 	b.mu.Unlock()
+	var labels []webui.Device
+	if b.DevicesForDisplay != nil {
+		labels = b.DevicesForDisplay(p.login.Subject)
+	}
 	webui.Render(w, http.StatusOK, webui.Page{
-		View: "oauth-consent", Title: "连接授权", Hosted: true,
+		Devices: labels,
+		View:    "oauth-consent", Title: "连接授权", Hosted: true,
 		ConsentProof: proof, ConsentFlow: flowID, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
 		ConsentSubject: p.login.Subject, ConsentDevices: p.devices,
 	})

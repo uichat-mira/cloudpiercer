@@ -187,7 +187,7 @@ func TestNativeLoginOnline(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	form := url.Values{"id": {id}, "code": {code}, "fingerprint": {fmt.Sprintf("%x", csr.Fingerprint)}}
+	form := url.Values{"name": {"配对工作站"}, "id": {id}, "code": {code}, "fingerprint": {fmt.Sprintf("%x", csr.Fingerprint)}}
 	approve, err := http.NewRequestWithContext(ctx, "POST", server.URL+"/pair/approve", strings.NewReader(form.Encode()))
 	check(err)
 	approve.Header.Set("Origin", server.URL)
@@ -210,7 +210,7 @@ func TestNativeLoginOnline(t *testing.T) {
 	}
 	cli := cliExecutable(root)
 	slot, ok := bindings.slot(id)
-	if !ok || slot.Info != deviceinfo.Local() {
+	if !ok || slot.Info != deviceinfo.Local() || slot.displayName() != "配对工作站" {
 		t.Fatal("enrollment metadata missing")
 	}
 	paths := []string{path, filepath.Join(root, "dc.json"), filepath.Join(root, "pair", "credentials", "pair.json")}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -106,7 +107,7 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	}
 	p := &pairHTTP{origin: "https://fixture.invalid", owner: "owner", admin: sha256.Sum256([]byte("management-fixture")), slots: map[string]bool{"win": true}, queue: q, bindings: b, adminRate: rate.NewLimiter(100, 100), deviceRate: rate.NewLimiter(100, 100), disconnect: func(transport.Principal) {}}
 	req := pairing.Request{DeviceID: "win", Fingerprint: sha256.Sum256([]byte("synthetic request"))}
-	ticket, err := q.Begin(req)
+	ticket, err := q.BeginWithInfo(req, deviceinfo.Info{Hostname: "家庭 Mac", OS: "darwin"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,10 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	if w.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Fatal("native form must preserve same-origin Origin", w.Header().Get("Referrer-Policy"))
 	}
-	form := url.Values{"code": {ticket.UserCode}, "id": {"win"}, "fingerprint": {fp}}
+	if !strings.Contains(w.Body.String(), `name="name" value="家庭 Mac"`) {
+		t.Fatal("missing default name")
+	}
+	form := url.Values{"name": {"小电脑"}, "code": {ticket.UserCode}, "id": {"win"}, "fingerprint": {fp}}
 	for _, origin := range []string{"https://foreign.invalid", "null", ""} {
 		if w = call("POST", "/pair/approve", "admin", origin, form); w.Code != 403 {
 			t.Fatal("untrusted approval origin", origin, w.Code)
@@ -168,7 +172,7 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	}
 	time.Sleep(2100 * time.Millisecond)
 	a, err := q.Claim(ticket.PollSecret, req)
-	if err != nil || a.Subject != "owner" || a.Request != req {
+	if err != nil || a.Subject != "owner" || a.Request != req || a.Name != "小电脑" {
 		t.Fatal("association claim failed", err)
 	}
 	if _, err = q.Claim(ticket.PollSecret, req); err == nil {
@@ -202,6 +206,9 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	rename.Set("fingerprint", foreignPin)
 	if w = call("POST", "/pair/rename", "admin", p.origin, rename); w.Code != 409 {
 		t.Fatal("stale rename", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "书房 Mac") || !strings.Contains(w.Body.String(), `role="alert"`) {
+		t.Fatal("failed rename lost value or error")
 	}
 	w = call("GET", "/pair/verify", "admin", "", nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "离线") || strings.Contains(w.Body.String(), foreignPin) || strings.Contains(w.Body.String(), ">other<") {

@@ -37,8 +37,9 @@ func versionedAsset(name string) string {
 var page = template.Must(template.New("page.html").Funcs(template.FuncMap{"assetURL": versionedAsset}).ParseFS(assets, "assets/*.html"))
 
 type Device struct {
-	ID, Pin, State string
-	Bound, Online  bool
+	Name, SystemName, OS, Arch, Label, Suffix string
+	ID, Pin, State                            string
+	Bound, Online                             bool
 }
 
 type Authorization struct {
@@ -47,6 +48,8 @@ type Authorization struct {
 	Devices                                 []string
 }
 type Page struct {
+	PairName, PairPlatform, RenameError, RenameValue, RenameID                string
+	DeviceLabels                                                              map[string]string
 	Edition                                                                   *edition
 	PATConfig, PATExpiry, OAuthConfig                                         string
 	Account                                                                   string
@@ -66,6 +69,7 @@ type Page struct {
 
 // Render keeps the no-script policy and same-origin form boundary.
 func Render(w http.ResponseWriter, status int, data Page) {
+	data.prepareLabels()
 	var body bytes.Buffer
 	if err := page.ExecuteTemplate(&body, "page.html", data); err != nil {
 		http.Error(w, "page unavailable", http.StatusInternalServerError)

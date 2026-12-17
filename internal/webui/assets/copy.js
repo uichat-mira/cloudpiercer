@@ -45,3 +45,21 @@ document.addEventListener("click",e=>{
   const filter=e.target.closest("[data-filter]");
   if(filter){document.querySelectorAll("[data-filter]").forEach(el=>el.setAttribute("aria-pressed",String(el===filter)));let shown=0;const rows=document.querySelectorAll("[data-auth-kind]");rows.forEach(el=>{el.hidden=filter.dataset.filter!=="all"&&el.dataset.authKind!==filter.dataset.filter;if(!el.hidden)shown++;});const empty=document.getElementById("filter-empty");if(empty)empty.hidden=shown>0||!rows.length;}
 });
+
+const review=document.querySelector("dialog.pair-review");
+if(review){
+  review.close();
+  review.addEventListener("cancel",()=>location.assign("/pair/verify"));
+  review.showModal();
+}
+document.querySelectorAll("[data-rename]").forEach(dialog=>{
+  const form=dialog.querySelector("form");
+  dialog.addEventListener("beforetoggle",event=>{
+    if(event.newState==="open")form.reset();
+  });
+  dialog.querySelector("[data-restore]").addEventListener("click",()=>{
+    form.elements.namedItem("name").value="";
+    form.requestSubmit();
+  });
+  if(dialog.hasAttribute("data-reopen"))dialog.showPopover();
+});
