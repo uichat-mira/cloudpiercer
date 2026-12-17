@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"github.com/coder/websocket"
 	"log/slog"
 	"math/rand/v2"
 	"net"
@@ -13,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coder/websocket"
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 )
 
 // Device opens outbound control and work streams only. It does not enroll devices
@@ -107,7 +109,8 @@ func (d *Device) RunOnce(ctx context.Context, handler func(context.Context, net.
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
-	if err := writeMessage(c, message{Type: "control"}); err != nil {
+	info := deviceinfo.Local()
+	if err := writeMessage(c, message{Type: "control", Info: &info}); err != nil {
 		return err
 	}
 	m, err := readMessage(c)

@@ -12,6 +12,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 )
 
 const (
@@ -30,9 +32,10 @@ var (
 )
 
 type message struct {
-	Type    string `json:"type"`
-	Session string `json:"session,omitempty"`
-	Request string `json:"request,omitempty"`
+	Info    *deviceinfo.Info `json:"device_info,omitempty"`
+	Type    string           `json:"type"`
+	Session string           `json:"session,omitempty"`
+	Request string           `json:"request,omitempty"`
 }
 
 func readMessage(c net.Conn) (message, error) {
@@ -74,10 +77,12 @@ func peerPrincipal(c *tls.Conn) (Principal, error) {
 // Server accepts only mutually authenticated TLS streams. The caller supplies
 // its listener and trust configuration; it must authorize resource access before Open.
 type Server struct {
-	config   *tls.Config
-	mu       sync.Mutex
-	sessions map[Principal]*Session
-	slots    chan struct{}
+	// OnDeviceInfo is set before Serve and only called for admitted controls.
+	OnDeviceInfo func(Principal, deviceinfo.Info)
+	config       *tls.Config
+	mu           sync.Mutex
+	sessions     map[Principal]*Session
+	slots        chan struct{}
 }
 
 func NewServer(config *tls.Config) (*Server, error) {
@@ -225,6 +230,9 @@ func (s *Server) handle(ctx context.Context, c *limitedConn) {
 			}
 			s.mu.Unlock()
 		}()
+		if m.Info != nil && s.OnDeviceInfo != nil {
+			s.OnDeviceInfo(principal, *m.Info)
+		}
 		if err := writeMessage(c, message{Type: "ready", Session: id}); err != nil {
 			return
 		}

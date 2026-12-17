@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
 	"github.com/uichat-mira/cloudpiercer/internal/owner"
@@ -162,6 +163,11 @@ func server(ctx context.Context, args []string) error {
 		pairingAPI, err = newPairHTTP(*pairFile, "https://"+*publicHost, *ca, config, bindings, srv.Disconnect, application)
 		if err != nil {
 			return err
+		}
+		srv.OnDeviceInfo = func(p transport.Principal, i deviceinfo.Info) {
+			if err := bindings.report(p, i); err != nil {
+				log.Printf("device metadata: %v", err)
+			}
 		}
 	} else if bindings != nil {
 		go bindings.watch(ctx, srv.Disconnect)

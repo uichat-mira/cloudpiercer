@@ -189,6 +189,20 @@ func TestManagementHTTPBoundaries(t *testing.T) {
 	if err := b.change("other", "foreign", "", foreignPin, p.disconnect); err != nil {
 		t.Fatal(err)
 	}
+	rename := url.Values{"id": {"win"}, "fingerprint": {boundPin}, "name": {"书房 Mac"}}
+	if w = call("POST", "/pair/rename", "admin", "https://other.invalid", rename); w.Code != 403 {
+		t.Fatal("foreign origin", w.Code)
+	}
+	if w = call("POST", "/pair/rename", "admin", p.origin, rename); w.Code != 303 {
+		t.Fatal("offline rename", w.Code)
+	}
+	if slot, _ := b.slot("win"); slot.displayName() != "书房 Mac" {
+		t.Fatal("name missing")
+	}
+	rename.Set("fingerprint", foreignPin)
+	if w = call("POST", "/pair/rename", "admin", p.origin, rename); w.Code != 409 {
+		t.Fatal("stale rename", w.Code)
+	}
 	w = call("GET", "/pair/verify", "admin", "", nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "离线") || strings.Contains(w.Body.String(), foreignPin) || strings.Contains(w.Body.String(), ">other<") {
 		t.Fatal("offline or foreign slot presentation", w.Code)
@@ -716,6 +730,18 @@ func TestAccountOwnedBindingLedger(t *testing.T) {
 	if err := b.change("new-b", "account-b", "", bpin, disconnect); err != nil {
 		t.Fatal(err)
 	}
+	if err := b.rename("new-a", "account-a", a, "Mac"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.rename("new-b", "account-b", bpin, "Mac"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.rename("new-a", "account-b", a, "hijack"); err == nil {
+		t.Fatal("cross-account rename")
+	}
+	if slot, _ := b.slot("new-a"); slot.displayName() != "Mac" {
+		t.Fatal("foreign write persisted")
+	}
 	if p.canPair("account-b", "new-a") || p.canPair("account-a", "new-a") {
 		t.Fatal("active ID accepted for re-pair")
 	}
@@ -744,6 +770,12 @@ func TestAccountOwnedBindingLedger(t *testing.T) {
 	}
 	if err := restarted.change("new-a", "account-a", "", replacement, disconnect); err != nil {
 		t.Fatal(err)
+	}
+	if slot, _ := restarted.slot("new-a"); slot.Name != "" {
+		t.Fatal("replacement inherited retired profile")
+	}
+	if slot, _ := restarted.slot("new-b"); slot.Name != "Mac" {
+		t.Fatal("unrelated profile changed")
 	}
 	if err := restarted.change("third", "account-b", "", replacement, disconnect); err == nil {
 		t.Fatal("credential reused across IDs")

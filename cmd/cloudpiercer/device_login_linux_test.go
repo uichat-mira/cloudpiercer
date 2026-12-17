@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/pairing"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
@@ -158,6 +159,19 @@ func TestNativeLoginOnline(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	check(err)
 	defer ln.Close()
+	reports := make(chan deviceinfo.Info, 1)
+	srv.OnDeviceInfo = func(p transport.Principal, info deviceinfo.Info) {
+		if enrolled, ok := bindings.slot(id); !ok || enrolled.Info != info {
+			t.Error("pairing metadata was not available before control")
+		}
+		if err := bindings.report(p, info); err != nil {
+			t.Error(err)
+		}
+		select {
+		case reports <- info:
+		default:
+		}
+	}
 	go srv.Serve(ctx, ln)
 	mux.Handle("/device", transport.WebSocketBridge(ctx, ln.Addr().String()))
 	admin := rand.Text()
@@ -195,6 +209,57 @@ func TestNativeLoginOnline(t *testing.T) {
 		t.Fatalf("login failed: %v %s", err, strings.ReplaceAll(output.String(), code, "[used]"))
 	}
 	cli := cliExecutable(root)
+	slot, ok := bindings.slot(id)
+	if !ok || slot.Info != deviceinfo.Local() {
+		t.Fatal("enrollment metadata missing")
+	}
+	paths := []string{path, filepath.Join(root, "dc.json"), filepath.Join(root, "pair", "credentials", "pair.json")}
+	before, err := snapshotHashes(paths)
+	check(err)
+	same, err := exec.CommandContext(ctx, exe, "login", "-dir", root).CombinedOutput()
+	if err != nil || !bytes.Contains(same, []byte("Device: "+id)) {
+		t.Fatal("repeat install lost identity", err)
+	}
+	after, err := snapshotHashes(paths)
+	check(err)
+	if !bytes.Equal(before, after) {
+		t.Fatal("repeat install changed identity or grants")
+	}
+	t.Log("repeat login retained ID, local grants, pairing and server binding")
+	select {
+	case info := <-reports:
+		if info != slot.Info {
+			t.Fatal("control metadata mismatch")
+		}
+	case <-ctx.Done():
+		t.Fatal("missing control metadata")
+	}
+	// Exercise the same in-place swap used by update, without using a public release.
+	check(bindings.rename(id, "owner", *slot.Pin, "workstation"))
+	pair := filepath.Join(root, "pair")
+	spec := serviceSpec{Name: serviceName(pair), Pair: pair, Config: paths[1], Binary: cliExecutable(filepath.Join(pair, ".cloudpiercer-service"))}
+	var files []replacement
+	for _, live := range []string{cli, spec.Binary, spec.Config} {
+		raw, err := os.ReadFile(live)
+		check(err)
+		stat, err := os.Stat(live)
+		check(err)
+		check(os.WriteFile(live+".next", raw, stat.Mode().Perm()))
+		files = append(files, replacement{live, live + ".next", live + ".prior"})
+	}
+	check(replaceService(ctx, spec, files))
+	select {
+	case <-reports:
+	case <-ctx.Done():
+		t.Fatal("service did not reconnect after replacement")
+	}
+	after, err = snapshotHashes(paths)
+	check(err)
+	restored, ok := bindings.slot(id)
+	if !bytes.Equal(before, after) || !ok || restored.displayName() != "workstation" {
+		t.Fatal("identity, grant or alias changed on replacement")
+	}
+	t.Log("service replacement retained ID, grants and alias; WSS reconnected")
 	for {
 		b, e := exec.CommandContext(ctx, cli, "status", "-dir", root).CombinedOutput()
 		if e != nil {

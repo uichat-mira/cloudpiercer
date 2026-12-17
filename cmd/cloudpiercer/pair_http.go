@@ -15,6 +15,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
 	"github.com/uichat-mira/cloudpiercer/internal/pairing"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
@@ -209,7 +211,7 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 }
 
 func (p *pairHTTP) register(mux *http.ServeMux) {
-	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/settings", "/pair/approve", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list"} {
+	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/settings", "/pair/approve", "/pair/rename", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list"} {
 		mux.Handle(path, p)
 	}
 }
@@ -344,7 +346,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "invalid device request", 400)
 				return
 			}
-			t, err := p.queue.Begin(req)
+			t, err := p.queue.BeginWithInfo(req, deviceinfo.Decode(r.Header.Get(deviceinfo.Header)))
 			if err != nil {
 				http.Error(w, "pairing unavailable", 429)
 				return
@@ -381,6 +383,10 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err = p.bindings.change(a.DeviceID, a.Subject, "", pin, p.disconnect); err != nil {
 			http.Error(w, "device binding failed; contact administrator", 409)
 			return
+		}
+		principal, _ := parsePin(pin)
+		if err := p.bindings.report(principal, a.Info); err != nil {
+			log.Printf("pair metadata: %v", err)
 		}
 		pairJSON(w, 200, pairPollResponse{Status: "approved", Certificate: cert, CA: p.ca})
 		return
@@ -489,6 +495,17 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "pairing unavailable", 409)
 			return
 		}
+	case "/pair/rename":
+		if len(r.PostForm) != 3 || len(r.PostForm["id"]) != 1 || len(r.PostForm["fingerprint"]) != 1 || len(r.PostForm["name"]) != 1 {
+			http.Error(w, "invalid rename request", 400)
+			return
+		}
+		if err := p.bindings.rename(id, subject, fp, r.PostForm.Get("name")); err != nil {
+			http.Error(w, "device rename failed", 409)
+			return
+		}
+		http.Redirect(w, r, "/pair/verify", http.StatusSeeOther)
+		return
 	case "/pair/revoke":
 		if _, err := parsePin(fp); err != nil {
 			http.Error(w, "invalid credential", 400)
