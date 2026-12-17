@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 	"golang.org/x/time/rate"
 )
 
@@ -40,12 +41,14 @@ type Ticket struct {
 
 // Approval is an association decision only, not a device credential or a grant.
 type Approval struct {
+	Info deviceinfo.Info
 	Request
 	Subject   string
 	Reference string
 }
 
 type pending struct {
+	info      deviceinfo.Info
 	request   Request
 	code      string
 	expires   time.Time
@@ -111,7 +114,8 @@ func (q *Queue) prune(now time.Time) {
 	}
 }
 
-func (q *Queue) Begin(req Request) (Ticket, error) {
+func (q *Queue) Begin(req Request) (Ticket, error) { return q.BeginWithInfo(req, deviceinfo.Info{}) }
+func (q *Queue) BeginWithInfo(req Request, info deviceinfo.Info) (Ticket, error) {
 	if !validSlot.MatchString(req.DeviceID) || req.Fingerprint == ([32]byte{}) {
 		return Ticket{}, ErrUnavailable
 	}
@@ -135,7 +139,7 @@ func (q *Queue) Begin(req Request) (Ticket, error) {
 		if _, exists := q.bySecret[hash]; exists {
 			continue
 		}
-		p := &pending{request: req, code: code, expires: now.Add(lifetime), nextPoll: now.Add(pollInterval)}
+		p := &pending{info: info, request: req, code: code, expires: now.Add(lifetime), nextPoll: now.Add(pollInterval)}
 		q.byCode[code] = hash
 		q.bySecret[hash] = p
 		return Ticket{UserCode: code, PollSecret: secret, ExpiresAt: p.expires}, nil
@@ -157,13 +161,17 @@ func (q *Queue) review(subject, code string, now time.Time) (*pending, error) {
 }
 
 func (q *Queue) Review(subject, code string) (Request, error) {
+	req, _, err := q.ReviewWithInfo(subject, code)
+	return req, err
+}
+func (q *Queue) ReviewWithInfo(subject, code string) (Request, deviceinfo.Info, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	p, err := q.review(subject, code, q.now())
 	if err != nil {
-		return Request{}, err
+		return Request{}, deviceinfo.Info{}, err
 	}
-	return p.request, nil
+	return p.request, p.info, nil
 }
 
 // Approve requires the exact reviewed request. Reference is an opaque
@@ -213,5 +221,5 @@ func (q *Queue) Claim(secret string, request Request) (Approval, error) {
 		return Approval{}, ErrUnavailable
 	}
 	q.remove(hash, p)
-	return Approval{Request: p.request, Subject: p.subject, Reference: p.reference}, nil
+	return Approval{Info: p.info, Request: p.request, Subject: p.subject, Reference: p.reference}, nil
 }

@@ -17,6 +17,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 )
 
 type pairedMetadata struct {
@@ -42,6 +44,9 @@ func pairPost(ctx context.Context, client *http.Client, endpoint string, body pa
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if body.PollSecret == "" {
+		req.Header.Set(deviceinfo.Header, deviceinfo.Local().Encode())
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err

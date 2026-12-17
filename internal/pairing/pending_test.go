@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 )
 
 func TestAssociation(t *testing.T) {
@@ -18,7 +20,8 @@ func TestAssociation(t *testing.T) {
 	now := time.Now()
 	q.now = func() time.Time { return now }
 	req := Request{"win", sha256.Sum256([]byte("fixture"))}
-	ticket, err := q.Begin(req)
+	info := deviceinfo.Info{Hostname: "电脑", OS: "windows", Arch: "amd64"}
+	ticket, err := q.BeginWithInfo(req, info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +34,8 @@ func TestAssociation(t *testing.T) {
 	if _, err := q.Review("consumer", ticket.UserCode); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("consumer reviewed request")
 	}
-	got, err := q.Review("owner", ticket.UserCode)
-	if err != nil || got != req {
+	got, shown, err := q.ReviewWithInfo("owner", ticket.UserCode)
+	if err != nil || got != req || shown != info {
 		t.Fatal("review mismatch", err)
 	}
 	if _, err := q.Claim(ticket.PollSecret, req); !errors.Is(err, ErrSlowDown) {
@@ -67,7 +70,7 @@ func TestAssociation(t *testing.T) {
 		wg.Go(func() {
 			a, err := q.Claim(ticket.PollSecret, req)
 			if err == nil {
-				if a.Request != req || a.Subject != "owner" {
+				if a.Request != req || a.Subject != "owner" || a.Info != info {
 					t.Error("wrong approval")
 				}
 				claims.Add(1)

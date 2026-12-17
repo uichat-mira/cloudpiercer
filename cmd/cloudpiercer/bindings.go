@@ -67,6 +67,7 @@ func (b *liveBindings) reload(disconnect func(transport.Principal)) error {
 	for _, p := range retired {
 		disconnect(p)
 	}
+	b.loadProfiles(snapshot.Devices)
 	b.snapshot = snapshot
 	b.applied = digest
 	return nil
@@ -96,9 +97,10 @@ func (b *liveBindings) watch(ctx context.Context, disconnect func(transport.Prin
 // A managed server is the only writer; operator-managed mode retains its
 // existing read-only watcher. Ownership and retirement share the pin snapshot.
 type pinEntry struct {
-	ID    string  `json:"id"`
-	Pin   *string `json:"pin"`
-	Owner string  `json:"owner,omitempty"`
+	deviceProfile `json:"-"`
+	ID            string  `json:"id"`
+	Pin           *string `json:"pin"`
+	Owner         string  `json:"owner,omitempty"`
 }
 type retiredEntry struct {
 	ID  string `json:"id"`
@@ -173,6 +175,7 @@ func (b *liveBindings) change(id, owner, expected, replacement string, disconnec
 		if expected != "" {
 			history = append(history, retiredEntry{ID: id, Pin: expected})
 		}
+		next.Devices[i].deviceProfile = deviceProfile{}
 		next.Devices[i].Pin = &replacement
 		next.Devices[i].Owner = owner
 		found = true
@@ -199,6 +202,11 @@ func (b *liveBindings) change(id, owner, expected, replacement string, disconnec
 	if err != nil {
 		return err
 	}
+	if expected != "" {
+		if err := os.Remove(b.profilePath(expected)); err != nil && !os.IsNotExist(err) {
+			log.Print("retired device profile removal failed")
+		}
+	}
 	b.snapshot = next
 	b.applied = sha256.Sum256(data)
 	for _, p := range removed {
@@ -219,6 +227,9 @@ func replaceBindingFile(path string, expected [32]byte, data []byte) error {
 	if sha256.Sum256(old) != expected {
 		return errors.New("binding snapshot changed outside managed server")
 	}
+	return publishFile(path, data)
+}
+func publishFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, ".bindings-*")
 	if err != nil {
