@@ -23,7 +23,7 @@
       {{if and .Edition (eq .Edition.Channel "native")}}<p>独立客户端，无需安装 Node.js、npm 或 Desktop Commander。</p>{{else}}
       <p>前置条件：<a href="https://nodejs.org/">Node.js 22.12+（含 npm）</a>。安装程序会拉取固定的 Desktop Commander 0.3.5，无需 Docker。</p>{{end}}
       {{template "install-commands" .}}
-      <p>选择服务地址和授权目录，在网页确认配对短码。完成后客户端以当前用户身份常驻。</p>
+      <p>确认服务地址和授权范围，在网页确认配对短码。完成后客户端以当前用户身份常驻。</p>
     </div>
     {{with .Edition}}
     <details class="download-requirements"><summary>离线安装 · ZIP 与 SHA-256</summary>
