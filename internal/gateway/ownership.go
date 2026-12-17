@@ -113,7 +113,12 @@ func (o *ownership) bind(key, owner string) error {
 	if o.entries == nil {
 		o.entries = make(map[string]string)
 	}
-	if _, ok := o.entries[key]; ok {
+	if previous, ok := o.entries[key]; ok {
+		// DC replaces the PID entry on a successful start. No transfer of
+		// ownership occurs if the same consumer started both processes.
+		if owner != "" && previous == owner && strings.HasPrefix(key, "pid:") {
+			return nil
+		}
 		o.entries[key] = ""
 		return errors.New("recycled DC handle invalidated")
 	}

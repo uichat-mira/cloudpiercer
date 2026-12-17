@@ -62,3 +62,15 @@ func TestHandleCreationWaitIsCancelable(t *testing.T) {
 		t.Fatal("canceled creation admitted")
 	}
 }
+
+func TestSameOwnerRecycledPID(t *testing.T) {
+	var o ownership
+	for i := 0; i < 2; i++ {
+		if err := o.bind("pid:42", "owner"); err != nil {
+			t.Fatal(err)
+		}
+		if o.check("pid:42", "owner") != nil || o.check("pid:42", "other") == nil {
+			t.Fatal("ownership changed")
+		}
+	}
+}
