@@ -141,9 +141,7 @@ func (op operations) page(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		return answer("", fs.ErrInvalid)
 	}
 	page, err := op.grant.GetMoreSearchResults(ctx, a.ID, a.Offset, a.Length)
-	if errors.Is(err, dcgrant.ErrSearchPageLimit) {
-		return answerWithFallback("", err, "Search page exceeds response budget. Request a smaller length or tail.")
-	}
+
 	if err != nil {
 		return answer("", err)
 	}

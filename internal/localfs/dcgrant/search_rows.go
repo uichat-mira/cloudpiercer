@@ -73,21 +73,18 @@ func (r *searchRows) page(start, end int) ([]SearchRow, error) {
 		copy.index = index
 		return copy.page(start, end)
 	}
-	// Leave room for JSON escaping and the MCP transport's 4 MiB frame.
-	// An oversized caller-requested page must be retried with a smaller
-	// length; the entire result set is retained, not silently truncated.
-	budget := 512 << 10
 	for i := start; i < end; i++ {
 		var record [16]byte
 		if _, err := r.index.ReadAt(record[:], int64(i)*16); err != nil {
 			return nil, err
 		}
 		size := binary.LittleEndian.Uint64(record[8:])
-		if size > uint64(budget) {
-			return nil, ErrSearchPageLimit
+		offset := binary.LittleEndian.Uint64(record[:8])
+		if offset > uint64(r.end) || size > uint64(r.end)-offset {
+			return nil, io.ErrUnexpectedEOF
 		}
 		b := make([]byte, int(size))
-		if _, err := r.data.ReadAt(b, int64(binary.LittleEndian.Uint64(record[:8]))); err != nil {
+		if _, err := r.data.ReadAt(b, int64(offset)); err != nil {
 			return nil, err
 		}
 		var row SearchRow
@@ -95,12 +92,10 @@ func (r *searchRows) page(start, end int) ([]SearchRow, error) {
 			return nil, err
 		}
 		rows = append(rows, row)
-		budget -= len(b)
+
 	}
 	return rows, nil
 }
-
-var ErrSearchPageLimit = errors.New("search page exceeds response budget; request a smaller page")
 
 func (r *searchRows) seal() error {
 	var err error

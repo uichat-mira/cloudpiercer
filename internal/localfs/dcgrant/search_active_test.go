@@ -260,20 +260,25 @@ func TestSearchActiveCloseAndCapacity(t *testing.T) {
 		for i := range runs {
 			runs[i], canceled[i], release[i] = g.HoldTextScan(t, ctx, root)
 		}
-		checkFull := func() {
+		checkNinth := func() {
 			t.Helper()
-			if r, err := g.BeginFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"}); !errors.Is(err, localfs.ErrSearchLimit) || r.ID != "" {
-				t.Fatalf("over capacity: %q %v", r.ID, err)
+			id, err := g.StartFileSearch(ctx, root, localfs.FileQuery{Pattern: "*.txt"})
+			if err != nil || id == "" {
+				t.Fatalf("ninth search: %q %v", id, err)
+			}
+			page, err := g.GetMoreSearchResults(ctx, id, 0, nil)
+			if err != nil || !page.IsComplete {
+				t.Fatalf("ninth results: %+v %v", page, err)
 			}
 		}
-		checkFull()
+		checkNinth()
 		// The worker remains parked even after the stop caller gives up.
 		stopCtx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 		if err := g.StopSearch(stopCtx, runs[0].ID); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("stop deadline: %v", err)
 		}
-		checkFull()
+		checkNinth()
 		release[0]()
 		if err := runs[0].Wait(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("worker outlived stop: %v", err)

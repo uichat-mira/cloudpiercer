@@ -21,8 +21,7 @@ import (
 )
 
 const (
-	maxSearchSessions = 8
-	searchRetention   = 5 * time.Minute
+	searchRetention = 5 * time.Minute
 )
 
 // lockSearches returns the grant's locked store on success.
@@ -104,9 +103,6 @@ func (g *Grant) prepareSearch(ctx context.Context, dir string, fileQuery localfs
 		return nil, err
 	}
 	defer s.mu.Unlock()
-	if len(s.running) >= maxSearchSessions {
-		return nil, localfs.ErrSearchLimit
-	}
 	// No unvalidated request gets an ID.
 	if err := g.authorize(ctx, "start_search", dir); err != nil {
 		return nil, err
