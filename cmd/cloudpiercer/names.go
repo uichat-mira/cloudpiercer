@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
+	"github.com/uichat-mira/cloudpiercer/internal/gateway"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -25,11 +26,16 @@ func (s pinEntry) displayName() string {
 	if n := strings.TrimSpace(s.Info.Hostname); n != "" {
 		return n
 	}
-	id := s.ID
-	if len(id) > 8 {
-		id = id[len(id)-8:]
+	return deviceinfo.FallbackName(s.ID)
+}
+
+// A grant may be revoked or replaced between authorization and display lookup.
+func (b *liveBindings) deviceDetails(id string, principal transport.Principal) (gateway.DeviceDetails, bool) {
+	s, ok := b.slot(id)
+	if !ok || s.Pin == nil || !strings.EqualFold(*s.Pin, hex.EncodeToString(principal[:])) {
+		return gateway.DeviceDetails{}, false
 	}
-	return "设备 " + id
+	return gateway.DeviceDetails{Name: s.displayName(), OS: s.Info.OS, Arch: s.Info.Arch}, true
 }
 func (b *liveBindings) profilePath(pin string) string {
 	return b.path + ".device-" + strings.ToLower(pin) + ".json"

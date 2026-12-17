@@ -313,7 +313,7 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 			t.Fatal(r, e)
 		}
 		var items []map[string]any
-		if e := json.Unmarshal([]byte(txt(r)), &items); e != nil || !reflect.DeepEqual(items, []map[string]any{{"device_id": "native", "online": true}}) {
+		if e := json.Unmarshal([]byte(txt(r)), &items); e != nil || !reflect.DeepEqual(items, []map[string]any{{"device_id": "native", "online": true, "name": "设备 native", "os": "", "arch": ""}}) {
 			t.Fatal("device discovery leaked or changed", items, e)
 		}
 		r, e = c.CallTool(ctx, &mcp.CallToolParams{Name: "list_device_tools", Arguments: map[string]any{"device_id": "private-device"}})

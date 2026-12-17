@@ -33,6 +33,7 @@ func newLiveBindings(path string, r *gateway.Registry) (*liveBindings, error) {
 	if err := b.reload(func(transport.Principal) {}); err != nil {
 		return nil, err
 	}
+	r.DeviceDetails = b.deviceDetails
 	return b, nil
 }
 func (b *liveBindings) reload(disconnect func(transport.Principal)) error {

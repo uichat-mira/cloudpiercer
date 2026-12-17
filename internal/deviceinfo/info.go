@@ -18,6 +18,10 @@ type Info struct {
 	Arch     string `json:"arch,omitempty"`
 }
 
+// FallbackName keeps legacy device labels consistent across Web and MCP.
+func FallbackName(id string) string {
+	return "设备 " + id[max(0, len(id)-8):]
+}
 func Local() Info {
 	name, _ := os.Hostname()
 	i := Info{Hostname: name, OS: runtime.GOOS, Arch: runtime.GOARCH}

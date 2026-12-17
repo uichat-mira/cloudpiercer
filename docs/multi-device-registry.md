@@ -24,7 +24,12 @@ Token files contain independent 32-byte random hex tokens; relative paths are re
 ## MCP surface
 
 One standard Streamable HTTP endpoint `/mcp`, bearer authentication unchanged. Registry mode uses three stable tools:
-- `list_devices`: only authorized IDs and their online status, including offline devices.
+- `list_devices`: returns only currently authorized, bound devices, including offline devices. For example:
+  ```json
+  [{"device_id":"work-a","online":true,"name":"工作站","os":"darwin","arch":"arm64"},
+   {"device_id":"work-b","online":false,"name":"工作站","os":"windows","arch":"amd64"}]
+  ```
+  Use the exact `device_id` for discovery and calls. A display name can change or repeat. The next list reflects the current owner override or reported host name. Without either, the name is `设备 ` plus the last eight ID characters (or the whole ID if shorter). Missing OS or architecture is an empty string. Revoked credentials disappear instead of appearing offline.
 - `list_device_tools {device_id}`: actual allowed DC tool schemas from that device.
 - `call_device_tool {device_id, name, arguments}`: explicit device ID and unchanged upstream arguments; returns the real provider result.
 

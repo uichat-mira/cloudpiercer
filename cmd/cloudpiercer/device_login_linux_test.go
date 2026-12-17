@@ -275,7 +275,19 @@ func TestNativeLoginOnline(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	mcp := httptest.NewServer(reg.Handler(srv.Lookup, false, false))
-	defer mcp.Close()
+	t.Cleanup(mcp.Close)
+	list := discoveryClient(t, mcp.URL+"/mcp", token)
+	assertName := func(name string) {
+		t.Helper()
+		items := list()
+		if len(items) != 1 || items[0].ID != id || items[0].Name != name || items[0].OS != slot.Info.OS || items[0].Arch != slot.Info.Arch || !items[0].Online {
+			t.Fatal("live discovery mismatch", items)
+		}
+	}
+	assertName("workstation")
+	check(bindings.rename(id, "owner", *slot.Pin, "开发机"))
+	assertName("开发机")
+	t.Log("paired Native MCP rename visible in same session with stable ID")
 	payload, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "call_device_tool", "arguments": map[string]any{"device_id": id, "name": "read_file", "arguments": map[string]string{"path": file}}}})
 	check(err)
 	read, err := http.NewRequestWithContext(ctx, "POST", mcp.URL+"/mcp", bytes.NewReader(payload))

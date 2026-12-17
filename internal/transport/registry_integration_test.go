@@ -113,6 +113,17 @@ func testMultiRegistry(t *testing.T, entry string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var names sync.Map
+	names.Store("a", "同名设备")
+	names.Store("b", "同名设备")
+	reg.DeviceDetails = func(id string, pin transport.Principal) (gateway.DeviceDetails, bool) {
+		n, ok := names.Load(id)
+		if !ok || id == "a" && pin != pins[0] || id == "b" && pin != pins[1] {
+			t.Errorf("unexpected profile lookup %q", id)
+			return gateway.DeviceDetails{}, false
+		}
+		return gateway.DeviceDetails{Name: n.(string), OS: "linux", Arch: "arm64"}, true
+	}
 	srv, err := transport.NewServer(reg.TransportTLS(sc))
 	if err != nil {
 		t.Fatal(err)
@@ -272,14 +283,19 @@ func testMultiRegistry(t *testing.T, entry string) {
 			t.Fatal("missing text")
 		}
 		var items []struct {
-			ID     string `json:"device_id"`
-			Online bool   `json:"online"`
+			ID             string `json:"device_id"`
+			Online         bool   `json:"online"`
+			Name, OS, Arch string
 		}
 		if err := json.Unmarshal([]byte(content.Text), &items); err != nil {
 			t.Fatal(err)
 		}
 		out := map[string]bool{}
 		for _, item := range items {
+			name, _ := names.Load(item.ID)
+			if item.Name != name || item.OS != "linux" || item.Arch != "arm64" {
+				t.Fatalf("wrong discovery metadata %+v", item)
+			}
 			out[item.ID] = item.Online
 		}
 		return out
@@ -325,6 +341,12 @@ func testMultiRegistry(t *testing.T, entry string) {
 	deny(ab, "list_device_tools", map[string]any{"device_id": "a,b"})
 	deny(ab, "call_device_tool", args("a", 1))
 	deny(ab, "call_device_tool", map[string]any{"device_id": "a", "name": "start_process", "arguments": map[string]any{}})
+	deny(ab, "call_device_tool", args("同名设备", 0))
+	names.Store("a", "新名称 <&>")
+	if got := list(a); len(got) != 1 || !got["a"] {
+		t.Fatal("rename changed grant")
+	}
+	read(a, "a", 0)
 	stopA()
 	select {
 	case <-doneA:
@@ -346,6 +368,20 @@ func testMultiRegistry(t *testing.T, entry string) {
 	}
 	read(ab, "a", 0)
 	read(ab, "b", 1)
+	retired, err := reg.ReplacePinSnapshot([]gateway.DeviceBinding{{ID: "a"}, {ID: "b", Principal: pins[1]}}, []gateway.DeviceBinding{{ID: "a", Principal: pins[0]}})
+	if err != nil || len(retired) != 1 {
+		t.Fatal("retire a", err)
+	}
+	srv.Disconnect(retired[0])
+	if got := list(ab); len(got) != 1 || !got["b"] {
+		t.Fatal("revoked device visible", got)
+	}
+	if got := list(a); len(got) != 0 {
+		t.Fatal("revoked device retained by second consumer")
+	}
+	deny(ab, "call_device_tool", args("a", 0))
+	read(ab, "b", 1)
+	t.Log("same-name routing, live rename, isolated grants, offline rejection and revocation PASS")
 	stopA2()
 	select {
 	case <-doneA2:
