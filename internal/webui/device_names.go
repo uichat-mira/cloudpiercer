@@ -1,6 +1,10 @@
 package webui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
+)
 
 func (d Device) Platform() string {
 	name := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux", "android": "Android"}[d.OS]
@@ -16,47 +20,58 @@ func (d Device) Platform() string {
 	return name
 }
 
-// Use the shortest distinguishing suffix of at least eight characters.
-// IDs are ASCII. A suffix is for display only, never a submitted value.
+// Labels belong to this render. The same device may have a namesake
+// in one selection but not in another.
 func (p *Page) prepareLabels() {
-	groups := map[string][]string{}
+	if len(p.Devices) == 0 {
+		return
+	}
+	groups := make(map[string][]string)
 	for _, d := range p.Devices {
-		groups[d.Name] = append(groups[d.Name], d.ID)
-	}
-	p.DeviceLabels = make(map[string]string, len(p.Devices))
-	for name, ids := range groups {
-		width := 8
-		if len(ids) > 1 {
-			for {
-				seen := map[string]bool{}
-				for _, id := range ids {
-					seen[id[max(0, len(id)-width):]] = true
-				}
-				if len(seen) == len(ids) || width >= 64 {
-					break
-				}
-				width++
-			}
-		}
-		for _, id := range ids {
-			label := name
-			if label == "" {
-				label = id
-			} else if len(ids) > 1 {
-				label += " · " + id[max(0, len(id)-width):]
-			}
-			p.DeviceLabels[id] = label
-		}
-	}
-	for i, d := range p.Devices {
-		p.Devices[i].Label = p.DeviceLabels[d.ID]
 		if d.Name != "" {
-			p.Devices[i].Suffix = strings.TrimPrefix(p.Devices[i].Label, d.Name)
+			groups[d.Name] = append(groups[d.Name], d.ID)
+		}
+	}
+	p.deviceLabels = make(map[string]string, len(p.Devices))
+	for name, ids := range groups {
+		if len(ids) == 1 {
+			p.deviceLabels[ids[0]] = name
+			continue
+		}
+		width := suffixWidth(ids)
+		for _, id := range ids {
+			p.deviceLabels[id] = name + " · " + id[max(0, len(id)-width):]
 		}
 	}
 }
+
+// IDs are ASCII. Use the shortest common width that distinguishes the group.
+func suffixWidth(ids []string) int {
+	longest := 0
+	for _, id := range ids {
+		longest = max(longest, len(id))
+	}
+	for width := deviceinfo.ShortIDLength; width < longest; width++ {
+		seen := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			seen[id[max(0, len(id)-width):]] = true
+		}
+		if len(seen) == len(ids) {
+			return width
+		}
+	}
+	return longest
+}
+
+func (p Page) DeviceSuffix(d Device) string {
+	if d.Name == "" {
+		return ""
+	}
+	return strings.TrimPrefix(p.DeviceLabel(d.ID), d.Name)
+}
+
 func (p Page) DeviceLabel(id string) string {
-	if s := p.DeviceLabels[id]; s != "" {
+	if s := p.deviceLabels[id]; s != "" {
 		return s
 	}
 	return id

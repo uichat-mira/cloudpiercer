@@ -17,7 +17,7 @@ func TestNamedDevices(t *testing.T) {
 			}
 		}
 	}
-	render("重命名", "恢复系统名称", "复制设备 ID", "书房 &lt;Mac&gt;", "A12345678", "B12345678", `name="id" value="device-A12345678"`)
+	render("重命名", "恢复系统名称", "复制设备 ID", "书房 &lt;Mac&gt;", "<small> · A12345678</small>", "撤销 书房 &lt;Mac&gt; · B12345678？", `name="id" value="device-A12345678"`)
 	p.Section = "authorizations"
 	p.PATEnabled = true
 	p.HasBoundDevice = true
@@ -25,4 +25,17 @@ func TestNamedDevices(t *testing.T) {
 	p.View = "oauth-consent"
 	p.ConsentDevices = []string{"device-B12345678"}
 	render(`name="device" value="device-B12345678"`, "书房 &lt;Mac&gt; · B12345678")
+}
+
+func TestRenderPreservesDeviceList(t *testing.T) {
+	devices := []Device{{ID: "device-a", Name: "desk"}, {ID: "device-b", Name: "desk"}}
+	before := devices[0]
+	w := httptest.NewRecorder()
+	Render(w, 200, Page{View: "manage", Managed: true, Devices: devices})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "desk · device-a") {
+		t.Fatal("missing distinguishing label")
+	}
+	if devices[0] != before {
+		t.Fatalf("render changed device: %+v", devices[0])
+	}
 }
