@@ -295,29 +295,31 @@ func TestBatchLimitsThroughSDK(t *testing.T) {
 	}
 	seed(t, root, "page", strings.Repeat("y", 720<<10))
 	for _, over := range [][]string{append(paths, "tiny"), {"page", "page", "page"}} {
-		if got := call(t, cs, "read_multiple_files", args{"paths": over}, true); got != "Local limit exceeded." {
-			t.Fatalf("expected whole-batch limit error, got %q", got)
+		got := callTexts(t, cs, "read_multiple_files", args{"paths": over}, false)
+		if len(got) != len(over)+1 {
+			t.Fatal("incomplete batch", len(got))
+		}
+		for i, path := range over {
+			if !strings.HasSuffix(got[i+1], contents(t, filepath.Join(root, path))) {
+				t.Fatal("incomplete body", i)
+			}
 		}
 	}
-
-	// Two full-size inputs consume the read budget, even though only their
-	// first 1000 lines are displayed. The third item fails in the summary.
 	large := seed(t, root, "large", strings.Repeat("x\n", 1000)+strings.Repeat("y", (16<<20)-2000))
 	got := callTexts(t, cs, "read_multiple_files", args{"paths": []string{"large", "large", "tiny"}}, false)
 	want := "\n--- large contents: ---\n[Reading 1000 lines from start]\n\n" + strings.Repeat("x\n", 999) + "x"
-	if len(got) != 3 || got[1] != want || got[2] != want ||
-		got[0] != "large: text/plain (text)\nlarge: text/plain (text)\ntiny: Error - file exceeds local size limit" {
+	if len(got) != 4 || !strings.HasSuffix(got[3], "x") || got[1] != want || got[2] != want ||
+		got[0] != "large: text/plain (text)\nlarge: text/plain (text)\ntiny: text/plain (text)" {
 		t.Fatal("unexpected result at the cumulative input limit")
 	}
 	if err := os.Truncate(large, (16<<20)+1); err != nil {
 		t.Fatal(err)
 	}
 	seed(t, root, "long-line", strings.Repeat("z", 1<<20))
-	summary := call(t, cs, "read_multiple_files", args{"paths": []string{"large", "long-line"}}, false)
-	if summary != "large: Error - file exceeds local size limit\nlong-line: Error - file exceeds local size limit" {
-		t.Fatal("expected only a summary for oversized file and page")
+	got = callTexts(t, cs, "read_multiple_files", args{"paths": []string{"large", "long-line"}}, false)
+	if len(got) != 2 || !strings.HasPrefix(got[0], "large: Error - ") || !strings.HasSuffix(got[1], strings.Repeat("z", 1<<20)) {
+		t.Fatal("partial batch lost valid long line")
 	}
-	t.Log("64/65 paths, 2 MiB output refusal, 2 x 16 MiB input, per-file and per-page refusals")
 }
 
 func TestDirectoryLimitsThroughSDK(t *testing.T) {

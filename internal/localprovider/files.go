@@ -28,7 +28,7 @@ func decode(ctx context.Context, req *mcp.CallToolRequest, dst any) error {
 		return err
 	}
 	raw := req.Params.Arguments
-	if len(raw) > 2<<20 || json.Unmarshal(raw, dst, json.RejectUnknownMembers(true), rejectNull) != nil {
+	if json.Unmarshal(raw, dst, json.RejectUnknownMembers(true), rejectNull) != nil {
 		return fs.ErrInvalid
 	}
 	return nil

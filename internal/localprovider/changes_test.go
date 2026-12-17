@@ -362,18 +362,13 @@ func TestWriteLimitsThroughSDK(t *testing.T) {
 	seed(t, root, "full", big[:len(big)-1])
 	call(t, cs, "write_file", args{"path": "full", "mode": "append", "content": "a"}, false)
 	seed(t, root, "over", big+"b")
-	for _, tc := range []struct{ path, mode, body, want string }{
-		{"note", "rewrite", one + "a", "Local limit exceeded."},
-		{"note", "rewrite", one + one, "Invalid arguments."},
-		{"full", "append", "a", "Local limit exceeded."},
-		{"over", "rewrite", "a", "Local limit exceeded."},
-	} {
-		if got := call(t, cs, "write_file", args{"path": tc.path, "mode": tc.mode, "content": tc.body}, true); got != tc.want {
-			t.Fatalf("%s: %q", tc.path, got)
-		}
+	for _, body := range []string{one + "a", one + one} {
+		call(t, cs, "write_file", args{"path": "note", "mode": "rewrite", "content": body}, false)
+		checkFiles(t, root, map[string]*string{"note": &body})
 	}
-	checkFiles(t, root, map[string]*string{"note": &one, "full": &big, "over": new(big + "b")})
-	t.Log("1 MiB input and 16 MiB result accepted; oversized JSON, input, existing file and result refused")
+	call(t, cs, "write_file", args{"path": "full", "mode": "append", "content": "a"}, false)
+	call(t, cs, "write_file", args{"path": "over", "mode": "rewrite", "content": "a"}, false)
+	checkFiles(t, root, map[string]*string{"note": new(one + one), "full": new(big + "a"), "over": new("a")})
 }
 
 func TestWriteReadonlyFileThroughSDK(t *testing.T) {

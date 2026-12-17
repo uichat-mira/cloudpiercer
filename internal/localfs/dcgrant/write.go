@@ -11,10 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/uichat-mira/cloudpiercer/internal/localfs"
 )
 
 // WriteFile distinguishes an omitted mode from an explicit rewrite.
@@ -25,14 +24,11 @@ func (g *Grant) WriteFile(ctx context.Context, path, content string, mode *strin
 	if mode != nil && *mode != "append" && *mode != "rewrite" {
 		return "", fs.ErrInvalid
 	}
-	if len(content) > 1<<20 {
-		return "", localfs.ErrFileLimit
-	}
 	if !utf8.ValidString(content) || strings.IndexByte(content, 0) >= 0 {
 		return "", errors.ErrUnsupported
 	}
 	appendMode := mode != nil && *mode == "append"
-	err := g.Files.UpdateRegular(ctx, path, maxTextFile, func(info fs.FileInfo, old []byte) ([]byte, error) {
+	err := g.Files.UpdateRegular(ctx, path, math.MaxInt-1, func(info fs.FileInfo, old []byte) ([]byte, error) {
 		if mode == nil && info != nil && info.Size() > 0 {
 			return nil, fmt.Errorf("Write rejected to prevent accidental data loss: %s already exists with content (%d bytes), and no 'mode' was specified — the default mode 'rewrite' would REPLACE the entire file. Retry with an explicit mode: 'append' to add your content to the end of the existing file, or 'rewrite' to replace all existing content.", path, info.Size())
 		}
@@ -40,9 +36,6 @@ func (g *Grant) WriteFile(ctx context.Context, path, content string, mode *strin
 			return nil, errors.ErrUnsupported
 		}
 		if appendMode {
-			if len(old)+len(content) > maxTextFile {
-				return nil, localfs.ErrFileLimit
-			}
 			return append(old, content...), nil
 		}
 		return []byte(content), nil

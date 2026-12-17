@@ -109,10 +109,13 @@ func TestReadScope(t *testing.T) {
 	single, root := directoryGrant(t, "read_file")
 	seed(t, root, "invalid", "\xff\x00")
 	seed(t, root, "long", strings.Repeat("x", 1<<20+1))
-	for _, path := range []string{"invalid", "long", ".", "missing", outside} {
+	for _, path := range []string{"invalid", ".", "missing", outside} {
 		if got, err := single.ReadFile(t.Context(), path, 0, nil); err == nil || got != "" {
 			t.Errorf("accepted %s", path)
 		}
+	}
+	if got, err := single.ReadFile(t.Context(), "long", 0, nil); err != nil || !strings.HasSuffix(got, strings.Repeat("x", 1<<20+1)) {
+		t.Fatal("long read", err)
 	}
 	if _, err := single.ReadMultipleFiles(t.Context(), nil); !errors.Is(err, fs.ErrPermission) {
 		t.Fatal(err)
@@ -173,7 +176,7 @@ func TestWriteScope(t *testing.T) {
 	}{
 		{ctx, "note", "changed", "rewrite"}, {t.Context(), "note", "changed", ""}, {t.Context(), "note", "\x00", "append"},
 		{t.Context(), "binary", "changed", "rewrite"}, {t.Context(), ".", "x", "rewrite"},
-		{t.Context(), "note", strings.Repeat("x", 1<<20+1), "rewrite"},
+		{t.Context(), "note", strings.Repeat("x", 1<<20+1) + "\x00", "rewrite"},
 	} {
 		if got, err := g.WriteFile(tc.ctx, tc.path, tc.body, &tc.mode); err == nil || got != "" {
 			t.Errorf("accepted %q", tc.path)

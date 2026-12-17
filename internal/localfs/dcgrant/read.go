@@ -123,9 +123,6 @@ func page(data []byte, offset int, length *int) (string, error) {
 		}
 		status += ")"
 	}
-	if len(status)+3+len(text) > maxPage {
-		return "", localfs.ErrFileLimit
-	}
 	return status + "]\n\n" + text, nil
 }
 
@@ -136,10 +133,6 @@ func (g *Grant) ReadMultipleFiles(ctx context.Context, paths []string) ([]string
 	if err := g.checkTool(ctx, tool); err != nil {
 		return nil, err
 	}
-	if len(paths) > 64 {
-		return nil, localfs.ErrFileLimit
-	}
-	rawLeft, resultLeft := 32<<20, 2<<20
 	blocks := []string{""}
 	var summary []string
 	for _, path := range paths {
@@ -153,9 +146,9 @@ func (g *Grant) ReadMultipleFiles(ctx context.Context, paths []string) ([]string
 		err := g.authorize(ctx, tool, path)
 		if err == nil {
 			var data []byte
-			data, err = g.Files.ReadRegular(ctx, path, min(rawLeft, maxTextFile))
+			data, err = g.Files.ReadRegular(ctx, path, maxTextFile)
 			if err == nil {
-				rawLeft -= len(data)
+
 				text, err = page(data, 0, nil)
 			}
 		}
@@ -174,12 +167,8 @@ func (g *Grant) ReadMultipleFiles(ctx context.Context, paths []string) ([]string
 			}
 		} else {
 			block := "\n--- " + path + " contents: ---\n" + text
-			resultLeft -= len(block)
+
 			blocks = append(blocks, block)
-		}
-		resultLeft -= len(label) + 1
-		if resultLeft < 0 {
-			return nil, localfs.ErrFileLimit
 		}
 		summary = append(summary, label)
 	}
