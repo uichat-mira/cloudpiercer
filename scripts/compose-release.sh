@@ -48,11 +48,11 @@ if docker image inspect "$candidate" >/dev/null 2>&1; then
 else
   echo "Pulling verified image $candidate"
   start=$SECONDS
-  # GHCR blob downloads can stall on the production network. Bound two
-  # attempts; do not stop the current service on a download failure.
+  # At ~13 KB/s the 14 MB layer needs about 19 minutes. Allow each pull
+  # to finish before retrying from zero. Keep both inside the SSH timeout.
   pulled=false
   for attempt in 1 2; do
-    if CP_IMAGE="$candidate" timeout --kill-after=10s 450s docker compose --progress plain --project-directory "$dir" \
+    if CP_IMAGE="$candidate" timeout --kill-after=10s 1800s docker compose --progress plain --project-directory "$dir" \
       --env-file "$dir/operator.env" -f "$dir/compose.yml" -p "$project" pull server; then
       pulled=true
       break
