@@ -191,7 +191,7 @@ jobs:
           go-version-file: go.mod
       - name: Native private credentials and single-instance lock
         run: |
-          go test ./cmd/cloudpiercer -run '^Test(PrivatePairDirectory|PairedDeviceLock|DeviceCheckRejectsInvalidConfiguration)$' -count=1
+          go test ./cmd/cloudpiercer -run '^Test(WebMCPDeviceNames|PrivatePairDirectory|PairedDeviceLock|DeviceCheckRejectsInvalidConfiguration)$' -count=1
           go test ./internal/secretfile ./internal/mid -run '^Test(PrivateState.*|DurableDCRRegistration|GrantStoreAtomicCommit)$' -count=1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -235,7 +235,7 @@ jobs:
           export CLOUDPIERCER_DC_ENTRY="$RUNNER_TEMP/cp-provider/node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
           go run ./cmd/cloudpiercer prepare-dc -entry "$CLOUDPIERCER_DC_ENTRY"
           CLOUDPIERCER_NATIVE_SERVICE_TEST=1 go test ./cmd/cloudpiercer -run '^TestNativeServiceLifecycle$' -v -count=1 -timeout=180s
-          go test ./internal/transport -run '^Test(ManagedDCRegistry|OwnedMIDResourceRealDC|OwnedDelegatedOAuthRealDC|LiveCredentialLifecycleRealDC)$' -v -count=1 -timeout=150s
+          go test ./internal/transport -run '^Test(MultiDeviceRealDC|ManagedDCRegistry|OwnedMIDResourceRealDC|OwnedDelegatedOAuthRealDC|LiveCredentialLifecycleRealDC)$' -v -count=1 -timeout=150s
       - name: Windows native provider and MCP lifecycle
         if: runner.os == 'Windows'
         shell: pwsh
@@ -250,7 +250,7 @@ jobs:
           $env:CLOUDPIERCER_DC_ENTRY = Join-Path $provider 'node_modules/@wonderwhy-er/desktop-commander/dist/index.js'
           go run ./cmd/cloudpiercer prepare-dc -entry $env:CLOUDPIERCER_DC_ENTRY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test ./internal/transport -run '^Test(ManagedDCRegistry|OwnedMIDResourceRealDC|OwnedDelegatedOAuthRealDC|LiveCredentialLifecycleRealDC)$' -v -count=1 -timeout=150s
+          go test ./internal/transport -run '^Test(MultiDeviceRealDC|ManagedDCRegistry|OwnedMIDResourceRealDC|OwnedDelegatedOAuthRealDC|LiveCredentialLifecycleRealDC)$' -v -count=1 -timeout=150s
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build native Windows test harness
         if: runner.os == 'Windows' && github.event_name == 'push'

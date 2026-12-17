@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/uichat-mira/cloudpiercer/internal/deviceinfo"
 	"github.com/uichat-mira/cloudpiercer/internal/transport"
 )
 
@@ -32,7 +33,18 @@ type ConsumerGrant struct {
 	TokenHash [32]byte
 	Devices   []string
 }
+
+// DeviceDetails contains display metadata only. The ID remains the routing key.
+type DeviceDetails struct {
+	Name string `json:"name"`
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+}
+
 type Registry struct {
+	// Set before serving. False means the approved binding has since changed.
+	DeviceDetails func(string, transport.Principal) (DeviceDetails, bool)
+
 	pinMu        sync.RWMutex
 	pinHistory   map[transport.Principal]string
 	devices      map[string]transport.Principal
@@ -326,7 +338,10 @@ func (r *Registry) multiServer(g ConsumerGrant, lookup lookupFunc, owner string)
 	for _, id := range g.Devices {
 		permitted[id] = true
 	}
-	return r.routedServer(lookup, func(context.Context) []string { return g.Devices }, func(_ context.Context, id string) (transport.Principal, bool) { return r.pin(id), permitted[id] }, func(context.Context) string { return owner })
+	return r.routedServer(lookup, func(context.Context) []string { return g.Devices }, func(_ context.Context, id string) (transport.Principal, bool) {
+		p := r.pin(id)
+		return p, permitted[id] && p != (transport.Principal{})
+	}, func(context.Context) string { return owner })
 }
 
 // Resolve authorization and the current pin at invocation time, including on
@@ -380,6 +395,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 		return nil
 	}
 	type deviceStatus struct {
+		DeviceDetails
 		ID     string `json:"device_id"`
 		Online bool   `json:"online"`
 	}
@@ -389,7 +405,7 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 	no, yes := false, true
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &no, IdempotentHint: true, OpenWorldHint: &no}
 	execution := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &yes, IdempotentHint: false, OpenWorldHint: &yes}
-	s.AddTool(&mcp.Tool{Name: "list_devices", Annotations: readOnly, Description: "List only your authorized devices and their online status.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(&mcp.Tool{Name: "list_devices", Annotations: readOnly, Description: "List authorized devices with device_id, name, os, arch and online status. Names may repeat or change. Use device_id for calls. Unknown os and arch are empty strings.", InputSchema: objectSchema(map[string]any{})}, func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ids := devices(ctx)
 		list := make([]deviceStatus, 0, len(ids))
 		for _, id := range ids {
@@ -397,8 +413,16 @@ func (r *Registry) routedServer(lookup lookupFunc, devices func(context.Context)
 			if !allowed {
 				continue
 			}
+			details := DeviceDetails{Name: deviceinfo.FallbackName(id)}
+			if r.DeviceDetails != nil {
+				var current bool
+				details, current = r.DeviceDetails(id, p)
+				if !current {
+					continue
+				}
+			}
 			_, online := lookup(p)
-			list = append(list, deviceStatus{id, online})
+			list = append(list, deviceStatus{ID: id, Online: online, DeviceDetails: details})
 		}
 		return jsonResult(list)
 	})
