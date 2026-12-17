@@ -37,9 +37,11 @@ func (b *liveBindings) deviceDetails(id string, principal transport.Principal) (
 	}
 	return gateway.DeviceDetails{Name: s.displayName(), OS: s.Info.OS, Arch: s.Info.Arch}, true
 }
+
 func (b *liveBindings) profilePath(pin string) string {
 	return b.path + ".device-" + strings.ToLower(pin) + ".json"
 }
+
 func (b *liveBindings) loadProfiles(slots []pinEntry) {
 	for i, s := range slots {
 		if *s.Pin == "" {
@@ -57,6 +59,7 @@ func (b *liveBindings) loadProfiles(slots []pinEntry) {
 		slots[i].deviceProfile = profile
 	}
 }
+
 func (b *liveBindings) saveProfile(slot *pinEntry, next deviceProfile) error {
 	if next == slot.deviceProfile {
 		return nil
@@ -71,21 +74,24 @@ func (b *liveBindings) saveProfile(slot *pinEntry, next deviceProfile) error {
 	slot.deviceProfile = next
 	return nil
 }
+
 func (b *liveBindings) rename(id, owner, pin, name string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for i, s := range b.snapshot.Devices {
 		if s.ID == id && owner != "" && owner == s.Owner && pin != "" && pin == *s.Pin {
 			next := s.deviceProfile
-			if strings.TrimSpace(name) == s.displayName() {
+			name = strings.TrimSpace(name)
+			if name == s.displayName() {
 				return nil
 			}
-			next.Name = strings.TrimSpace(name)
+			next.Name = name
 			return b.saveProfile(&b.snapshot.Devices[i], next)
 		}
 	}
 	return errors.New("device changed or not owned")
 }
+
 func (b *liveBindings) report(p transport.Principal, info deviceinfo.Info) error {
 	if info == (deviceinfo.Info{}) {
 		return nil

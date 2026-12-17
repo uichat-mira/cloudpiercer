@@ -37,9 +37,9 @@ func versionedAsset(name string) string {
 var page = template.Must(template.New("page.html").Funcs(template.FuncMap{"assetURL": versionedAsset}).ParseFS(assets, "assets/*.html"))
 
 type Device struct {
-	Name, SystemName, OS, Arch, Label, Suffix string
-	ID, Pin, State                            string
-	Bound, Online                             bool
+	Name, SystemName, OS, Arch string
+	ID, Pin, State             string
+	Bound, Online              bool
 }
 
 type Authorization struct {
@@ -49,7 +49,7 @@ type Authorization struct {
 }
 type Page struct {
 	PairName, PairPlatform, RenameError, RenameValue, RenameID                string
-	DeviceLabels                                                              map[string]string
+	deviceLabels                                                              map[string]string
 	Edition                                                                   *edition
 	PATConfig, PATExpiry, OAuthConfig                                         string
 	Account                                                                   string
