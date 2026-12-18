@@ -417,7 +417,7 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 		if runtime.GOOS == "windows" {
 			shell = "powershell.exe"
 			command = "[Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); [Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); exit 7"
-			sleeper = "Start-Sleep -Seconds 30"
+			sleeper = "[Threading.Thread]::Sleep(30000)"
 		}
 		var osPID int
 		startProcess := func(command string, wait int) int {
@@ -439,7 +439,7 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 		// Confirm the real shell cwd and that ambient service credentials
 		// are not inherited. The fixture canary must never reach the child.
 		if runtime.GOOS == "windows" {
-			command = "Get-Content -LiteralPath 'fixture.txt'; if ($env:CP_NATIVE_PRIVATE_CANARY) { [Console]::WriteLine('private-env-leaked') }; " + command
+			command = "[Console]::WriteLine([IO.File]::ReadAllText('fixture.txt')); if ($env:CP_NATIVE_PRIVATE_CANARY) { [Console]::WriteLine('private-env-leaked') }; " + command
 		} else {
 			command = "cat fixture.txt; printf '\\n'; if [ -n \"$CP_NATIVE_PRIVATE_CANARY\" ]; then printf 'private-env-leaked\\n'; fi; " + command
 		}
@@ -461,8 +461,10 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 		// Cancel only after the OS child has run. The other consumer must
 		// still start work and the original interactive shell must survive.
 		probe := "printf x >> launch-marker; sleep 12"
+		independent := "echo independent"
 		if runtime.GOOS == "windows" {
-			probe = "[IO.File]::AppendAllText((Join-Path (Get-Location) 'launch-marker'),'x'); Start-Sleep -Seconds 12"
+			probe = "[IO.File]::AppendAllText('launch-marker','x'); [Threading.Thread]::Sleep(12000)"
+			independent = "[Console]::WriteLine('independent')"
 		}
 		startCtx, cancelStart := context.WithCancel(ctx)
 		defer cancelStart()
@@ -490,7 +492,7 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("cancellation did not return")
 		}
-		fresh := startProcess("echo independent", 3000)
+		fresh := startProcess(independent, 3000)
 		if got := txt(good(a, "read_process_output", gen, map[string]any{"pid": fresh, "offset": -10})); !strings.Contains(got, "independent") {
 			t.Fatal(got)
 		}

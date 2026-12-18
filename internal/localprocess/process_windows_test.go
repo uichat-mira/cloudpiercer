@@ -138,9 +138,9 @@ func TestWindowsNativeCancelAndTerminate(t *testing.T) {
 
 func TestWindowsNativeProcessTree(t *testing.T) {
 	s := windowsSessions(t)
-	// A fresh Windows profile may initialize PowerShell management cmdlets.
-	// Observe the same child and assert its actual OS termination, not a 5s startup SLA.
-	p := launchWindowsWithin(t, s, "$child=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; [Console]::WriteLine($child.Id); [Console]::Write('>>> '); Start-Sleep -Seconds 60", 20*time.Second)
+	// Avoid management module initialization on a fresh user profile.
+	// Keep a real descendant and verify its OS handle signals termination.
+	p := launchWindowsWithin(t, s, "$info=[Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($PSHOME,'powershell.exe'),'-NoProfile -Command [Threading.Thread]::Sleep(60000)'); $info.UseShellExecute=$false; $info.CreateNoWindow=$true; $child=[Diagnostics.Process]::Start($info); [Console]::WriteLine($child.Id); [Console]::Write('>>> '); [Threading.Thread]::Sleep(60000)", 20*time.Second)
 	page, err := p.Read(-4, nil)
 	if err != nil || len(page.Lines) < 2 {
 		t.Fatal(page, err)
