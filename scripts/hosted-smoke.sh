@@ -26,6 +26,12 @@ if [[ "$phase" == candidate ]]; then
   status /pair/connection 303
   status /pair/authorizations 303
   status /pair/settings 303
+  # An unauthenticated rename must reach the management auth gate, not Caddy's 404.
+  rename_status="$(fetch -X POST -o /dev/null -w '%{http_code}' "$origin/pair/rename")"
+  if [[ "$rename_status" != 403 ]]; then
+    echo "HOSTED_SMOKE_FAILED phase=$phase route=/pair/rename expected=403 actual=$rename_status" >&2
+    exit 1
+  fi
   status /download 200
   for installer in /install.sh /install.ps1 /install.cjs; do
     status "$installer" 200
