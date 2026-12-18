@@ -32,7 +32,7 @@ type terminalOperations struct {
 func (op *terminalOperations) register(s *mcp.Server, t *mcp.Tool) bool {
 	switch t.Name {
 	case "start_process":
-		t.Description = "Start a native shell process and wait for initial output or a prompt; retains a PID for later reads. The virtual node:local mode is not supported."
+		t.Description = "Start a native shell process and wait for initial output or a prompt; use the returned session PID for later terminal operations, not the diagnostic OS PID. The virtual node:local mode is not supported."
 		s.AddTool(t, op.start)
 	case "read_process_output":
 		t.Description = "Read retained process output by PID. Offset zero continues, positive offsets are absolute, negative offsets read from the tail."
@@ -108,7 +108,7 @@ func (op *terminalOperations) start(ctx context.Context, req *mcp.CallToolReques
 	if status == "" {
 		status = "\n⏳ Process is running. Use read_process_output to get more output."
 	}
-	return answer(timing(fmt.Sprintf("Process started with PID %d (shell: %s)\nInitial output:\n%s%s", r.PID, r.Shell, r.Output, status), a.Verbose, now), nil)
+	return answer(timing(fmt.Sprintf("Process started with PID %d (shell: %s, OS PID: %d)\nInitial output:\n%s%s", r.PID, r.Shell, r.OSPID, r.Output, status), a.Verbose, now), nil)
 }
 
 func (op *terminalOperations) read(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -275,7 +275,7 @@ func (op *terminalOperations) kill(ctx context.Context, req *mcp.CallToolRequest
 		return answer("", fs.ErrInvalid)
 	}
 	pid := int(a.PID)
-	found, err := op.sessions.ForceTerminate(ctx, pid)
+	found, err := op.sessions.TerminateByOSPID(ctx, pid)
 	if err == nil && !found {
 		err = localprocess.TerminatePID(ctx, pid)
 	}

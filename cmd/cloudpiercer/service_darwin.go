@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -43,6 +44,11 @@ func nativeService(ctx context.Context, action string, s serviceSpec) error {
 		return err == nil
 	}
 	start := func() error {
+		if !loaded() {
+			if err := prepareMacAgent(ctx, s, path, home, action == "install"); err != nil {
+				return err
+			}
+		}
 		if err := nativeRun(ctx, "/bin/launchctl", "enable", target); err != nil {
 			return err
 		}
@@ -76,11 +82,8 @@ func nativeService(ctx context.Context, action string, s serviceSpec) error {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err
 		}
-		if err := writeServiceFile(path, launchAgent(s)); err != nil {
-			return err
-		}
 		if err := start(); err != nil {
-			return fmt.Errorf("registration saved but start failed; use status or uninstall: %w", err)
+			return fmt.Errorf("macOS service installation failed: %w", err)
 		}
 		fmt.Println("DEVICE_SERVICE_REGISTERED", s.Name)
 		return nil
@@ -122,7 +125,56 @@ func nativeService(ctx context.Context, action string, s serviceSpec) error {
 		if err := stop(); err != nil {
 			return err
 		}
+		if err := removeMacShortcut(s, home); err != nil {
+			return err
+		}
 		return os.Remove(path)
 	}
 	return errors.New("unknown service action")
+}
+
+func prepareMacAgent(ctx context.Context, s serviceSpec, path, home string, install bool) error {
+	bundled := s
+	bundled.Binary = filepath.Join(macBundle(s), "Contents", "MacOS", "cloudpiercer")
+	want := launchAgent(bundled)
+	migrate := false
+	if !install {
+		old, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		migrate = !bytes.Equal(old, want)
+		if migrate && !bytes.Equal(old, launchAgent(s)) {
+			return errors.New("unexpected LaunchAgent configuration; refusing to overwrite")
+		}
+	}
+	if err := ensureMacBundle(ctx, s); err != nil {
+		return err
+	}
+	if install {
+		if err := writeServiceFile(path, want); err != nil {
+			return err
+		}
+	} else if migrate {
+		if err := replaceAgentFile(path, want); err != nil {
+			return err
+		}
+	}
+	if err := installMacShortcut(s, home); err != nil {
+		fmt.Fprintln(os.Stderr, "Finder shortcut unavailable:", err)
+	}
+	return nil
+}
+
+func replaceAgentFile(path string, want []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".cloudpiercer-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(want)
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

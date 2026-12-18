@@ -59,6 +59,9 @@ func RunDevice(ctx context.Context, d *transport.Device, configPath string, prot
 		return fmt.Errorf("native catalog: %w", err)
 	}
 	p := &gateway.Provider{Generation: rand.Text(), Allowed: make(map[string]bool, len(g.Tools))}
+	if terminal != nil {
+		p.RetainedProcessIDs = terminal.sessions.RetainedIDs
+	}
 	for _, name := range g.Tools {
 		p.Allowed[name] = true
 	}

@@ -92,3 +92,21 @@ service. If recovery reports failure, preserve the snapshot and logs. A power
 loss mid-swap may require manual repair. Check status and an authorized MCP
 tool call before relying on the new installation. Local start alone does
 not verify remote connectivity. No public release is implied.
+
+## macOS file access
+
+The LaunchAgent runs the executable inside `穿云 Cloudpiercer.app` in the
+private service directory. Default installations also link it into
+`~/Applications` when the name is available. Double-click the app for
+permission guidance or to reveal the bundle. Use the CLI to manage the service.
+If you upgraded with a pre-bundle CLI, run `cloudpiercer restart` with the
+new CLI to migrate the standard LaunchAgent. For a custom installation,
+include `-dir /absolute/install/path` and open the bundle under
+`pair/.cloudpiercer-service` directly.
+
+macOS controls access separately from account grants. After requesting
+access to a protected folder, check System Settings → Privacy & Security →
+Files and Folders for the requesting app. Enable only the folders you need.
+Restart the service and retry the operation. Packaging does not grant access.
+The bundle uses a local ad hoc signature. macOS may request permission
+again after an update. The original executable retains its release checksum.

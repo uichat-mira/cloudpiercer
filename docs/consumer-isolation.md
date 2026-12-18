@@ -43,7 +43,11 @@ DC 0.3.5 permits native terminal waits up to 50 seconds and reads files up to 10
 
 For real-provider load regression, run the managed DC integration test with the prepared pinned DC installation and CLOUDPIERCER_REL030_LARGE=1 and CLOUDPIERCER_REL030_LONG=1. These opt-in cases exercise 5 MiB file reads, concurrent consumers, rejection of an 18 MiB aggregate response without losing the provider, and a 34-second terminal wait. Heap snapshots are from the Go test process, not peak or deployed system RSS.
 
-## REL-030 remaining native PID limitation and Phase 2 handoff
+## Native terminal sessions
+
+Native uses the existing numeric `pid` argument as a generation-local session handle. Pass the first ID from the start response to read, interact and force-terminate. The separate OS PID is diagnostic and matches list_processes. IDs start above the OS PID range and are allocated before waiting for initial output. Neither cancellation nor OS PID reuse can redirect a stale handle. Only acknowledged sessions are bound to a consumer. Unknown starts are never replayed and do not block unrelated terminal calls. At capacity the gateway reconciles against the in-process store, including readable completed sessions. An active-only listing cannot establish eviction.
+
+## REL-030 remaining Classic PID limitation and Phase 2 handoff
 
 The pinned DC terminal map is keyed by recyclable OS PID. Its public active list cannot identify a process incarnation, and an acknowledged completion is not proof that a PID will never be reused. The current consumer contract combines device, provider generation, native PID and authenticated owner; a stale call from the same owner cannot be distinguished from a new call to the same PID after reuse. Removing PID tombstones or trusting elapsed time would therefore allow stale operations. Keep the 4096 process-entry ceiling and explicit collision rejection in Phase 1.5; this is a known lifetime limit, not a completed reclamation result. A missing creation result can also hide a late creation, so terminal quarantine cannot be safely lifted on a subsequent list alone. Re-establishing a provider generation invalidates all its earlier handles; it is not a transparent per-consumer recovery and must not be triggered merely to replay a request.
 

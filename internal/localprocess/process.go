@@ -51,16 +51,17 @@ func startStdio(ctx context.Context, cmd *exec.Cmd, size *pty.Winsize) (nativeLa
 }
 
 type Process struct {
-	owner    *localsession.Owner
-	handle   localsession.Handle
-	cursor   *outputlog.Cursor
-	output   *mergedOutput
-	life     *lifetime
-	input    processInput
-	shell    string
-	pid      int
-	terminal bool
-	send     chan struct{}
+	sessionID int // assigned by Sessions before publication, independent of OS PID
+	owner     *localsession.Owner
+	handle    localsession.Handle
+	cursor    *outputlog.Cursor
+	output    *mergedOutput
+	life      *lifetime
+	input     processInput
+	shell     string
+	pid       int
+	terminal  bool
+	send      chan struct{}
 }
 
 func (p *Process) PID() int      { return p.pid }

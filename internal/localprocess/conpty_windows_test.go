@@ -133,7 +133,7 @@ func TestWindowsConPTYContinuousInteraction(t *testing.T) {
 	p, initial := launchConPTY(t, s, "1..3 | ForEach-Object { [Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line) }; exit 7")
 	conPTYWaitText(t, p, initial, ">>> ")
 	for _, input := range []string{"turn-1", "turn-2", "turn-3"} {
-		reply, err := s.Interact(t.Context(), p.PID(), input, true, 2*time.Second, 100)
+		reply, err := s.Interact(t.Context(), p.sessionID, input, true, 2*time.Second, 100)
 		if err != nil || reply.TimedOut || !strings.Contains(reply.Output, "reply:"+input) {
 			t.Fatalf("input %q: %+v %v", input, reply, err)
 		}

@@ -170,6 +170,12 @@ func (o *ownership) list(owner, prefix string) []string {
 // The upstream terminal map is keyed by a recyclable OS PID. Serialize
 // creation against native PID operations, not against other independent
 // handle reads, searches or file calls. Waiters obey request cancellation.
+func (o *ownership) enterProvider(ctx context.Context, name string, stable bool) (func(), error) {
+	if stable && handlePrefix(name) == "pid:" {
+		return func() {}, nil
+	}
+	return o.enter(ctx, name)
+}
 func (o *ownership) enter(ctx context.Context, name string) (func(), error) {
 	const capacity = 16
 	var weight int64
@@ -216,4 +222,19 @@ func (o *ownership) checkProcessState(name string) error {
 		}
 	}
 	return nil
+}
+
+// Take the snapshot under the binding lock so a concurrently registered
+// session cannot lose ownership to an older snapshot. No RPC is involved.
+func (o *ownership) pruneProcesses(snapshot func() map[int]bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ids := snapshot()
+	for key := range o.entries {
+		if raw, ok := strings.CutPrefix(key, "pid:"); ok {
+			if id, err := strconv.Atoi(raw); err == nil && !ids[id] {
+				delete(o.entries, key)
+			}
+		}
+	}
 }
