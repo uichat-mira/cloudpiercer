@@ -100,6 +100,20 @@ func TestChannelInstallers(t *testing.T) {
 		if strings.Count(html, "/releases/download/") != 5 || !strings.Contains(html, "/device/"+channel+"/install.sh") {
 			t.Fatal("wrong edition", path)
 		}
+		shortURL := "https://cp.tomz.io"
+		if channel == "classic" {
+			shortURL += "/classic"
+		}
+		for _, want := range []string{
+			`id="short-install-unix">curl -fsSL ` + shortURL + ` | sh</code>`,
+			`id="short-install-windows">irm ` + shortURL + `/ps | iex</code>`,
+			`data-copy-target="short-install-unix"`,
+			`data-copy-target="short-install-windows"`,
+		} {
+			if strings.Count(html, want) != 1 {
+				t.Fatalf("%s missing or duplicate short command: %s", path, want)
+			}
+		}
 		for _, ext := range []string{"sh", "ps1"} {
 			script := get("/device/"+channel+"/install."+ext, 200)
 			if channel == "classic" && script != get("/device/install."+ext, 200) {
