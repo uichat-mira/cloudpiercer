@@ -36,13 +36,13 @@
 {{else if eq .View "oauth-return"}}
 <main class="owner-shell"><section class="section panel stack"><h1>{{if eq .Title "继续 Mira ID 授权"}}继续 Mira ID 授权{{else}}正在返回客户端{{end}}</h1><p class="muted">{{if eq .Title "继续 Mira ID 授权"}}请在 Mira ID 确认长期授权。{{else}}授权操作已处理。若未自动跳转，请继续返回原客户端完成连接。{{end}}</p><div class="actions"><a class="button primary" id="oauth-return" href="{{.OAuthReturnURL}}" rel="noreferrer">{{if eq .Title "继续 Mira ID 授权"}}继续授权{{else}}返回客户端{{end}}</a></div></section></main>
 {{else if eq .View "oauth-consent"}}
-<main class="owner-shell"><h1>允许客户端访问穿云？</h1><p class="muted">选择希望连接到此客户端的设备。</p>
+<main class="owner-shell"><h1>允许客户端访问穿云？</h1>{{if not .AccountWide}}<p class="muted">选择希望连接到此客户端的设备。</p>{{end}}
 <section class="section panel stack">
 <label class="field">客户端<code class="code">{{.ConsentClient}}</code></label>
 <p class="muted">使用当前已验证的 Mira ID 账户授权。</p>
 <details><summary>客户端信息</summary><label class="field">登记回调地址<code class="code">{{.ConsentRedirect}}</code></label><p class="muted">客户端名称由客户端提供，请确认是你正在连接的应用。</p></details>
 <form class="form" method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="allow">
-<fieldset class="selection"><legend>允许访问的设备</legend><p class="muted">仅所选设备的已授权工具可用。</p>{{range .ConsentDevices}}<label class="choice"><input type="checkbox" name="device" value="{{.}}" checked><span>{{$.DeviceLabel .}}</span></label>{{end}}</fieldset><button class="primary" type="submit">批准</button></form>
+{{if .AccountWide}}<input type="hidden" name="scope" value="account"><fieldset class="selection"><legend>本账号的所有设备</legend><p class="muted">包括今后配对的设备。操作范围由各设备决定。</p>{{range .ConsentDevices}}<div class="choice" data-device="{{.}}">{{$.DeviceLabel .}}</div>{{end}}</fieldset>{{else}}<fieldset class="selection"><legend>允许访问的设备</legend><p class="muted">仅所选设备的已授权工具可用。</p>{{range .ConsentDevices}}<label class="choice"><input type="checkbox" name="device" value="{{.}}" checked><span>{{$.DeviceLabel .}}</span></label>{{end}}</fieldset>{{end}}<button class="primary" type="submit">批准</button></form>
 <form method="post" action="/oauth/consent"><input type="hidden" name="proof" value="{{.ConsentProof}}"><input type="hidden" name="flow" value="{{.ConsentFlow}}"><input type="hidden" name="decision" value="deny"><button class="full" type="submit">拒绝</button></form>
 </section></main>
 {{end}}{{end}}

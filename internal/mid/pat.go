@@ -52,17 +52,25 @@ func (b *Broker) IssuePAT(subject string, request PATRequest) (PATResult, error)
 			return PATResult{}, ErrAuthorizationNotFound
 		}
 		request.Name, request.Days = old.patName, old.patDays
-		request.Devices = nil
-		for id := range old.pins {
-			request.Devices = append(request.Devices, id)
+		if !b.policy.AccountWide {
+			request.Devices = nil
+			for id := range old.pins {
+				request.Devices = append(request.Devices, id)
+			}
 		}
 	}
 	b.mu.Unlock()
+	if b.policy.AccountWide {
+		if len(request.Devices) != 0 {
+			return PATResult{}, ErrPATInvalid
+		}
+		request.Devices = b.policy.Devices(subject)
+	}
 	if !validPATName(request.Name) || !validPATDays(request.Days) || len(request.Devices) == 0 || len(request.Devices) > 256 {
 		return PATResult{}, ErrPATInvalid
 	}
 	pins := b.policy.Snapshot(subject, request.Devices)
-	if len(pins) != len(request.Devices) || (old != nil && !maps.Equal(old.pins, pins)) {
+	if len(pins) != len(request.Devices) || (old != nil && !b.policy.AccountWide && !maps.Equal(old.pins, pins)) {
 		return PATResult{}, ErrPATInvalid
 	}
 	return b.issuePAT(subject, request, pins, old)
@@ -91,7 +99,7 @@ func (b *Broker) issuePAT(subject string, request PATRequest, pins map[string][3
 	defer b.mu.Unlock()
 	b.cleanup()
 	if old != nil {
-		if !b.grants[old] || old.login.Subject != subject || old.patName == "" || !maps.Equal(pins, old.pins) {
+		if !b.grants[old] || old.login.Subject != subject || old.patName == "" || (!b.policy.AccountWide && !maps.Equal(pins, old.pins)) {
 			return PATResult{}, ErrAuthorizationNotFound
 		}
 	} else if len(b.grants) >= maxGrants {

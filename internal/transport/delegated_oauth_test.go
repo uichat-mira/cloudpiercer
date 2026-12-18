@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -285,7 +286,14 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			}
 			content, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != 200 || strings.Contains(string(content), "name=\"device\" value=\"b\"") {
+			deviceAttr := `name="device" value="`
+			if owned {
+				deviceAttr = `data-device="`
+				if !strings.Contains(string(content), `name="scope" value="account"`) || strings.Contains(string(content), `name="device"`) {
+					t.Fatal("account consent must disclose account scope without a device picker")
+				}
+			}
+			if res.StatusCode != 200 || strings.Contains(string(content), deviceAttr+`b"`) {
 				t.Fatalf("consent scope: %d %s", res.StatusCode, content)
 			}
 			for _, id := range []string{"a", "c"} {
@@ -293,7 +301,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				for _, allowed := range consentDevices {
 					want = want || id == allowed
 				}
-				if strings.Contains(string(content), "name=\"device\" value=\""+id+"\"") != want {
+				if strings.Contains(string(content), deviceAttr+id+`"`) != want {
 					t.Fatalf("consent scope for %s: %s", id, content)
 				}
 			}
@@ -301,7 +309,13 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			if len(proof) != 2 {
 				t.Fatal("missing rendered consent proof")
 			}
-			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}, "device": consentDevices}.Encode()))
+			form := url.Values{"proof": {proof[1]}, "flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "decision": {"allow"}}
+			if owned {
+				form.Set("scope", "account")
+			} else {
+				form["device"] = consentDevices
+			}
+			approval, err := http.NewRequestWithContext(ctx, "POST", origin+"/oauth/consent", strings.NewReader(form.Encode()))
 			if err != nil {
 				return nil, err
 			}
@@ -402,7 +416,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		}
 		issuePAT := func(replace string) mid.PATResult {
 			t.Helper()
-			result, err := broker.IssuePAT(login.Subject, mid.PATRequest{Name: "Static fixture", Days: 30, Devices: []string{"a"}, ReplaceID: replace})
+			result, err := broker.IssuePAT(login.Subject, mid.PATRequest{Name: "Static fixture", Days: 30, ReplaceID: replace})
 			if err != nil || result.Token == "" {
 				t.Fatal("direct PAT issuance failed", err)
 			}
@@ -527,13 +541,16 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		t.Fatal("fresh grant unavailable")
 	}
 	if owned {
+		pat, err := broker.IssuePAT("account-a", mid.PATRequest{Name: "live devices", Days: 30})
+		if err != nil {
+			t.Fatal(err)
+		}
 		bindings = append(bindings, gateway.DeviceBinding{ID: "c", Principal: pins[2], Owner: "account-a"})
 		if _, err := registry.Registry().ReplacePinSnapshot(bindings, nil); err != nil {
 			t.Fatal(err)
 		}
-		deviceList := func(want []string) {
+		assertDevices := func(r *mcp.CallToolResult, want []string) {
 			t.Helper()
-			r := call("list_devices", map[string]any{})
 			var devices []struct {
 				ID string `json:"device_id"`
 			}
@@ -549,6 +566,27 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				}
 			}
 		}
+		deviceList := func(want []string) {
+			t.Helper()
+			assertDevices(call("list_devices", map[string]any{}), want)
+			for _, grant := range broker.Authorizations("account-a") {
+				if !slices.Equal(grant.Devices, want) {
+					t.Fatalf("%s management scope: %v want %v", grant.Kind, grant.Devices, want)
+				}
+			}
+			hc := *public.Client()
+			hc.Transport = delegatedBearer{token: pat.Token, base: hc.Transport}
+			ps, err := mcp.NewClient(&mcp.Implementation{Name: "live PAT", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: resource, HTTPClient: &hc, DisableStandaloneSSE: true, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ps.Close()
+			r, err := ps.CallTool(ctx, &mcp.CallToolParams{Name: "list_devices", Arguments: map[string]any{}})
+			if err != nil || r == nil || r.IsError {
+				t.Fatal("PAT list_devices", err)
+			}
+			assertDevices(r, want)
+		}
 		reject := func(id string) {
 			t.Helper()
 			r, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": id, "name": "read_file", "arguments": map[string]any{"path": path}}})
@@ -559,8 +597,8 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 				t.Fatalf("expected authorization denial for %s, got %v %v", id, r, err)
 			}
 		}
-		deviceList([]string{"a"})
-		reject("c")
+		deviceList([]string{"a", "c"})
+		reject("b")
 		retired := []gateway.DeviceBinding{bindings[0]}
 		bindings[0].Principal = transport.Principal{}
 		removed, err := registry.Registry().ReplacePinSnapshot(bindings, retired)
@@ -570,7 +608,7 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		for _, p := range removed {
 			srv.Disconnect(p)
 		}
-		deviceList(nil)
+		deviceList([]string{"c"})
 		reject("a")
 		bindings[0].Principal = pins[3]
 		if _, err := registry.Registry().ReplacePinSnapshot(bindings, retired); err != nil {
@@ -594,10 +632,22 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 			time.Sleep(5 * time.Millisecond)
 		}
 		restart()
-		deviceList(nil)
-		reject("a")
-		reject("c")
-		// Refresh after the device set changes preserves the original grant.
+		deviceList([]string{"a", "c"})
+		reject("b")
+		result := call("call_device_tool", map[string]any{"device_id": "a", "name": "read_file", "arguments": map[string]any{"path": path}})
+		raw, _ := json.Marshal(result)
+		if !strings.Contains(string(raw), marker) {
+			t.Fatal("existing grant did not reach the newly paired credential")
+		}
+		next, err := broker.IssuePAT("account-a", mid.PATRequest{ReplaceID: pat.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(pat.Token, 401)
+		if err := broker.RevokeAuthorization("account-a", next.ID); err != nil {
+			t.Fatal(err)
+		}
+		// Refresh preserves the account scope.
 		refresh.Set("refresh_token", fresh.RefreshToken)
 		status, data := post("/token", refresh)
 		if status != 200 {
@@ -616,9 +666,10 @@ func testDelegatedOAuth(t *testing.T, entry string, owned bool) {
 		}
 		r, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "list_devices", Arguments: map[string]any{}})
 		client.Close()
-		if err != nil || r == nil || r.IsError || r.Content[0].(*mcp.TextContent).Text != "[]" {
-			t.Fatalf("refresh widened scope: %v %v", r, err)
+		if err != nil || r == nil || r.IsError {
+			t.Fatalf("refresh failed: %v %v", r, err)
 		}
+		assertDevices(r, []string{"a", "c"})
 		fresh.AccessToken, fresh.RefreshToken = restricted.Access, restricted.Refresh
 		consentDevices = []string{"a", "c"}
 	}

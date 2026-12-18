@@ -709,7 +709,7 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 		}
 		request.ReplaceID = r.PostForm.Get("id")
 	} else {
-		if len(r.PostForm) != 3 || len(r.PostForm["name"]) != 1 || len(r.PostForm["days"]) != 1 || len(r.PostForm["device"]) == 0 {
+		if len(r.PostForm) != 3 || len(r.PostForm["name"]) != 1 || len(r.PostForm["days"]) != 1 || len(r.PostForm["scope"]) != 1 || r.PostForm.Get("scope") != "account" {
 			http.Error(w, "invalid request", 400)
 			return
 		}
@@ -718,7 +718,7 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 			http.Error(w, "invalid duration", 400)
 			return
 		}
-		request = mid.PATRequest{Name: strings.TrimSpace(r.PostForm.Get("name")), Days: days, Devices: r.PostForm["device"]}
+		request = mid.PATRequest{Name: strings.TrimSpace(r.PostForm.Get("name")), Days: days}
 	}
 	account := p.managementAccount(r)
 	fail := func(w http.ResponseWriter, err error) {

@@ -183,28 +183,24 @@ func (m *MIDRegistry) DelegationPolicy(lookup lookupFunc, proxy bool) (mid.Deleg
 			if len(pins) == 0 || !validAccount(subject) {
 				return nil
 			}
-			devices := make([]string, 0, len(pins))
 			for id, pin := range pins {
 				if !validID.MatchString(id) || pin == ([32]byte{}) {
 					return nil
 				}
-				devices = append(devices, id)
 			}
-			slices.Sort(devices)
-			// A restart invalidates handles, never expands the approved pins.
+			// Stored pins record issuance. Each request resolves current ownership and credentials.
 			owner := rand.Text()
 			s := m.registry.routedServer(lookup,
-				func(context.Context) []string { return devices },
+				func(context.Context) []string { return m.registry.ownedDevices(subject) },
 				func(_ context.Context, id string) (transport.Principal, bool) {
-					approved, exists := pins[id]
-					current, owned := m.registry.ownedPin(subject, id)
-					return current, exists && owned && current == transport.Principal(approved)
+					return m.registry.ownedPin(subject, id)
 				},
 				func(context.Context) string { return owner })
 			return delegatedHandler(s, proxy)
 		}
 		return mid.DelegationPolicy{
-			Devices: m.registry.ownedDevices,
+			AccountWide: true,
+			Devices:     m.registry.ownedDevices,
 			Handler: func(subject string, devices []string) http.Handler {
 				return restore(subject, snapshot(subject, devices))
 			},

@@ -653,7 +653,11 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		t.Fatal("valid local session lost access during upstream failure", w.Code)
 	}
 	if owned {
-		create := url.Values{"name": {"local fixture"}, "days": {"0"}, "device": {"win"}}
+		stale := url.Values{"name": {"old form"}, "days": {"0"}, "device": {"win"}}
+		if w = request("POST", "/pair/pat/create", stale, cookie, false); w.Code != 400 {
+			t.Fatal("accepted stale device-scoped PAT form")
+		}
+		create := url.Values{"name": {"local fixture"}, "days": {"0"}, "scope": {"account"}}
 		if w = request("POST", "/pair/pat/create", create, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "cp_pat_") {
 			t.Fatal("PAT creation depends on upstream identity", w.Code)
 		}

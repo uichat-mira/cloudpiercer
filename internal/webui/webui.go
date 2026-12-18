@@ -63,6 +63,7 @@ type Page struct {
 	Code, Device, Fingerprint, Error                                          string
 	Devices                                                                   []Device
 	ConsentProof, ConsentFlow, ConsentClient, ConsentRedirect, ConsentSubject string
+	AccountWide                                                               bool
 	ConsentDevices                                                            []string
 	OAuthReturnURL                                                            string
 }
