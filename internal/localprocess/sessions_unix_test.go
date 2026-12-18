@@ -45,7 +45,7 @@ func TestNativeSessionSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err = s.List()
-	if err != nil || len(list) != 1 || list[0].PID != b.PID() {
+	if err != nil || len(list) != 1 || list[0].PID != second.PID || second.OSPID != b.PID() {
 		t.Fatal(list, err)
 	}
 	if _, err := s.Get(first.PID); err != nil {
@@ -120,5 +120,18 @@ func TestNativeHostToolSemantics(t *testing.T) {
 	ok, err = s.ForceTerminate(t.Context(), pid)
 	if err != nil || ok {
 		t.Fatal("completed session must report not found", ok, err)
+	}
+}
+
+func TestEvictedIDCannotAliasReusedPID(t *testing.T) {
+	s := NewSessions()
+	defer s.Close(context.Background())
+	// Two records have identical OS identity. The session index must not use it.
+	a, b := &Process{pid: 42}, &Process{pid: 42}
+	old := s.registerLocked(a)
+	delete(s.byID, old)
+	fresh := s.registerLocked(b)
+	if old == fresh || s.byID[old] != nil || s.byID[fresh] != b {
+		t.Fatal("stale session alias")
 	}
 }

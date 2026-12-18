@@ -75,18 +75,18 @@ func TestWindowsNativeSession(t *testing.T) {
 	s := windowsSessions(t)
 	p := launchWindows(t, s, "[Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); [Console]::Error.WriteLine('stderr marker'); [Console]::Write('>>> '); [void][Console]::ReadLine(); exit 7")
 	list, err := s.List()
-	if err != nil || len(list) != 1 || list[0].PID != p.PID() {
+	if err != nil || len(list) != 1 || list[0].PID != p.sessionID {
 		t.Fatal(list, err)
 	}
-	page, err := s.ReadOutput(t.Context(), p.PID(), 0, nil, time.Second)
+	page, err := s.ReadOutput(t.Context(), p.sessionID, 0, nil, time.Second)
 	if err != nil || len(page.Lines) != 1 || page.Lines[0] != ">>> " {
 		t.Fatal(page, err)
 	}
-	page, err = s.ReadOutput(t.Context(), p.PID(), 0, nil, 50*time.Millisecond)
+	page, err = s.ReadOutput(t.Context(), p.sessionID, 0, nil, 50*time.Millisecond)
 	if err != nil || len(page.Lines) != 0 {
 		t.Fatal(page, err)
 	}
-	reply, err := s.Interact(t.Context(), p.PID(), "晨光 🙂", true, 3*time.Second, 1000)
+	reply, err := s.Interact(t.Context(), p.sessionID, "晨光 🙂", true, 3*time.Second, 1000)
 	if err != nil || reply.TimedOut || !strings.Contains(reply.Output, "reply:晨光 🙂") || !strings.Contains(reply.Output, "stderr marker") {
 		t.Fatal(reply, err)
 	}
@@ -97,7 +97,7 @@ func TestWindowsNativeSession(t *testing.T) {
 	if err != nil || !result.CodeKnown || result.Code != 7 || result.Cause != nil {
 		t.Fatal(result, err)
 	}
-	page, err = s.ReadOutput(t.Context(), p.PID(), -6, nil, time.Second)
+	page, err = s.ReadOutput(t.Context(), p.sessionID, -6, nil, time.Second)
 	if err != nil || page.Exit == nil || page.Exit.Code != 7 || !strings.Contains(strings.Join(page.Lines, "\n"), "reply:晨光 🙂") {
 		t.Fatal(page, err)
 	}
@@ -105,7 +105,7 @@ func TestWindowsNativeSession(t *testing.T) {
 	if err != nil || len(list) != 0 {
 		t.Fatal(list, err)
 	}
-	ok, err := s.ForceTerminate(t.Context(), p.PID())
+	ok, err := s.ForceTerminate(t.Context(), p.sessionID)
 	if err != nil || ok {
 		t.Fatal(ok, err)
 	}
@@ -154,7 +154,7 @@ func TestWindowsNativeProcessTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(h)
-	ok, err := s.ForceTerminate(t.Context(), p.PID())
+	ok, err := s.ForceTerminate(t.Context(), p.sessionID)
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}

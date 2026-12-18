@@ -55,9 +55,12 @@ type Provider struct {
 	Generation string
 	Allowed    map[string]bool
 	Authorize  func(string, json.RawMessage) error
-	owned      ownership
-	progressMu sync.Mutex
-	progress   map[string]func(*mcp.ProgressNotificationParams)
+	// RetainedProcessIDs is supplied only by the local native session store.
+	// Its IDs are unique for this generation, even after cancellation or eviction.
+	RetainedProcessIDs func() map[int]bool
+	owned              ownership
+	progressMu         sync.Mutex
+	progress           map[string]func(*mcp.ProgressNotificationParams)
 }
 
 // catalog always reads the live upstream schemas; grants are immutable.
@@ -144,7 +147,7 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 			if (handleTool(q.Name) || q.Generation != "") && q.Generation != p.Generation {
 				return response{Error: "handle: missing or stale provider generation; obtain a new handle"}
 			}
-			leave, err := p.owned.enter(ctx, q.Name)
+			leave, err := p.owned.enterProvider(ctx, q.Name, p.RetainedProcessIDs != nil)
 			if err != nil {
 				return response{Error: "resource wait: " + err.Error()}
 			}
@@ -164,12 +167,15 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 			if creation(q.Name) {
 				prefix := handlePrefix(q.Name)
 				if err := p.owned.reserve(prefix); err != nil {
-					if q.Name != "start_search" {
+					switch {
+					case q.Name == "start_process" && p.RetainedProcessIDs != nil:
+						p.owned.pruneProcesses(p.RetainedProcessIDs)
+					case q.Name == "start_search":
+						if _, refreshErr := p.searchSnapshot(ctx); refreshErr != nil {
+							return response{Error: "resource capacity: search reconciliation unavailable: " + refreshErr.Error()}
+						}
+					default:
 						return response{Error: "resource capacity: " + err.Error()}
-					}
-					// Internal housekeeping, not a grant of list_searches to the caller.
-					if _, refreshErr := p.searchSnapshot(ctx); refreshErr != nil {
-						return response{Error: "resource capacity: search reconciliation unavailable: " + refreshErr.Error()}
 					}
 					if err := p.owned.reserve(prefix); err != nil {
 						return response{Error: "resource capacity: " + err.Error()}
@@ -197,7 +203,13 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 		r, err := p.Session.CallTool(ctx, params)
 		if err != nil || r == nil {
 			if p.Generation != "" && q.Name == "start_process" {
-				p.owned.markProcessUncertain()
+				if p.RetainedProcessIDs == nil {
+					p.owned.markProcessUncertain()
+				}
+				if err == nil {
+					err = errors.New("missing provider result")
+				}
+				return response{Error: "provider RPC: process creation outcome unknown; do not replay: " + err.Error()}
 			}
 			if err != nil {
 				return response{Error: "provider RPC: " + err.Error()}
@@ -214,7 +226,10 @@ func (p *Provider) handle(ctx context.Context, q request, progress func(*mcp.Pro
 			key, err := createdKey(q.Name, r)
 			if err != nil {
 				if q.Name == "start_process" {
-					p.owned.markProcessUncertain()
+					if p.RetainedProcessIDs == nil {
+						p.owned.markProcessUncertain()
+					}
+					return response{Error: "handle creation: process creation outcome unknown; do not replay: " + err.Error()}
 				}
 				return response{Error: "handle creation: " + err.Error()}
 			}

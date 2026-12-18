@@ -419,12 +419,17 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 			command = "[Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); [Console]::Write('>>> '); $line=[Console]::ReadLine(); [Console]::WriteLine('reply:'+$line); exit 7"
 			sleeper = "Start-Sleep -Seconds 30"
 		}
+		var osPID int
 		startProcess := func(command string, wait int) int {
 			t.Helper()
 			r := good(a, "start_process", "", map[string]any{"shell": shell, "command": command, "timeout_ms": wait})
 			var pid int
 			if _, e := fmt.Sscanf(txt(r), "Process started with PID %d", &pid); e != nil || pid <= 0 {
 				t.Fatal(txt(r), e)
+			}
+			_, suffix, ok := strings.Cut(txt(r), "OS PID: ")
+			if _, err := fmt.Sscanf(suffix, "%d", &osPID); !ok || err != nil || osPID <= 0 || pid == osPID {
+				t.Fatal("missing independent OS PID", txt(r))
 			}
 			if r.Meta["cloudpiercer/provider_generation"] != gen {
 				t.Fatal("missing process generation")
@@ -446,13 +451,53 @@ func testNativeDeviceRegistry(t *testing.T, host bool) {
 		if strings.Contains(txt(good(b, "list_sessions", "", map[string]any{})), fmt.Sprintf("PID: %d,", pid)) {
 			t.Fatal("foreign session visible")
 		}
-		if !strings.Contains(txt(good(a, "list_processes", "", map[string]any{})), fmt.Sprintf("PID: %d,", pid)) {
+		if !strings.Contains(txt(good(a, "list_processes", "", map[string]any{})), fmt.Sprintf("PID: %d,", osPID)) {
 			t.Fatal("OS process missing")
 		}
 		denied(b, "read_process_output", gen, key)
 		denied(b, "interact_with_process", gen, map[string]any{"pid": pid, "input": "foreign"})
 		denied(b, "force_terminate", gen, key)
 		denied(a, "read_process_output", "", key)
+		// Cancel only after the OS child has run. The other consumer must
+		// still start work and the original interactive shell must survive.
+		probe := "printf x >> launch-marker; sleep 12"
+		if runtime.GOOS == "windows" {
+			probe = "[IO.File]::AppendAllText((Join-Path (Get-Location) 'launch-marker'),'x'); Start-Sleep -Seconds 12"
+		}
+		startCtx, cancelStart := context.WithCancel(ctx)
+		defer cancelStart()
+		canceled := make(chan error, 1)
+		go func() {
+			_, e := b.CallTool(startCtx, &mcp.CallToolParams{Name: "call_device_tool", Arguments: map[string]any{"device_id": "native", "name": "start_process", "arguments": map[string]any{"shell": shell, "command": probe, "timeout_ms": 20000}}})
+			canceled <- e
+		}()
+		markerPath := filepath.Join(cwd, "launch-marker")
+		for deadline := time.Now().Add(8 * time.Second); ; {
+			if data, _ := os.ReadFile(markerPath); string(data) == "x" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("unacknowledged child never started")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		cancelStart()
+		select {
+		case e := <-canceled:
+			if !errors.Is(e, context.Canceled) {
+				t.Fatalf("expected canceled start: %v", e)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("cancellation did not return")
+		}
+		fresh := startProcess("echo independent", 3000)
+		if got := txt(good(a, "read_process_output", gen, map[string]any{"pid": fresh, "offset": -10})); !strings.Contains(got, "independent") {
+			t.Fatal(got)
+		}
+		denied(b, "read_process_output", gen, map[string]any{"pid": fresh})
+		if data, e := os.ReadFile(markerPath); e != nil || string(data) != "x" {
+			t.Fatal("unexpected launch count", string(data), e)
+		}
 		// Startup is asynchronous. Observe the original process (never
 		// replay start), retaining every page for the cwd/secret/prompt checks.
 		var initial strings.Builder

@@ -14,31 +14,47 @@ import (
 	"github.com/uichat-mira/cloudpiercer/internal/outputlog"
 )
 
-// Sessions binds native PIDs to the existing owner's handles. It is owned
+// Sessions binds terminal IDs to the existing owner's handles. It is owned
 // by the trusted host; the Device grant and consumer ownership stay outside.
 // The record collection alone decides when completed output is evicted.
 type Sessions struct {
-	mu    sync.Mutex
-	owner *localsession.Owner
-	byPID map[int]*Process
+	mu     sync.Mutex
+	owner  *localsession.Owner
+	byID   map[int]*Process
+	nextID int
 }
 
 var ErrNoSession = errors.New("no session found")
 
+// Device session IDs never alias an OS PID or another session within
+// this provider generation. Clients pass them in the existing pid field.
 func NewSessions() *Sessions {
-	return &Sessions{owner: localsession.New(), byPID: make(map[int]*Process)}
+	return &Sessions{owner: localsession.New(), byID: make(map[int]*Process), nextID: 1 << 32}
+}
+
+// RetainedIDs includes finished sessions whose output is still available.
+func (s *Sessions) RetainedIDs() map[int]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneLocked()
+	ids := make(map[int]bool, len(s.byID))
+	for id := range s.byID {
+		ids[id] = true
+	}
+	return ids
 }
 
 func (s *Sessions) pruneLocked() {
-	for pid, p := range s.byPID {
+	for pid, p := range s.byID {
 		if _, err := p.cursor.Snapshot(); errors.Is(err, outputlog.ErrClosed) {
-			delete(s.byPID, pid)
+			delete(s.byID, pid)
 		}
 	}
 }
 
 type Started struct {
 	PID           int
+	OSPID         int
 	Shell, Output string
 	Status        localsession.Status
 	WaitCapped    bool
@@ -55,18 +71,26 @@ func (s *Sessions) Launch(ctx context.Context, opt ShellOptions, timeout time.Du
 	}
 	s.mu.Lock()
 	s.pruneLocked()
-	if s.byPID == nil {
+	if s.byID == nil {
 		s.mu.Unlock()
 		_, stopErr := p.Stop(context.Background())
 		return Started{}, errors.Join(outputlog.ErrClosed, stopErr)
 	}
-	s.byPID[p.PID()] = p
+	s.registerLocked(p)
 	s.mu.Unlock()
 	return p.initial(ctx, timeout, outputlog.MaxWait)
 }
 
+// Called once per launch, before the cancellable initial observation.
+func (s *Sessions) registerLocked(p *Process) int {
+	p.sessionID = s.nextID
+	s.nextID++
+	s.byID[p.sessionID] = p
+	return p.sessionID
+}
+
 func (p *Process) initial(ctx context.Context, timeout, ceiling time.Duration) (Started, error) {
-	started := Started{PID: p.PID(), Shell: p.Shell()}
+	started := Started{PID: p.sessionID, OSPID: p.PID(), Shell: p.Shell()}
 	wait, cancel := context.WithTimeout(ctx, min(timeout, ceiling))
 	defer cancel()
 	tick := time.NewTicker(25 * time.Millisecond)
@@ -106,7 +130,7 @@ func (s *Sessions) Get(pid int) (*Process, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pruneLocked()
-	if p := s.byPID[pid]; p != nil {
+	if p := s.byID[pid]; p != nil {
 		return p, nil
 	}
 	return nil, ErrNoSession
@@ -203,7 +227,7 @@ type SessionInfo struct {
 func (s *Sessions) List() ([]SessionInfo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.byPID == nil {
+	if s.byID == nil {
 		return nil, outputlog.ErrClosed
 	}
 	s.pruneLocked()
@@ -212,7 +236,7 @@ func (s *Sessions) List() ([]SessionInfo, error) {
 		return nil, err
 	}
 	out := make([]SessionInfo, 0, len(active))
-	for pid, p := range s.byPID {
+	for pid, p := range s.byID {
 		if status, ok := active[p.handle]; ok {
 			out = append(out, SessionInfo{PID: pid, Status: status})
 		}
@@ -223,7 +247,7 @@ func (s *Sessions) List() ([]SessionInfo, error) {
 
 func (s *Sessions) Close(ctx context.Context) error {
 	s.mu.Lock()
-	s.byPID = nil
+	s.byID = nil
 	s.mu.Unlock()
 	return s.owner.Close(ctx)
 }
