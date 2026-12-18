@@ -7,7 +7,7 @@ import sys
 NEW_ROUTES = ("/install.sh", "/install.ps1", "/install.cjs", "/download", "/connect", "/self-host", "/pair/connection", "/pair/authorizations", "/pair/settings", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list", "/brand/cloudpiercer/copy.js", "/brand/cloudpiercer/mira-organization.png", "/brand/cloudpiercer/favicon.svg", "/brand/cloudpiercer/favicon.ico", "/brand/cloudpiercer/apple-touch-icon.png", "/brand/cloudpiercer/site.webmanifest", "/brand/cloudpiercer/icon-192.png",
               "/device/channels.json", "/device/install.sh", "/device/install.ps1",
               "/device/classic/install.sh", "/device/classic/install.ps1",
-              "/device/native/install.sh", "/device/native/install.ps1", "/go", "/api")
+              "/device/native/install.sh", "/device/native/install.ps1", "/go", "/api", "/pair/rename")
 BASE_ROUTES = {"/", "/mcp", "/device", "/pair/verify", "/auth/login",
                "/auth/callback", "/owner", "/pair/authorization/revoke"}
 
