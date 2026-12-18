@@ -21,10 +21,13 @@ func TestNamedDevices(t *testing.T) {
 	p.Section = "authorizations"
 	p.PATEnabled = true
 	p.HasBoundDevice = true
-	render(`name="device" value="device-A12345678"`, "书房 &lt;Mac&gt; · A12345678")
+	p.Authorizations = []Authorization{{Kind: "pat", Client: "Honor", Devices: []string{"device-A12345678", "device-B12345678"}}}
+	render(`name="scope" value="account"`, "今后配对", "书房 &lt;Mac&gt; · A12345678", "书房 &lt;Mac&gt; · B12345678")
 	p.View = "oauth-consent"
 	p.ConsentDevices = []string{"device-B12345678"}
 	render(`name="device" value="device-B12345678"`, "书房 &lt;Mac&gt; · B12345678")
+	p.AccountWide = true
+	render(`name="scope" value="account"`, "今后配对", "书房 &lt;Mac&gt; · B12345678")
 }
 
 func TestRenderPreservesDeviceList(t *testing.T) {
