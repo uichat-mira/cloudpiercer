@@ -6,6 +6,7 @@
       <h1>穿云 <em>Go</em></h1>
       <h2>一个智能体，连接三大系统。</h2>
       <p>在 Mac 上改代码，在 Windows 上跑测试，在 Linux 上查日志。每台电脑只需一条安装命令，无需预装 Node.js、npm 或 Desktop Commander。</p>
+      <p>安装后，在终端输入 <code>cloudpiercer</code> 打开交互菜单，查看连接状态、运行时长和内存占用。<a class="go-link" href="/api">查看命令 →</a></p>
       <div class="hero__cta"><a class="btn btn-primary" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost" href="/connect">连接方法 →</a></div>
     </section>
     <section class="go-platforms">
@@ -22,7 +23,7 @@
       </table>
       <details>
         <summary>这些数字是怎么测的？</summary>
-        <p>安装包为 v0.1.0-rc.4 的 ZIP 文件。每轮重启客户端，通过本机 MCP 读取 29 字节文件后，记录主进程内存，三轮取中位数。macOS 和 Linux 记录 RSS，Windows 记录工作集。不同系统的统计方式有差异。</p>
+        <p>表中数据来自 v0.1.0-rc.4，安装包大小按 ZIP 文件计算。每轮重启客户端，通过本机 MCP 读取 29 字节文件后，记录主进程内存，三轮取中位数。macOS 和 Linux 记录 RSS，Windows 记录工作集。不同系统的统计方式有差异。</p>
       </details>
     </section>
   </div>
@@ -91,9 +92,9 @@
         <tr><th scope="row">专用 PDF 写入工具</th><td>不提供</td><td>支持</td></tr>
       </tbody>
     </table>
-    <details><summary>查看工具数量与经典版独有的 6 个工具</summary>
-      <p>两版均有 12 项文件与搜索工具。开放主机执行后，Go 版最多 18 项，经典版最多 24 项。</p>
-      <p><code>kill_process</code>、<code>get_config</code>、<code>set_config_value</code>、<code>get_usage_stats</code>、<code>get_recent_tool_calls</code>、<code>write_pdf</code></p>
+    <details><summary>查看工具数量与经典版独有的 5 个工具</summary>
+      <p>两版均有 12 项文件与搜索工具。开放主机执行后，Go 版最多 19 项（含 <code>kill_process</code>），经典版最多 24 项。</p>
+      <p><code>get_config</code>、<code>set_config_value</code>、<code>get_usage_stats</code>、<code>get_recent_tool_calls</code>、<code>write_pdf</code></p>
     </details>
   </section>
   <section class="go-block go-choice">

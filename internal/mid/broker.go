@@ -94,6 +94,8 @@ type codeRecord struct {
 // fresh, independently constrained consumer identity per approval, never
 // impersonating a MID terminal. The handler must enforce live revocation.
 type DelegationPolicy struct {
+	AccountWide bool
+
 	Devices  func(subject string) []string
 	Handler  func(subject string, devices []string) http.Handler
 	Snapshot func(subject string, devices []string) map[string][32]byte
@@ -391,8 +393,9 @@ func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
 		labels = b.DevicesForDisplay(p.login.Subject)
 	}
 	webui.Render(w, http.StatusOK, webui.Page{
-		Devices: labels,
-		View:    "oauth-consent", Title: "连接授权", Hosted: true,
+		AccountWide: b.policy.AccountWide,
+		Devices:     labels,
+		View:        "oauth-consent", Title: "连接授权", Hosted: true,
 		ConsentProof: proof, ConsentFlow: flowID, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
 		ConsentSubject: p.login.Subject, ConsentDevices: p.devices,
 	})
@@ -440,7 +443,11 @@ func (b *Broker) redirect(w http.ResponseWriter, r *http.Request, a authorizatio
 func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	f, ok := formWithRepeated(w, r, "device")
 	allow := f.Get("decision") == "allow"
-	if !ok || (allow && (len(f) != 4 || len(f["device"]) == 0)) ||
+	validScope := len(f["device"]) > 0
+	if b.policy.AccountWide {
+		validScope = f.Get("scope") == "account"
+	}
+	if !ok || (allow && (len(f) != 4 || !validScope)) ||
 		(!allow && (len(f) != 3 || f.Get("decision") != "deny")) ||
 		!challengePattern.MatchString(f.Get("flow")) || !challengePattern.MatchString(f.Get("proof")) {
 		consentError(w, "consent_form_invalid")
@@ -488,6 +495,9 @@ func (b *Broker) approve(w http.ResponseWriter, r *http.Request) {
 	}
 	available := b.policy.Devices(p.login.Subject)
 	devices := append([]string(nil), f["device"]...)
+	if b.policy.AccountWide {
+		devices = p.devices
+	}
 	slices.Sort(devices)
 	if len(devices) == 0 || len(slices.Compact(append([]string(nil), devices...))) != len(devices) ||
 		!slices.Equal(available, p.devices) {

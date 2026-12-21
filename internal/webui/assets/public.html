@@ -22,8 +22,13 @@
     <div class="download-install">
       {{if and .Edition (eq .Edition.Channel "native")}}<p>独立客户端，无需安装 Node.js、npm 或 Desktop Commander。</p>{{else}}
       <p>前置条件：<a href="https://nodejs.org/">Node.js 22.12+（含 npm）</a>。安装程序会拉取固定的 Desktop Commander 0.3.5，无需 Docker。</p>{{end}}
-      {{template "install-commands" .}}
-      <p>选择服务地址和授权目录，在网页确认配对短码。完成后客户端以当前用户身份常驻。</p>
+      {{if .Edition}}
+      <div class="code"><div class="code__head"><span class="code__title">macOS / Linux · Terminal</span><button class="btn btn-ghost btn-sm" type="button" data-copy-target="short-install-unix">复制</button></div><pre><code id="short-install-unix">curl -fsSL https://cp.tomz.io{{if eq .Edition.Channel "classic"}}/classic{{end}} | sh</code></pre></div>
+      <div class="code"><div class="code__head"><span class="code__title">Windows · PowerShell</span><button class="btn btn-ghost btn-sm" type="button" data-copy-target="short-install-windows">复制</button></div><pre><code id="short-install-windows">irm https://cp.tomz.io{{if eq .Edition.Channel "classic"}}/classic{{end}}/ps | iex</code></pre></div>
+      <span class="meta" data-copy-status role="status"></span>
+      <details class="download-requirements"><summary>完整安装地址</summary>{{template "install-commands" .}}</details>
+      {{else}}{{template "install-commands" .}}{{end}}
+      <p>确认服务地址和授权范围，在网页确认配对短码。完成后客户端以当前用户身份常驻。</p>
     </div>
     {{with .Edition}}
     <details class="download-requirements"><summary>离线安装 · ZIP 与 SHA-256</summary>

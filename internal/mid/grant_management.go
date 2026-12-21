@@ -29,11 +29,15 @@ func (b *Broker) Authorizations(subject string) []Authorization {
 		if g.login.Subject != subject || g.access == ([32]byte{}) {
 			continue
 		}
-		devices := make([]string, 0, len(g.pins))
-		for id := range g.pins {
-			devices = append(devices, id)
+		var devices []string
+		if b.policy.AccountWide {
+			devices = b.policy.Devices(subject)
+		} else {
+			for id := range g.pins {
+				devices = append(devices, id)
+			}
+			slices.Sort(devices)
 		}
-		slices.Sort(devices)
 		status := "issued"
 		if g.refreshPending {
 			status = "reauthorize"

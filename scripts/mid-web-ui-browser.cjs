@@ -175,11 +175,12 @@ const [origin, issuer, code, out] = process.argv.slice(2);
       if(account==="browser-owner"){
         // Prove the real browser management path is local after login.
         assert.equal((await context.request.post(issuer+"/fixture/down")).status(),204);
-        // One selected device out of two, no hidden expansion.
+        // Account scope includes both online and offline devices.
         await page.getByRole("button",{name:"创建令牌",exact:true}).click();
         await page.getByLabel("名称",{exact:true}).fill("Browser fixture PAT");
         await page.getByLabel("有效期",{exact:true}).selectOption("30");
-        await page.locator('#create-pat input[name=device][value="fixture-online"]').check();
+        assert.equal(await page.locator('#create-pat input[name=device]').count(),0);
+        assert.equal(await page.locator('#create-pat input[name=scope]').inputValue(),"account");
         await page.screenshot({path:out+"/hosted-pat-create-"+width+".png"});
         await page.getByRole("button",{name:"签发令牌",exact:true}).click();
         await page.getByRole("heading",{name:"个人访问令牌已签发",exact:true}).waitFor();
@@ -199,7 +200,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         const entries=await ledger.json();
         assert.equal(entries.length,1);
         assert.equal(entries[0].Kind,"pat");
-        assert.deepEqual(entries[0].Devices,["fixture-online"]);
+        assert.deepEqual(entries[0].Devices,["fixture-offline","fixture-online"]);
         assert.equal(JSON.stringify(entries).includes(auth),false);
         assert.equal((await page.content()).includes(auth),false);
         await checkLayout();
@@ -230,7 +231,7 @@ const [origin, issuer, code, out] = process.argv.slice(2);
         const replacement=await (await context.request.get(origin+"/pair/authorization/list")).json();
         assert.equal(replacement.length,1);
         assert.notEqual(replacement[0].ID,entries[0].ID);
-        assert.deepEqual(replacement[0].Devices,["fixture-online"]);
+        assert.deepEqual(replacement[0].Devices,["fixture-offline","fixture-online"]);
         assert.equal((await context.request.post(origin+"/pair/pat/create",{headers:{Origin:origin},form:{name:"foreign fixture",days:"30",device:"not-owned"}})).status(),400);
         await page.locator("[data-auth-kind=pat]").click();
         await page.getByRole("button",{name:"确认撤销授权",exact:true}).click();

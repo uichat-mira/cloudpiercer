@@ -522,6 +522,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		// route with the same verified browser identity as device management.
 		pin := sha256.Sum256([]byte("synthetic approved resource"))
 		policy := mid.DelegationPolicy{
+			AccountWide: true,
 			Devices: func(s string) []string {
 				if s == "account-owner" {
 					return []string{"win"}
@@ -594,7 +595,7 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 			if show.Code != 200 || len(proof) != 2 {
 				t.Fatal("consent page unavailable", show.Code)
 			}
-			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "proof": {proof[1]}, "decision": {"allow"}, "device": {"win"}}, consent, false)
+			approval := request("POST", "/oauth/consent", url.Values{"flow": {strings.TrimPrefix(consent.Name, "__Host-cloudpiercer-consent-")}, "proof": {proof[1]}, "decision": {"allow"}, "scope": {"account"}}, consent, false)
 			loc, e = url.Parse(strings.TrimPrefix(approval.Header().Get("Refresh"), "0; url="))
 			if e != nil || approval.Code != 200 || approval.Header().Get("Location") != "" || loc.Query().Get("code") == "" {
 				t.Fatal("consent", approval.Code, e)
@@ -653,7 +654,11 @@ func testMIDPairManagementSession(t *testing.T, owned bool) {
 		t.Fatal("valid local session lost access during upstream failure", w.Code)
 	}
 	if owned {
-		create := url.Values{"name": {"local fixture"}, "days": {"0"}, "device": {"win"}}
+		stale := url.Values{"name": {"old form"}, "days": {"0"}, "device": {"win"}}
+		if w = request("POST", "/pair/pat/create", stale, cookie, false); w.Code != 400 {
+			t.Fatal("accepted stale device-scoped PAT form")
+		}
+		create := url.Values{"name": {"local fixture"}, "days": {"0"}, "scope": {"account"}}
 		if w = request("POST", "/pair/pat/create", create, cookie, false); w.Code != 200 || !strings.Contains(w.Body.String(), "cp_pat_") {
 			t.Fatal("PAT creation depends on upstream identity", w.Code)
 		}

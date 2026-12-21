@@ -455,6 +455,9 @@ func TestGoOverview(t *testing.T) {
 		}
 	}
 	body := get("GET", "/go", 200)
+	if !strings.Contains(body, "交互菜单") || !strings.Contains(body, "<code>cloudpiercer</code>") {
+		t.Error("missing terminal menu intro")
+	}
 	for _, row := range []string{
 		"Apple 芯片</small></th><td>12.04</td><td>21.53</td>",
 		"Intel</small></th><td>12.79</td><td>未实测</td>",
@@ -489,7 +492,7 @@ func TestPublicAPIReference(t *testing.T) {
 			continue
 		}
 		body := w.Body.String()
-		for _, fragment := range []string{"./cloudpiercer login", `.\cloudpiercer.exe login`} {
+		for _, fragment := range []string{`id="cli-menu">cloudpiercer</code>`, `data-copy-target="cli-menu"`, "方向键", "./cloudpiercer login", `.\cloudpiercer.exe login`} {
 			if !strings.Contains(body, fragment) {
 				t.Errorf("missing first-run syntax %q", fragment)
 			}
