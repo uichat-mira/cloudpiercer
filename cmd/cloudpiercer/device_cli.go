@@ -93,7 +93,7 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	dir := f.String("dir", "", "absolute installation directory (default: user configuration/Cloudpiercer)")
 	var server, scope string
 	if command == "login" {
-		f.StringVar(&server, "server", "", "first install: HTTPS server")
+		f.StringVar(&server, "server", "", "HTTPS server (must match an existing pairing)")
 		f.StringVar(&scope, "workspace", "", "first install: restrict file access to one directory")
 	}
 	if err := f.Parse(args); err != nil {
@@ -125,8 +125,8 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	} else if err != nil {
 		return err
 	}
-	if server != "" || scope != "" {
-		return errors.New("server and workspace options apply only on first install")
+	if scope != "" {
+		return errors.New("workspace applies only on first install")
 	}
 	config, err := nativeCLIConfig(root)
 	if err != nil {
@@ -139,6 +139,9 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	meta, err := loadPaired(pair)
 	if err != nil {
 		return err
+	}
+	if server != "" && server != meta.Origin {
+		return fmt.Errorf("already paired with %s; cannot switch to %s. Use login -dir with a new absolute directory for a separate installation", meta.Origin, server)
 	}
 	run := func(action string, extra ...string) error {
 		return deviceService(ctx, append([]string{action, "-paired-dir", pair}, extra...))

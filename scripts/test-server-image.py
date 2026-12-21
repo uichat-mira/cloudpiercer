@@ -112,7 +112,19 @@ def ready(port):
 def test(args, local=False):
     with tempfile.TemporaryDirectory(prefix="cloudpiercer-image-") as d:
         cfg = Path(d).resolve()
-        fixture(cfg)
+        if local:
+            base = cfg / "community"
+            init = ["bash", str(ROOT / "scripts/init-community.sh"), HOST, str(base),
+                    "ghcr.io/uichat-mira/cloudpiercer@sha256:" + "a" * 64]
+            run(*init)
+            settings = dict(line.split("=", 1) for line in (base / "operator.env").read_text().splitlines())
+            cfg = base / "config"
+            assert settings["CP_CONFIG_DIR"] == str(cfg)
+            assert settings["CP_PUBLIC_HOST"] == HOST
+            assert not (cfg / "root.key").exists()
+            assert (base / "root.key").stat().st_mode & 0o077 == 0
+        else:
+            fixture(cfg)
         port, work = random_port(), random_port()
         while port == work:
             work = random_port()
@@ -122,9 +134,9 @@ def test(args, local=False):
                    CP_HTTP_PORT=str(port), CP_WORK_PORT=str(work),
                    CP_AUTH_FLAG="-mid-config", CP_AUTH_FILE="mid.json")
         if local:
-            env.update(CP_AUTH_FLAG="-identity",CP_AUTH_FILE="local")
-            for name in ("mid.json","jwks.json","registration-secret"):
-                (cfg/name).unlink(missing_ok=True)
+            # Use the actual CI image, never the placeholder digest in the fixture.
+            settings.pop("CP_IMAGE")
+            env.update(settings)
         assert os.getuid() != 0, "fixture requires nonroot user"
         compose = ["docker","compose","-p","cp-image-"+secrets.token_hex(5),
                    "-f",str(ROOT/"deploy/compose.yml")]
@@ -179,6 +191,9 @@ def test(args, local=False):
                     if attempt==0:
                         bootstrap=(cfg/"state/owner/owner-bootstrap").read_bytes()
                         stop()
+                        before = {p: p.read_bytes() for p in base.rglob("*") if p.is_file()}
+                        assert subprocess.run(init, stderr=subprocess.DEVNULL).returncode != 0
+                        assert all(p.read_bytes() == data for p, data in before.items())
                         start()
                 assert bootstrap==(cfg/"state/owner/owner-bootstrap").read_bytes()
                 print("LOCAL_RECREATE_OK: no MID configuration, same owner and local login")

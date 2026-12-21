@@ -1,7 +1,8 @@
+{{define "compose-command"}}docker compose {{if .Local}}-p cloudpiercer-ce --env-file /absolute/path/to/config/operator.env{{else}}--env-file operator.env{{end}} -f deploy/compose.yml{{end}}
 {{define "self-host"}}
 <main class="pub"><section class="self-host-page" id="self-host">
 <header class="public-page-head"><h1>私有化部署</h1><p>在自己的服务器上运行穿云，自主管理设备与访问权限。</p></header>
-<div class="self-host-intro"><div><h2>独立实例</h2><p>服务端运行在你的 Linux 服务器上，设备主动连接，智能体通过标准 MCP 接入。{{if .Local}}本实例使用本地账号。{{else}}独立 Registry 模式无需 Mira ID。{{end}}</p><div class="cp-actions"><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/deploy/compose.yml">Compose 配置 {{template "i-arrowRight"}}</a><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/server-image.md">完整部署文档 {{template "i-arrowRight"}}</a></div></div>
+<div class="self-host-intro"><div><h2>独立实例</h2><p>服务端运行在你的 Linux 服务器上，设备主动连接，智能体通过标准 MCP 接入。{{if .Local}}本实例使用本地账号。{{else}}独立 Registry 模式无需 Mira ID。{{end}}</p><div class="cp-actions"><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/deploy/compose.yml">Compose 配置 {{template "i-arrowRight"}}</a><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/{{if .Local}}community{{else}}server-image{{end}}.md">完整部署文档 {{template "i-arrowRight"}}</a></div></div>
 <svg viewBox="0 0 420 178" class="self-host-art" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="智能体通过 HTTPS MCP 访问独立穿云服务器，客户端通过出站连接接入服务器">
 <rect x="12" y="50" width="100" height="64" rx="10" class="guide-node"/><path d="M42 61h40v24H65l-9 8v-8H42zM51 70h22m-22 7h12"/><text x="62" y="135" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">智能体</text>
 <path d="M112 82h46m-7-5 7 5-7 5" class="guide-trace"/>
@@ -10,18 +11,21 @@
 <rect x="308" y="50" width="100" height="64" rx="10" class="guide-node"/><rect x="327" y="60" width="62" height="36" rx="3"/><path d="M358 96v8m-12 0h24"/><text x="358" y="135" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">你的电脑</text>
 </svg></div>
 <div class="self-host-steps">
-<section><h2><span class="guide-number">01</span> 准备服务器</h2><p>Linux AMD64、Docker Engine 与 Docker Compose，配置可访问的 HTTPS 域名及反向代理。服务端镜像不需要 Node.js 或 Desktop Commander。</p></section>
-<section><h2><span class="guide-number">02</span> 准备实例配置</h2><p>使用实际验证过的 GHCR 镜像摘要、服务账号、TLS 与设备签发配置。独立实例使用 Registry，Mira 托管实例使用 MID 配置。现有 Compose 合同要求预先准备配置和私有状态目录，并非全新实例初始化器。</p>
+<section><h2><span class="guide-number">01</span> 准备服务器</h2><p>Linux AMD64、Docker Engine 与 Docker Compose，配置可访问的 HTTPS 域名及反向代理。{{if not .Local}}服务端镜像不需要 Node.js 或 Desktop Commander。{{end}}</p></section>
+{{if .Local}}<section><h2><span class="guide-number">02</span> 初始化社区实例</h2>
+<p>在仓库根目录以服务账号运行。将示例域名、全新配置目录和已验证的镜像摘要替换为实际值。请将生成的根私钥离线保存。</p>
+<div class="code"><div class="code__head"><span class="code__title">Bash</span><button type="button" class="btn btn-ghost btn-sm" data-copy-target="self-host-init">复制</button></div><pre><code id="self-host-init">bash scripts/init-community.sh your-server.example /absolute/path/to/config ghcr.io/uichat-mira/cloudpiercer@sha256:YOUR_VERIFIED_DIGEST</code></pre></div></section>
+{{else}}<section><h2><span class="guide-number">02</span> 准备实例配置</h2><p>使用实际验证过的 GHCR 镜像摘要、服务账号、TLS 与设备签发配置。独立实例使用 Registry，Mira 托管实例使用 MID 配置。现有 Compose 合同要求预先准备配置和私有状态目录，并非全新实例初始化器。</p>
 <div class="code"><div class="code__head"><span class="code__title">operator.env · 示例字段</span><button class="btn btn-ghost btn-sm" type="button" data-copy-target="self-host-env">复制</button></div><pre><code id="self-host-env">CP_IMAGE=ghcr.io/uichat-mira/cloudpiercer@sha256:YOUR_VERIFIED_DIGEST
 CP_UID=YOUR_SERVICE_UID
 CP_GID=YOUR_SERVICE_GID
 CP_CONFIG_DIR=/absolute/path/to/config
 CP_PUBLIC_HOST=your-server.example
 CP_AUTH_FLAG=-registry
-CP_AUTH_FILE=registry.json</code></pre></div><p class="meta">请替换示例值，并按部署文档准备证书、pairing.json、registry.json 与 state 目录。</p><a class="text-link" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/multi-device-registry.md">独立 Registry 配置说明</a></section>
-<section><h2><span class="guide-number">03</span> 启动服务</h2><p>在已准备的实例目录中，使用仓库提供的 deploy/compose.yml。命令保留现有配置与状态。</p><div class="code"><div class="code__head"><span class="code__title">Docker Compose</span><button type="button" class="btn btn-ghost btn-sm" data-copy-target="self-host-command">复制</button></div><pre><code id="self-host-command">docker compose --env-file operator.env -f deploy/compose.yml config --quiet
-docker compose --env-file operator.env -f deploy/compose.yml pull
-docker compose --env-file operator.env -f deploy/compose.yml up -d --no-build
-docker compose --env-file operator.env -f deploy/compose.yml ps</code></pre></div><p>将 HTTPS 反向代理指向本机 18444 端口，并保持设备连接与 MCP 路由可达。</p><p class="meta" role="status" data-copy-status></p></section>
-<section><h2><span class="guide-number">04</span> 连接设备与智能体</h2><p>安装客户端，使用自己的实例地址完成配对，再配置智能体的 MCP 接入地址与可用凭据。</p><div class="cp-actions"><a class="btn btn-primary" href="/connect">连接方法</a><a class="btn btn-ghost" href="/download">下载客户端</a></div></section>
+CP_AUTH_FILE=registry.json</code></pre></div><p class="meta">请替换示例值，并按部署文档准备证书、pairing.json、registry.json 与 state 目录。</p><a class="text-link" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/multi-device-registry.md">独立 Registry 配置说明</a></section>{{end}}
+<section><h2><span class="guide-number">03</span> 启动服务</h2><p>在已准备的实例目录中，使用仓库提供的 deploy/compose.yml。命令保留现有配置与状态。</p><div class="code"><div class="code__head"><span class="code__title">Docker Compose</span><button type="button" class="btn btn-ghost btn-sm" data-copy-target="self-host-command">复制</button></div><pre><code id="self-host-command">{{template "compose-command" .}} config --quiet
+{{template "compose-command" .}} pull
+{{template "compose-command" .}} up -d --no-build
+{{template "compose-command" .}} ps</code></pre></div><p>将 HTTPS 反向代理指向本机 18444 端口，并保持设备连接与 MCP 路由可达。</p><p class="meta" role="status" data-copy-status></p></section>
+<section><h2><span class="guide-number">04</span> 连接设备与智能体</h2><p>{{if .Local}}在 /owner 使用 config/state/owner/owner-bootstrap 初始化管理员并创建个人账号。{{end}}安装客户端，使用自己的实例地址完成配对，再配置智能体的 MCP 接入地址与可用凭据。</p><div class="cp-actions"><a class="btn btn-primary" href="/connect">连接方法</a><a class="btn btn-ghost" href="/download">下载客户端</a></div></section>
 </div></section></main>{{end}}

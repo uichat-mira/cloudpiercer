@@ -21,7 +21,7 @@
     </details>
       <div class="api-row">
         <div><h3>安装与配对</h3><p>已有配对会复用原设备身份。一键安装时已自动执行此步骤。</p></div>
-        <div class="api-command"><code id="cli-login">cloudpiercer login</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制安装与配对命令" data-copy-target="cli-login">复制</button></div>
+        <div class="api-command"><code id="cli-login">cloudpiercer login{{if .Local}} -server {{.Origin}}{{end}}</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制安装与配对命令" data-copy-target="cli-login">复制</button></div>
       </div>
       <div class="api-row">
         <div><h3>启动服务</h3><p>让已配对的电脑重新上线。</p></div>
@@ -57,7 +57,8 @@
         <div><h3>卸载常驻服务</h3><p>保留命令行程序和配对信息。撤销访问请前往设备管理。</p></div>
         <div class="api-command"><code id="cli-uninstall">cloudpiercer uninstall</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制卸载常驻服务命令" data-copy-target="cli-uninstall">复制</button></div>
       </div>
-    <p>手动解压后，首次配对请在解压目录运行 <code>./cloudpiercer login</code>（macOS / Linux）或 <code>.\cloudpiercer.exe login</code>（Windows PowerShell）。</p><p>要指定安装目录，请在命令末尾加上 <code>-dir "绝对路径"</code>。后续管理时使用该目录下的程序，并传入相同的 <code>-dir</code> 参数。</p>
+    {{if .Local}}<p>已配对其他实例时，先运行 <code>cloudpiercer status</code> 核对地址。要同时使用两个实例，请解压穿云 Go 并为新实例指定独立目录，保留原配对。</p>{{end}}
+    <p>手动解压后，首次配对请在解压目录运行 <code>./cloudpiercer login{{if .Local}} -server {{.Origin}}{{end}}</code>（macOS / Linux）或 <code>.\cloudpiercer.exe login{{if .Local}} -server {{.Origin}}{{end}}</code>（Windows PowerShell）。</p><p>要指定安装目录，请在命令末尾加上 <code>-dir "绝对路径"</code>。后续管理时使用该目录下的程序，并传入相同的 <code>-dir</code> 参数。</p>
   </details>
   <div role="status" data-copy-status class="api-feedback"></div>
 </section></main>

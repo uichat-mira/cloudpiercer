@@ -309,7 +309,7 @@ func testNativeService(t *testing.T, secondary bool) {
 	}
 	wait(true)
 	if standalone {
-		if err := run("login"); err != nil {
+		if err := run("login", "-server", "https://127.0.0.1:1"); err != nil {
 			t.Fatal(err)
 		}
 		if profile {

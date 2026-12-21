@@ -13,8 +13,8 @@ import (
 const deviceMirror = ""
 
 type edition struct {
-	Channel, Tag, Revision, Command string
-	Downloads                       []devicerelease.Download
+	Channel, Tag, Revision, Command, Server string
+	Downloads                               []devicerelease.Download
 }
 
 func (e edition) HasAndroid() bool {
@@ -41,7 +41,7 @@ func publishedDevices() *devicerelease.Catalog {
 	return c
 }
 
-func registerDevices(mux *http.ServeMux, c *devicerelease.Catalog, mirror string) []edition {
+func registerDevices(mux *http.ServeMux, c *devicerelease.Catalog, mirror string, public Page) map[string]*edition {
 	if c == nil {
 		return nil
 	}
@@ -52,11 +52,17 @@ func registerDevices(mux *http.ServeMux, c *devicerelease.Catalog, mirror string
 			json.NewEncoder(w).Encode(c)
 		}
 	})
-	var editions []edition
+	editions := make(map[string]*edition)
 	for _, channel := range []string{"classic", "native"} {
+		if public.Local && channel == "classic" {
+			continue
+		}
 		e := edition{Channel: channel, Tag: c.Tag, Revision: c.Revision, Command: "device-setup"}
 		if channel == "native" {
 			e.Command = "login"
+			if public.Local {
+				e.Server = public.Origin
+			}
 		}
 		for _, a := range c.Archives {
 			if a.Channel != channel {
@@ -68,7 +74,7 @@ func registerDevices(mux *http.ServeMux, c *devicerelease.Catalog, mirror string
 			}
 			e.Downloads = append(e.Downloads, d)
 		}
-		editions = append(editions, e)
+		editions[channel] = &e
 		for _, ext := range []string{"sh", "ps1"} {
 			file := "channel." + ext
 			t := template.Must(template.ParseFS(assets, "assets/"+file))
@@ -88,7 +94,10 @@ func registerDevices(mux *http.ServeMux, c *devicerelease.Catalog, mirror string
 				}
 			}
 			mux.HandleFunc("GET /device/"+channel+"/install."+ext, handler)
-			if channel == "classic" {
+			if public.Local {
+				mux.HandleFunc("GET /install."+ext, handler)
+			}
+			if public.Local || channel == "classic" {
 				mux.HandleFunc("GET /device/install."+ext, handler)
 			}
 		}

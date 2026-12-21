@@ -8,12 +8,13 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
-	"github.com/uichat-mira/cloudpiercer/internal/localaccount"
 	"html/template"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/uichat-mira/cloudpiercer/internal/devicerelease"
+	"github.com/uichat-mira/cloudpiercer/internal/localaccount"
 )
 
 //go:embed assets/*
@@ -60,7 +61,7 @@ type Page struct {
 	SignedIn                                                                  bool
 	PATEnabled, DelegationEnabled, HasBoundDevice                             bool
 	Authorizations                                                            []Authorization
-	View, Section, Title, Message, Back, Endpoint, AuthOrigin                 string
+	View, Section, Title, Message, Back, Endpoint, AuthOrigin, Origin         string
 	Hosted, Managed, OwnerEnabled                                             bool
 	OwnerNotice, OwnerSecret, OwnerAppID, OwnerOrigin                         string
 	Code, Device, Fingerprint, Error                                          string
@@ -108,7 +109,7 @@ func Register(mux *http.ServeMux, public Page, session func(*http.Request) strin
 }
 
 func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request) string, c *devicerelease.Catalog, mirror string) {
-	editions := registerDevices(mux, c, mirror)
+	editions := registerDevices(mux, c, mirror, public)
 	mux.HandleFunc("/download", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -125,18 +126,15 @@ func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request)
 			http.NotFound(w, r)
 			return
 		}
-		switch params.Get("channel") {
-		case "", "classic":
-			if len(editions) > 0 {
-				data.Edition = &editions[0]
+		channel := params.Get("channel")
+		if channel == "" {
+			channel = "classic"
+			if public.Local {
+				channel = "native"
 			}
-		case "native":
-			if len(editions) == 0 {
-				http.NotFound(w, r)
-				return
-			}
-			data.Edition = &editions[1]
-		default:
+		}
+		data.Edition = editions[channel]
+		if data.Edition == nil && (public.Local || channel != "classic") {
 			http.NotFound(w, r)
 			return
 		}
@@ -157,8 +155,8 @@ func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request)
 				data.SignedIn = data.Account != ""
 			}
 			data.View, data.Title = view, title
-			if view == "guide" && len(editions) > 1 {
-				data.Edition = &editions[1]
+			if view == "guide" {
+				data.Edition = editions["native"]
 			}
 			Render(w, http.StatusOK, data)
 		})
@@ -166,7 +164,11 @@ func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request)
 	publicPage("/connect", "guide", "连接方法")
 	publicPage("/self-host", "self-host", "私有化部署")
 	publicPage("/api", "api", "API · 命令行")
-	publicPage("/go", "go", "穿云 Go 与经典版对比")
+	if public.Local {
+		publicPage("/go", "go", "穿云 Go")
+	} else {
+		publicPage("/go", "go", "穿云 Go 与经典版对比")
+	}
 
 	for _, asset := range []struct{ path, file, contentType string }{
 		{IconPath, "cloudpiercer-icon-512.png", "image/png"},
@@ -183,6 +185,9 @@ func registerPublic(mux *http.ServeMux, public Page, session func(*http.Request)
 		{"/brand/cloudpiercer/theme.css", "theme.css", "text/css; charset=utf-8"},
 		{"/brand/cloudpiercer/copy.js", "copy.js", "text/javascript; charset=utf-8"},
 	} {
+		if public.Local && strings.HasPrefix(asset.path, "/install.") {
+			continue
+		}
 		content, err := assets.ReadFile("assets/" + asset.file)
 		if err != nil {
 			panic(err)

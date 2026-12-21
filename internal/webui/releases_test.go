@@ -182,3 +182,42 @@ func TestAndroidCatalog(t *testing.T) {
 		t.Fatal("incomplete Android release accepted")
 	}
 }
+
+func TestCommunityInstall(t *testing.T) {
+	const origin = "https://ce.example"
+	mux := http.NewServeMux()
+	registerPublic(mux, Page{Local: true, Origin: origin}, nil, testCatalog(t), "")
+	check := func(path string, status int, wants ...string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "https://untrusted.example"+path, nil))
+		if w.Code != status {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		body := w.Body.String()
+		for _, bad := range []string{"untrusted.example", "cloud-piercer.tomzlab.cn", "cp.tomz.io", "Desktop Commander", "经典版", "Classic", "Mira ID", "Node.js", "-registry"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s leaked %s", path, bad)
+			}
+		}
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %s", path, want)
+			}
+		}
+	}
+	for _, path := range []string{"/download", "/download?channel=native", "/connect"} {
+		check(path, 200, "curl -fsSL "+origin+"/install.sh | sh", "irm "+origin+"/install.ps1 | iex")
+	}
+	check("/api", 200, "cloudpiercer login -server "+origin, "cloudpiercer.exe login -server "+origin)
+	check("/go", 200, "穿云 Go")
+	check("/self-host", 200, "init-community.sh", "/absolute/path/to/config/operator.env")
+	for _, prefix := range []string{"/", "/device/", "/device/native/"} {
+		for _, ext := range []string{"sh", "ps1"} {
+			check(prefix+"install."+ext, 200, "login -server '"+origin+"'", "SHA-256 mismatch", "Revision mismatch")
+		}
+	}
+	for _, path := range []string{"/install.cjs", "/device/classic/install.sh", "/device/classic/install.ps1", "/download?channel=classic"} {
+		check(path, 404)
+	}
+}

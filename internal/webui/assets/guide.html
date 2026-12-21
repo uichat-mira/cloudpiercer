@@ -23,9 +23,11 @@
       </svg>
       <div class="guide-copy">
         <h2>安装并启动客户端</h2>
+        {{if .Local}}<p>客户端将连接 <strong>{{.Origin}}</strong>。确认文件访问范围，按需授权主机命令。已连接其他实例时，请<a href="/api">使用独立目录</a>。</p>
+        <a class="btn btn-primary btn-sm" href="/download">下载穿云 Go</a>{{else}}
         <p>穿云 Go 无需 Node.js。首次安装默认连接穿云官方服务器。确认授权后，文件工具可访问当前系统用户有权访问的目录。主机命令执行单独授权。</p>
         <p>使用经典版？请先安装 Node.js 22.12+ 和 npm，再到经典版下载页复制安装命令。</p>
-        <div class="cp-actions"><a class="btn btn-primary btn-sm" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost btn-sm" href="/download">下载经典版</a></div>
+        <div class="cp-actions"><a class="btn btn-primary btn-sm" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost btn-sm" href="/download">下载经典版</a></div>{{end}}
       </div>
     </li>
     <li>

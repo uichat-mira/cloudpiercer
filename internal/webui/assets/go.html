@@ -5,7 +5,7 @@
       <span class="eyebrow">Cloudpiercer · Native Beta</span>
       <h1>穿云 <em>Go</em></h1>
       <h2>一个智能体，连接三大系统。</h2>
-      <p>在 Mac 上改代码，在 Windows 上跑测试，在 Linux 上查日志。每台电脑只需一条安装命令，无需预装 Node.js、npm 或 Desktop Commander。</p>
+      <p>在 Mac 上改代码，在 Windows 上跑测试，在 Linux 上查日志。每台电脑只需一条安装命令{{if not .Local}}，无需预装 Node.js、npm 或 Desktop Commander{{end}}。</p>
       <p>安装后，在终端输入 <code>cloudpiercer</code> 打开交互菜单，查看连接状态、运行时长和内存占用。<a class="go-link" href="/api">查看命令 →</a></p>
       <div class="hero__cta"><a class="btn btn-primary" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost" href="/connect">连接方法 →</a></div>
     </section>
@@ -32,6 +32,7 @@
     <div><span>macOS · Apple M2</span><strong>25.8 <small>MiB</small></strong></div>
     <div><span>Windows · x64</span><strong>23.8 <small>MiB</small></strong></div>
   </section>
+  {{if not .Local}}
   <section class="go-block">
     <span class="eyebrow">Go vs Classic</span>
     <h2>在 Mac 上，首读后少占约 146 MiB</h2>
@@ -101,6 +102,6 @@
     <h2>选哪个版本？</h2>
     <p>日常写代码、查日志、跑测试，建议试试穿云 Go。两版共用账号、配对和授权方式。现有设备不会自动切换。 <a class="go-link" href="/api">查看命令参考 →</a></p>
     <div class="hero__cta"><a class="btn btn-primary" href="/download?channel=native">下载穿云 Go</a><a class="btn btn-ghost" href="/download">下载经典版</a></div>
-  </section>
+  </section>{{end}}
 </main>
 {{end}}

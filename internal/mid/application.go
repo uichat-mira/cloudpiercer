@@ -108,7 +108,7 @@ func (a *Application) EnableOwnerUI()            { a.ownerUI = true }
 func (a *Application) AuthOrigin() string        { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
-	webui.Register(mux, webui.Page{Local: a.local != nil, Hosted: a.local == nil, Managed: a.managementUI, OwnerEnabled: a.ownerUI, AuthOrigin: a.authOrigin}, a.managementSession)
+	webui.Register(mux, webui.Page{Origin: a.origin, Local: a.local != nil, Hosted: a.local == nil, Managed: a.managementUI, OwnerEnabled: a.ownerUI, AuthOrigin: a.authOrigin}, a.managementSession)
 	if a.local != nil {
 		mux.HandleFunc("/auth/local", a.localLogin)
 		mux.HandleFunc("/auth/register", a.localLogin)

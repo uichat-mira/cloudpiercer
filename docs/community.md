@@ -4,29 +4,25 @@
 
 ## 首次部署
 
-按 [服务端镜像说明](server-image.md) 选择已验证的镜像摘要，在独立目录放置 compose.yml 和 operator.env。以下示例中的用户、路径、域名和端口需对应实际环境。
+从仓库根目录运行。Linux AMD64 主机需要 Bash、OpenSSL 1.1.1 或更新版本、Docker Compose 和独立的非 root 服务账号。将 IMAGE_DIGEST 设置为 [已验证镜像的完整引用](server-image.md)，替换示例域名。配置目录须位于仓库外，父目录由服务账号独占。
 
-    CP_UID=1002
-    CP_GID=1002
-    CP_CONFIG_DIR=/srv/cloudpiercer-ce
-    CP_PUBLIC_HOST=ce.example.org
-    CP_AUTH_FLAG=-identity
-    CP_AUTH_FILE=local
-    CP_WORK_PORT=28443
-    CP_HTTP_PORT=28444
+    base="$HOME/cloudpiercer-ce"
+    bash scripts/init-community.sh ce.example.org "$base" "$IMAGE_DIGEST"
 
-原生服务使用 server -identity local，其他参数见 deploy/compose.yml。配置目录归服务账号所有，目录权限 0700，私钥及状态文件 0600。准备独立的设备信任根 ca.pem、服务端 server.pem 和 server.key，以及用于签发设备证书的中间 CA 和私钥。根私钥离线保管。pairing.json 使用容器内绝对路径，例如
+脚本只接受新目录。它在目录下生成 operator.env、私有 config/ 和根私钥 root.key。将 root.key 移至离线介质，妥善备份。仅 config/ 挂入容器。设备传输证书绑定指定域名，服务端证书有效期 825 天，中间 CA 有效期 1825 天。到期前用原信任根续签，勿重新初始化。
 
-    {"issuer_cert":"/srv/cloudpiercer-ce/issuer.pem","issuer_key":"/srv/cloudpiercer-ce/issuer.key"}
+    docker compose -p cloudpiercer-ce --env-file "$base/operator.env" -f deploy/compose.yml up -d
 
-创建 state/owner 目录。仅在全新实例创建 state/bindings.json，初始内容为 {"devices":[],"retired":[]}。配置 HTTPS 反代保留原 Host，指向回环 HTTP 端口，按原部署方式接入设备反向通道。不要将明文端口暴露到公网。
+HTTPS 反代保留 Host，指向 127.0.0.1:18444，支持 /device 的 WebSocket 升级及 /mcp 流式响应。公网入口使用受信任的 HTTPS 证书。设备反向通道默认使用 127.0.0.1:18443。多实例需使用独立项目名和目录，并在 operator.env 设置不同的 CP_WORK_PORT 与 CP_HTTP_PORT。
 
-使用独立项目名，在部署目录执行
+访问 /owner，在服务器私下读取 config/state/owner/owner-bootstrap 并初始化管理员。进入用户管理创建个人账号，默认关闭公开注册。普通用户从 /pair/verify 登录，在设置中修改密码。管理员可禁用、恢复和重置密码。重置后重新登录并重新授权客户端。
 
-    CP_IMAGE="$IMAGE_DIGEST" docker compose --env-file operator.env -p cloudpiercer-ce up -d
+## 设备安装
 
-访问 /owner，在服务器私下读取 state/owner/owner-bootstrap 并初始化管理员。进入用户管理创建个人账号，默认关闭公开注册。普通用户从 /pair/verify 登录，在设置中修改密码。管理员可禁用、恢复和重置密码。重置后重新登录并重新授权客户端。
+从实例的 /download 或 /connect 复制命令。Unix 使用 curl -fsSL https://ce.example.org/install.sh | sh，Windows PowerShell 使用 irm https://ce.example.org/install.ps1 | iex。请替换域名。脚本从发布页下载并校验原生包，首次登录携带实例地址。手动解压时使用 ./cloudpiercer login -server https://ce.example.org。
+
+已配对设备先用 cloudpiercer status 确认实例。同机并存时，使用解压后的程序并追加 -dir 指向新的绝对路径，后续管理也指定此目录。现有 rc.10 仅首次安装支持 -server，重启已配对服务用 cloudpiercer start。
 
 ## 升级和回滚
 
-记录当前摘要、配置和端口。停服后对私有配置与 state 做一致性备份，保留权限。将 IMAGE_DIGEST 指向新摘要，重复启动命令。验证 /mcp 未携带凭据返回 401、/.well-known/mira-application 返回 404，再用已有账号核对设备与授权。若失败，使用同一目录和项目名切回原兼容摘要。不要覆盖现有状态或恢复已撤销凭据。首次部署可用同一项目的 compose down 停止，保留私有目录。
+记录当前摘要、配置和端口。停服后对私有配置与 state 做一致性备份，保留权限。更新 operator.env 的 CP_IMAGE 为新摘要，重复启动命令。验证 /mcp 未携带凭据返回 401、/.well-known/mira-application 返回 404，再用已有账号核对设备与授权。若失败，使用同一目录和项目名切回原兼容摘要。不要覆盖现有状态或恢复已撤销凭据。首次部署可用同一项目的 compose down 停止，保留私有目录。

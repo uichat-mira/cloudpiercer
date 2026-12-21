@@ -45,5 +45,5 @@ set -eu
   unzip -q "$zip" -d "$tmp"
   [ "$(cat "$tmp/REVISION")" = '{{.Revision}}' ] || { echo 'Revision mismatch' >&2; exit 1; }
   chmod 700 "$tmp/cloudpiercer"
-  "$tmp/cloudpiercer" {{.Command}} < /dev/tty
+  "$tmp/cloudpiercer" {{.Command}}{{if .Server}} -server '{{.Server}}'{{end}} < /dev/tty
 )

@@ -21,7 +21,7 @@
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $digest) { throw 'SHA-256 mismatch' }
         Expand-Archive -LiteralPath $zip -DestinationPath $tmp
         if ((Get-Content -Raw -LiteralPath (Join-Path $tmp 'REVISION')).Trim() -cne '{{.Revision}}') { throw 'Revision mismatch' }
-        & (Join-Path $tmp 'cloudpiercer.exe') {{.Command}}
+        & (Join-Path $tmp 'cloudpiercer.exe') {{.Command}}{{if .Server}} -server '{{.Server}}'{{end}}
         if ($LASTEXITCODE -ne 0) { throw "Setup failed (exit $LASTEXITCODE)." }
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force

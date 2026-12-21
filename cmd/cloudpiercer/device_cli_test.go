@@ -56,3 +56,23 @@ func TestNativeCLIRefusesClassic(t *testing.T) {
 		t.Fatal("unexpected pairing change", err)
 	}
 }
+
+func TestLoginRejectsAnotherServer(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "native")
+	cred := filepath.Join(root, "pair", "credentials")
+	if err := os.MkdirAll(cred, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeServiceFile(filepath.Join(root, "dc.json"), []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ca.pem", "device.pem", "device.key", "pair.json"} {
+		if err := writeServiceFile(filepath.Join(cred, name), []byte(`{"origin":"https://first.example","device_id":"fixture"}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := nativeCLI(context.Background(), "login", []string{"-dir", root, "-server", "https://second.example"})
+	if err == nil || !strings.Contains(err.Error(), "already paired with https://first.example") {
+		t.Fatal(err)
+	}
+}
