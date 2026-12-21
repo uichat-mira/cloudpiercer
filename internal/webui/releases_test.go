@@ -163,13 +163,18 @@ func TestAndroidCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	registerDevices(mux, parsed, "")
+	registerPublic(mux, Page{}, nil, parsed, "")
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/device/native/install.sh", nil))
 	for _, fragment := range []string{"android-arm64)", "getprop", "pkg install -y termux-services"} {
 		if !strings.Contains(w.Body.String(), fragment) {
 			t.Fatalf("missing %s", fragment)
 		}
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/download?channel=native", nil))
+	if !strings.Contains(w.Body.String(), "Android · Termux") || !strings.Contains(w.Body.String(), "android-arm64.zip") {
+		t.Fatal("missing Android download")
 	}
 	c.Archives = c.Archives[:len(c.Archives)-1]
 	raw, _ = json.Marshal(c)

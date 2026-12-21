@@ -17,6 +17,15 @@ type edition struct {
 	Downloads                       []devicerelease.Download
 }
 
+func (e edition) HasAndroid() bool {
+	for _, download := range e.Downloads {
+		if download.Platform == "android" {
+			return true
+		}
+	}
+	return false
+}
+
 func publishedDevices() *devicerelease.Catalog {
 	raw, err := assets.ReadFile("assets/channels.json")
 	if err != nil {

@@ -1,11 +1,11 @@
 # Device dual-channel release (REL-039)
 
-The shared CI build produces five cloudpiercer-device-* (Classic) and five
+The shared CI build produces six cloudpiercer-device-* (Classic) and six
 cloudpiercer-native-* (Native) artifacts. Keep the two groups in separate
 directories. Preserve the original REL-012 filenames inside each group.
 No tag, upload or deployment is part of preparation.
 
-1. Take the ten artifacts from the same successful CI revision on beta or dev. Use
+1. Take the twelve artifacts from the same successful CI revision on beta or dev. Use
    scripts/prepare-device-release-offline.py plan and candidate separately
    with each flat input and its complete channel store. Use matching tags,
    independent reviewed plan pins and an identical revision. Never reuse
@@ -21,7 +21,7 @@ No tag, upload or deployment is part of preparation.
 
    The Go toolchain checks platform, source, clean VCS metadata and build
    tags at preparation time. End users do not need it. The resulting directory
-   contains ten unchanged ZIPs with distinct names, matching sidecars and
+   contains twelve unchanged ZIPs with distinct names, matching sidecars and
    channels.json. Record the printed catalog pin independently.
 3. Only after release authorization, use the same directory for GitHub
    Releases and the R2 mirror at <mirror>/<tag>/. The historical prod
