@@ -641,7 +641,7 @@ func (b *Broker) cleanup() {
 		}
 	}
 	for g := range b.grants {
-		if g.ctx.Err() != nil || !g.live(now) || (g.client != nil && !g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
+		if !b.app.Current(g.login.Subject, g.login.LocalVersion) || g.ctx.Err() != nil || !g.live(now) || (g.client != nil && !g.client.refresh && g.access != ([32]byte{}) && !g.accessExpiry.After(now)) {
 			b.drop(g)
 		}
 	}
@@ -672,7 +672,9 @@ func (b *Broker) mint(g *grant) (map[string]any, error) {
 	if g.refresh != ([32]byte{}) {
 		next.spent = append(next.spent, g.refresh)
 	}
-	if g.client.refresh && g.login.refresh != "" {
+	if g.client.refresh && b.app.local != nil {
+		next.refreshExpiry = minTime(time.Now().Add(90*24*time.Hour), g.login.ExpiresAt)
+	} else if g.client.refresh && g.login.refresh != "" {
 		next.refreshExpiry = minTime(time.Now().Add(90*24*time.Hour), g.login.refreshExpiresAt)
 	}
 	ttl := min(300, int(time.Until(next.deadline()).Seconds()))
@@ -870,7 +872,7 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 		}
 		token := strings.TrimPrefix(values[0], "Bearer ")
 		if !strings.HasPrefix(token, accessPrefix) && !strings.HasPrefix(token, patPrefix) {
-			if strings.HasPrefix(token, refreshPrefix) {
+			if b.app.local != nil || strings.HasPrefix(token, refreshPrefix) {
 				w.Header().Set("WWW-Authenticate", b.Challenge())
 				http.Error(w, "unauthorized", 401)
 				return
@@ -882,6 +884,9 @@ func (b *Broker) Protect(firstParty http.Handler) http.Handler {
 		h := sha256.Sum256([]byte(token))
 		b.mu.Lock()
 		g := b.access[h]
+		if g != nil && !b.app.Current(g.login.Subject, g.login.LocalVersion) {
+			g = nil
+		}
 		if g != nil && (g.patName != "") != strings.HasPrefix(token, patPrefix) {
 			g = nil
 		}

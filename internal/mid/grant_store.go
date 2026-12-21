@@ -18,6 +18,7 @@ import (
 // credentials and rotation markers; PAT keeps only local authorization metadata.
 // Neither local access nor refresh tokens are stored in plaintext.
 type grantRecord struct {
+	LocalVersion                                 string `json:",omitempty"`
 	ID, ClientID, Subject, Session               string
 	PATName                                      string
 	PATDays                                      int
@@ -126,7 +127,17 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 	ids := map[string]bool{}
 	hashes := map[[32]byte]bool{}
 	for _, r := range records {
-		login := Login{Subject: r.Subject, ExpiresAt: r.ExpiresAt, token: r.Session, refresh: r.MIDRefresh, refreshExpiresAt: r.MIDRefreshExpiry, refreshAbsoluteExpiresAt: r.MIDAbsolute, serviceRevision: r.ServiceRevision}
+		if a.local != nil {
+			if !a.Current(r.Subject, r.LocalVersion) {
+				continue
+			}
+			if r.Session != "" || r.MIDRefresh != "" || r.RefreshPending || r.ServiceRevision != 0 || !r.MIDAbsolute.IsZero() || !r.MIDRefreshExpiry.IsZero() || r.ExpiresAt.After(now.Add(365*24*time.Hour+time.Minute)) {
+				return nil, errors.New("invalid local grant")
+			}
+		} else if r.LocalVersion != "" {
+			return nil, errors.New("unexpected local grant")
+		}
+		login := Login{Subject: r.Subject, LocalVersion: r.LocalVersion, ExpiresAt: r.ExpiresAt, token: r.Session, refresh: r.MIDRefresh, refreshExpiresAt: r.MIDRefreshExpiry, refreshAbsoluteExpiresAt: r.MIDAbsolute, serviceRevision: r.ServiceRevision}
 		deadline := login.deadline()
 		isPAT := r.PATName != ""
 		legacyPAT := isPAT && r.Session != ""
@@ -145,8 +156,9 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 		if c != nil && !c.refresh && !r.AccessExpiry.After(now) {
 			continue
 		}
+		invalidMIDSession := a.local == nil && (!appTokenPattern.MatchString(r.Session) || r.ExpiresAt.After(now.Add(3601*time.Second)))
 		if !challengePattern.MatchString(r.ID) || ids[r.ID] || !identity(r.Subject) ||
-			((!isPAT || legacyPAT) && (!appTokenPattern.MatchString(r.Session) || r.ExpiresAt.After(now.Add(3601*time.Second)) || r.AccessExpiry.IsZero())) || len(r.Pins) == 0 ||
+			((!isPAT || legacyPAT) && (invalidMIDSession || r.AccessExpiry.IsZero())) || len(r.Pins) == 0 ||
 			r.Access == ([32]byte{}) || (r.RefreshPending && login.refresh == "") {
 			return nil, errors.New("invalid stored OAuth grant")
 		}
@@ -170,7 +182,7 @@ func NewPersistentBroker(a *Application, policy DelegationPolicy, clientPath str
 			if legacyPAT && r.RefreshPending {
 				continue
 			}
-			login = Login{Subject: r.Subject}
+			login = Login{Subject: r.Subject, LocalVersion: r.LocalVersion}
 		} else if c == nil || r.PATDays != 0 || r.LastUsed.After(now.Add(time.Minute)) || r.AccessExpiry.After(deadline) ||
 			c.refresh != (r.Refresh != ([32]byte{})) ||
 			(login.refresh != "" && (!c.refresh || !validLongLogin(login) || login.serviceRevision < 1)) {
@@ -231,7 +243,7 @@ func (b *Broker) saveGrantChange(old, next *grant) error {
 		if g.client != nil {
 			clientID = g.client.id
 		}
-		records = append(records, grantRecord{ID: g.id, ClientID: clientID, PATName: g.patName, PATDays: g.patDays, LastUsed: g.lastUsed, Subject: g.login.Subject, Session: g.login.token, ExpiresAt: g.login.ExpiresAt, AccessExpiry: g.accessExpiry, MIDRefresh: g.login.refresh, MIDRefreshExpiry: g.login.refreshExpiresAt, MIDAbsolute: g.login.refreshAbsoluteExpiresAt, ServiceRevision: g.login.serviceRevision, RefreshExpiry: g.refreshExpiry, RefreshPending: g.refreshPending, Pins: g.pins, Access: g.access, Refresh: g.refresh, Spent: g.spent})
+		records = append(records, grantRecord{LocalVersion: g.login.LocalVersion, ID: g.id, ClientID: clientID, PATName: g.patName, PATDays: g.patDays, LastUsed: g.lastUsed, Subject: g.login.Subject, Session: g.login.token, ExpiresAt: g.login.ExpiresAt, AccessExpiry: g.accessExpiry, MIDRefresh: g.login.refresh, MIDRefreshExpiry: g.login.refreshExpiresAt, MIDAbsolute: g.login.refreshAbsoluteExpiresAt, ServiceRevision: g.login.serviceRevision, RefreshExpiry: g.refreshExpiry, RefreshPending: g.refreshPending, Pins: g.pins, Access: g.access, Refresh: g.refresh, Spent: g.spent})
 	}
 	for g := range b.grants {
 		if g != old {

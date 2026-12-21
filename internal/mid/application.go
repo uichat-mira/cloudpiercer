@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/localaccount"
 	"github.com/uichat-mira/cloudpiercer/internal/webui"
 	"golang.org/x/time/rate"
 )
@@ -39,6 +40,8 @@ type flow struct {
 	complete  func(http.ResponseWriter, *http.Request, Login)
 }
 type Application struct {
+	local                     *localaccount.Store
+	passwordLimit             *rate.Limiter
 	appID, origin, authOrigin string
 	revision                  int64
 	managementUI              bool
@@ -106,6 +109,13 @@ func (a *Application) AuthOrigin() string        { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
 	webui.Register(mux, webui.Page{Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, AuthOrigin: a.authOrigin}, a.managementSession)
+	if a.local != nil {
+		mux.HandleFunc("/auth/local", a.localLogin)
+		mux.HandleFunc("/auth/register", a.localLogin)
+		mux.Handle(StartPath, a)
+		mux.Handle("/", a)
+		return
+	}
 	for _, path := range []string{ManifestPath, ProofPath, StartPath, CallbackPath, "/"} {
 		mux.Handle(path, a)
 	}
@@ -117,6 +127,10 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
 	// Public landing links may carry campaign parameters; protocol routes retain strict query validation.
 	if r.URL.Path != "/" && r.URL.Path != CallbackPath && (r.URL.RawQuery != "" || r.URL.ForceQuery) {
+		http.NotFound(w, r)
+		return
+	}
+	if a.local != nil && r.URL.Path != "/" && r.URL.Path != StartPath {
 		http.NotFound(w, r)
 		return
 	}
@@ -202,6 +216,13 @@ func (a *Application) beginOAuth(w http.ResponseWriter, r *http.Request, offline
 	a.flows[state] = flow{offline: offline, delegated: delegated, verifier: verifier, expires: now.Add(flowTTL), complete: complete}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: state, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
+	if a.local != nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+		io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>登录穿云</title><form method="post" action="/auth/local"><label>用户名<input name="username" autocomplete="username" required></label><label>密码<input type="password" name="password" autocomplete="current-password" required></label><button>登录</button></form>`)
+		return
+	}
 	challenge := sha256.Sum256([]byte(verifier))
 	query := url.Values{"response_type": {"code"}, "client_id": {a.clientID()}, "redirect_uri": {a.callback()}, "state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}}
 	if offline {
@@ -327,6 +348,7 @@ func (a *Application) exchange(ctx context.Context, method, path, body, bearer s
 // Login is an application-scoped MID session, not a resource access token.
 // Long-lived credentials exist only for explicitly authorized delegated clients.
 type Login struct {
+	LocalVersion                               string
 	Subject                                    string
 	ExpiresAt                                  time.Time
 	token                                      string

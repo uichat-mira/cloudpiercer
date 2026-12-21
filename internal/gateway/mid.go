@@ -57,6 +57,9 @@ func NewMIDRegistry(bindings []DeviceBinding, grants []MIDGrant, v *mid.Verifier
 	return m, nil
 }
 
+// NewLocalRegistry shares account routing but accepts only Broker credentials.
+func NewLocalRegistry() *MIDRegistry { return &MIDRegistry{registry: newOwnedDeviceRegistry()} }
+
 // NewOwnedMIDRegistry requires verified MID service credentials and an
 // authoritative durable binding snapshot. No terminal whitelist is consulted.
 func NewOwnedMIDRegistry(v *mid.Verifier) (*MIDRegistry, error) {
@@ -111,7 +114,7 @@ func (m *MIDRegistry) Handler(lookup lookupFunc, proxy bool, challenge ...string
 			w.Header().Set("WWW-Authenticate", unauthorizedChallenge)
 			http.Error(w, "unauthorized", 401)
 		}
-		if len(auth) != 1 || !strings.HasPrefix(auth[0], "Bearer ") {
+		if m.verifier == nil || len(auth) != 1 || !strings.HasPrefix(auth[0], "Bearer ") {
 			unauthorized()
 			return
 		}

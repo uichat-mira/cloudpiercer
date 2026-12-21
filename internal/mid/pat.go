@@ -105,6 +105,13 @@ func (b *Broker) issuePAT(subject string, request PATRequest, pins map[string][3
 	} else if len(b.grants) >= maxGrants {
 		return PATResult{}, ErrPATUnavailable
 	}
+	var version string
+	if b.app.local != nil {
+		_, version = b.app.local.Active(subject)
+		if version == "" {
+			return PATResult{}, ErrPATInvalid
+		}
+	}
 	token := patPrefix + randomValue()
 	var expiry time.Time
 	if request.Days != 0 {
@@ -112,7 +119,7 @@ func (b *Broker) issuePAT(subject string, request PATRequest, pins map[string][3
 	}
 	gctx, cancel := patContext(context.Background(), expiry)
 	g := &grant{id: randomValue(), patName: request.Name, patDays: request.Days, pins: maps.Clone(pins),
-		login: Login{Subject: subject}, handler: h, ctx: gctx, cancel: cancel,
+		login: Login{Subject: subject, LocalVersion: version}, handler: h, ctx: gctx, cancel: cancel,
 		access: sha256.Sum256([]byte(token)), accessExpiry: expiry}
 	if err := b.saveGrantChange(old, g); err != nil {
 		cancel()

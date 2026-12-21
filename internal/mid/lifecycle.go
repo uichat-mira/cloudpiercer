@@ -123,6 +123,13 @@ func (a *Application) validateLogin(ctx context.Context, l Login) error {
 // ManagementProfile reads display data only after the application identity was
 // validated. The caller retains no MID access credential in its local session.
 func (a *Application) ManagementProfile(ctx context.Context, l Login) (string, error) {
+	if a.local != nil {
+		u, v := a.local.Active(l.Subject)
+		if v == "" || v != l.LocalVersion || !l.ExpiresAt.After(time.Now()) {
+			return "", errGrantInvalid
+		}
+		return u.Name, nil
+	}
 	var profile struct {
 		Subject  string `json:"subject"`
 		Username string `json:"preferred_username"`
@@ -178,6 +185,12 @@ func (a *Application) serviceRevision(ctx context.Context, l Login) (int64, erro
 }
 
 func (a *Application) validateDelegatedLogin(ctx context.Context, l Login) error {
+	if a.local != nil {
+		if !a.Current(l.Subject, l.LocalVersion) || !l.ExpiresAt.After(time.Now()) {
+			return errGrantInvalid
+		}
+		return nil
+	}
 	if err := a.validateLogin(ctx, l); err != nil {
 		return err
 	}

@@ -211,6 +211,9 @@ func newPairHTTP(path, origin, caFile string, tlsConfig *tls.Config, b *liveBind
 }
 
 func (p *pairHTTP) register(mux *http.ServeMux) {
+	if p.app != nil && p.app.LocalAccounts() != nil {
+		mux.Handle("/pair/password", p)
+	}
 	for _, path := range []string{"/pair/start", "/pair/poll", "/pair/verify", "/pair/authorizations", "/pair/connection", "/pair/settings", "/pair/approve", "/pair/rename", "/pair/revoke", "/pair/logout", "/pair/authorization/revoke", "/pair/pat/create", "/pair/pat/replace", "/pair/authorization/list"} {
 		mux.Handle(path, p)
 	}
@@ -464,6 +467,14 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid management request", 400)
 		return
 	}
+	if r.URL.Path == "/pair/password" {
+		if p.app == nil || p.app.LocalAccounts() == nil || len(r.PostForm) != 2 || p.app.LocalAccounts().Password(subject, r.PostForm.Get("current"), r.PostForm.Get("password"), false) != nil {
+			http.Error(w, "password change declined", 403)
+			return
+		}
+		p.clearSession(w, r)
+		return
+	}
 	if r.URL.Path == "/pair/pat/create" || r.URL.Path == "/pair/pat/replace" {
 		p.issuePAT(w, r, subject)
 		return
@@ -550,6 +561,9 @@ func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid logout", http.StatusBadRequest)
 		return
 	}
+	p.clearSession(w, r)
+}
+func (p *pairHTTP) clearSession(w http.ResponseWriter, r *http.Request) {
 	if ref, _, ok := p.managementReference(r); ok {
 		p.sessionMu.Lock()
 		delete(p.sessions, ref)
@@ -562,6 +576,7 @@ func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
 const managementCookie = "__Host-cloudpiercer-pair"
 
 type pairSession struct {
+	version  string
 	subject  string
 	username string
 	expires  time.Time
@@ -577,6 +592,10 @@ func (p *pairHTTP) session(reference string) (pairSession, bool) {
 		}
 	}
 	s, ok := p.sessions[reference]
+	if ok && p.app != nil && !p.app.Current(s.subject, s.version) {
+		delete(p.sessions, reference)
+		return pairSession{}, false
+	}
 	return s, ok
 }
 func (p *pairHTTP) validApproval(a pairing.Approval) bool {
@@ -628,7 +647,7 @@ func managementGET(r *http.Request) bool {
 
 func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if r.Header.Get("Authorization") != "" {
-		http.Error(w, "MID browser session required", 403)
+		http.Error(w, "browser session required", 403)
 		return "", false
 	}
 	if ref, _, ok := p.managementReference(r); ok {
@@ -675,7 +694,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 			http.Error(w, "management session capacity reached", 503)
 			return
 		}
-		p.sessions[ref] = pairSession{subject: login.Subject, username: username, expires: expires}
+		p.sessions[ref] = pairSession{version: login.LocalVersion, subject: login.Subject, username: username, expires: expires}
 		p.sessionMu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: managementCookie, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires})
 		http.Redirect(w, r, target, 303)

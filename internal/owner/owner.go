@@ -2,7 +2,6 @@
 package owner
 
 import (
-	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -18,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/uichat-mira/cloudpiercer/internal/localaccount"
 	"github.com/uichat-mira/cloudpiercer/internal/mid"
 	"github.com/uichat-mira/cloudpiercer/internal/secretfile"
 	"github.com/uichat-mira/cloudpiercer/internal/webui"
@@ -26,7 +26,6 @@ import (
 
 const Cookie = "__Host-cloudpiercer-owner"
 const sessionTTL = 8 * time.Hour
-const iterations = 600000
 
 type credential struct {
 	Salt []byte `json:"salt"`
@@ -63,7 +62,7 @@ func readPrivate(path string) ([]byte, error) {
 // private state directory. No default credentials or first-visitor claim.
 func New(dir, origin string, app *mid.Application) (*Controller, error) {
 	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.IsDir() || secretfile.CheckPrivate(dir) != nil {
 		return nil, errors.New("Owner requires a private state directory")
 	}
 	o := &Controller{origin: origin, path: filepath.Join(dir, "owner.json"), bootstrapPath: filepath.Join(dir, "owner-bootstrap"), app: app, sessions: map[[32]byte]time.Time{}, limiter: rate.NewLimiter(rate.Every(2*time.Second), 5)}
@@ -98,23 +97,15 @@ func New(dir, origin string, app *mid.Application) (*Controller, error) {
 	return o, nil
 }
 
-func validPassword(p string) bool { return len(p) >= 12 && len(p) <= 200 }
-func digest(p string, salt []byte) []byte {
-	v, err := pbkdf2.Key(sha256.New, p, salt, iterations, 32)
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
 func (o *Controller) verify(p string) bool {
-	return o.cred != nil && validPassword(p) && subtle.ConstantTimeCompare(digest(p, o.cred.Salt), o.cred.Hash) == 1
+	return o.cred != nil && localaccount.ValidPassword(p) && subtle.ConstantTimeCompare(localaccount.Digest(p, o.cred.Salt), o.cred.Hash) == 1
 }
 func (o *Controller) save(p string) error {
 	c := credential{Salt: make([]byte, 32)}
 	if _, err := rand.Read(c.Salt); err != nil {
 		return err
 	}
-	c.Hash = digest(p, c.Salt)
+	c.Hash = localaccount.Digest(p, c.Salt)
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return err
@@ -158,13 +149,18 @@ func (o *Controller) issue(w http.ResponseWriter) bool {
 }
 
 func (o *Controller) Register(mux *http.ServeMux) {
+	if o.app != nil && o.app.LocalAccounts() != nil {
+		for _, suffix := range []string{"", "/create", "/password", "/disable", "/enable", "/registration"} {
+			mux.Handle("/owner/users"+suffix, o)
+		}
+	}
 	for _, p := range []string{"/owner", "/owner/login", "/owner/setup", "/owner/password", "/owner/application", "/owner/application/reveal", "/owner/application/rotate", "/owner/logout"} {
 		mux.Handle(p, o)
 	}
 }
 func (o *Controller) page(w http.ResponseWriter, status int, view, notice, secret string) {
 	p := webui.Page{View: view, Title: "实例管理", Hosted: o.app != nil, Managed: o.app != nil && o.app.ManagementUIEnabled(), OwnerEnabled: true, OwnerNotice: notice, OwnerSecret: secret}
-	if o.app != nil && view == "owner-app" {
+	if o.app != nil && o.app.LocalAccounts() == nil && view == "owner-app" {
 		m := o.app.Registration()
 		p.OwnerAppID, p.OwnerOrigin, p.AuthOrigin = m.AppID, m.Origin, m.MIDOrigin
 	}
@@ -185,6 +181,14 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer o.mu.Unlock()
 		_, ok := o.session(r)
 		switch r.URL.Path {
+		case "/owner/users":
+			if !ok {
+				http.Error(w, "forbidden", 403)
+				return
+			}
+			users, open := o.app.LocalAccounts().List()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"users": users, "registration": open})
 		case "/owner", "/owner/login":
 			if ok {
 				http.Redirect(w, r, "/owner/application", 303)
@@ -225,6 +229,11 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := map[string][]string{
+		"/owner/users/create":       {"username", "password"},
+		"/owner/users/password":     {"id", "password"},
+		"/owner/users/disable":      {"id"},
+		"/owner/users/enable":       {"id"},
+		"/owner/users/registration": {"open"},
 		"/owner/setup":              {"bootstrap", "password", "confirm"},
 		"/owner/login":              {"password"},
 		"/owner/password":           {"current", "password", "confirm"},
@@ -262,6 +271,29 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many attempts", 429)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/owner/users/") {
+		users := o.app.LocalAccounts()
+		switch r.URL.Path {
+		case "/owner/users/create":
+			err = users.Create(v.Get("username"), v.Get("password"), true)
+		case "/owner/users/password":
+			err = users.Password(v.Get("id"), "", v.Get("password"), true)
+		case "/owner/users/disable", "/owner/users/enable":
+			err = users.Disable(v.Get("id"), strings.HasSuffix(r.URL.Path, "/disable"))
+		case "/owner/users/registration":
+			if v.Get("open") != "true" && v.Get("open") != "false" {
+				http.Error(w, "invalid registration setting", 400)
+				return
+			}
+			err = users.SetRegistration(v.Get("open") == "true")
+		}
+		if err != nil {
+			http.Error(w, "account operation failed", 409)
+			return
+		}
+		w.WriteHeader(204)
+		return
+	}
 	fail := func(view string) { o.page(w, 403, view, "验证失败，请核对输入。", "") }
 	switch r.URL.Path {
 	case "/owner/setup":
@@ -270,7 +302,7 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d := sha256.Sum256([]byte(v.Get("bootstrap")))
-		if subtle.ConstantTimeCompare(d[:], o.bootstrap[:]) != 1 || !validPassword(v.Get("password")) || v.Get("password") != v.Get("confirm") {
+		if subtle.ConstantTimeCompare(d[:], o.bootstrap[:]) != 1 || !localaccount.ValidPassword(v.Get("password")) || v.Get("password") != v.Get("confirm") {
 			fail("owner-setup")
 			return
 		}
@@ -284,7 +316,7 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "/owner/password":
-		if !o.verify(v.Get("current")) || !validPassword(v.Get("password")) || v.Get("password") != v.Get("confirm") {
+		if !o.verify(v.Get("current")) || !localaccount.ValidPassword(v.Get("password")) || v.Get("password") != v.Get("confirm") {
 			fail("owner-app")
 			return
 		}
@@ -293,7 +325,7 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "/owner/application/reveal", "/owner/application/rotate":
-		if o.app == nil {
+		if o.app == nil || o.app.LocalAccounts() != nil {
 			http.NotFound(w, r)
 			return
 		}
