@@ -1,7 +1,7 @@
 {{define "self-host"}}
 <main class="pub"><section class="self-host-page" id="self-host">
 <header class="public-page-head"><h1>私有化部署</h1><p>在自己的服务器上运行穿云，自主管理设备与访问权限。</p></header>
-<div class="self-host-intro"><div><h2>独立实例</h2><p>服务端运行在你的 Linux 服务器上，设备主动连接，智能体通过标准 MCP 接入。独立 Registry 模式无需 Mira ID。</p><div class="cp-actions"><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/deploy/compose.yml">Compose 配置 {{template "i-arrowRight"}}</a><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/server-image.md">完整部署文档 {{template "i-arrowRight"}}</a></div></div>
+<div class="self-host-intro"><div><h2>独立实例</h2><p>服务端运行在你的 Linux 服务器上，设备主动连接，智能体通过标准 MCP 接入。{{if .Local}}本实例使用本地账号。{{else}}独立 Registry 模式无需 Mira ID。{{end}}</p><div class="cp-actions"><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/deploy/compose.yml">Compose 配置 {{template "i-arrowRight"}}</a><a class="btn btn-ghost btn-sm" href="https://github.com/uichat-mira/cloudpiercer/blob/prod/docs/server-image.md">完整部署文档 {{template "i-arrowRight"}}</a></div></div>
 <svg viewBox="0 0 420 178" class="self-host-art" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="智能体通过 HTTPS MCP 访问独立穿云服务器，客户端通过出站连接接入服务器">
 <rect x="12" y="50" width="100" height="64" rx="10" class="guide-node"/><path d="M42 61h40v24H65l-9 8v-8H42zM51 70h22m-22 7h12"/><text x="62" y="135" text-anchor="middle" class="guide-svg-label" fill="currentColor" stroke="none">智能体</text>
 <path d="M112 82h46m-7-5 7 5-7 5" class="guide-trace"/>

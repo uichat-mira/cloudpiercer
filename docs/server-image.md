@@ -51,7 +51,8 @@ outside source control (only values/paths, not secret contents):
   valid. All needed credential/config paths must resolve inside this directory.
 - CP_PUBLIC_HOST: configured public hostname, matching Caddy and MID.
 - CP_AUTH_FLAG / CP_AUTH_FILE: explicitly -mid-config and mid.json for hosted
-  mode, or -registry and registry.json for independent managed mode.
+  mode, -registry and registry.json for independent managed mode, or
+  -identity and local for [community accounts](community.md).
 - CP_WORK_PORT / CP_HTTP_PORT: normally 18443/18444; only for isolated tests
   choose unused loopback ports. Keep current production ports unchanged.
 

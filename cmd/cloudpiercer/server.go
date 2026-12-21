@@ -58,7 +58,7 @@ func server(ctx context.Context, args []string) error {
 	tokenFile := f.String("token-file", "", "consumer bearer token file")
 	registryFile := f.String("registry", "", "explicit standalone multi-device and consumer grant JSON file")
 	bindingsFile := f.String("device-bindings", "", "operator-managed complete live device pin snapshot (non-legacy)")
-	localAccounts := f.Bool("local-accounts", false, "use private instance accounts in owner-dir")
+	identity := f.String("identity", "", "local for private instance accounts in owner-dir")
 	midFile := f.String("mid-config", "", "explicit MID resource server configuration")
 	ownerDir := f.String("owner-dir", "", "private instance Owner state directory (HTTPS proxy)")
 	pairFile := f.String("pair-config", "", "opt-in device pairing configuration")
@@ -98,8 +98,8 @@ func server(ctx context.Context, args []string) error {
 	var application *mid.Application
 	var legacy bool
 	var err error
-	if *localAccounts {
-		if !*proxy || *wan || *ownerDir == "" || *midFile != "" || *registryFile != "" || *pin != "" || *tokenFile != "" || *pairFile == "" || *bindingsFile == "" {
+	if *identity != "" {
+		if *identity != "local" || !*proxy || *wan || *ownerDir == "" || *midFile != "" || *registryFile != "" || *pin != "" || *tokenFile != "" || *pairFile == "" || *bindingsFile == "" {
 			return errors.New("local accounts require HTTPS proxy, owner-dir, pairing and device bindings, excluding other identity modes")
 		}
 		application, err = mid.NewLocalApplication("https://"+*publicHost, *ownerDir)

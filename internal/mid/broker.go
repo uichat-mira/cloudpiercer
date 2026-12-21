@@ -395,7 +395,7 @@ func (b *Broker) showConsent(w http.ResponseWriter, r *http.Request) {
 	webui.Render(w, http.StatusOK, webui.Page{
 		AccountWide: b.policy.AccountWide,
 		Devices:     labels,
-		View:        "oauth-consent", Title: "连接授权", Hosted: true,
+		View:        "oauth-consent", Title: "连接授权", Local: b.app.local != nil, Hosted: b.app.local == nil,
 		ConsentProof: proof, ConsentFlow: flowID, ConsentClient: p.request.client.name, ConsentRedirect: p.request.redirect,
 		ConsentSubject: p.login.Subject, ConsentDevices: p.devices,
 	})

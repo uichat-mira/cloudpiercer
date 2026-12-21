@@ -109,7 +109,7 @@ def ready(port):
     raise RuntimeError("server did not reach authenticated ingress")
 
 
-def test(args):
+def test(args, local=False):
     with tempfile.TemporaryDirectory(prefix="cloudpiercer-image-") as d:
         cfg = Path(d).resolve()
         fixture(cfg)
@@ -121,6 +121,10 @@ def test(args):
                    CP_CONFIG_DIR=str(cfg), CP_PUBLIC_HOST=HOST,
                    CP_HTTP_PORT=str(port), CP_WORK_PORT=str(work),
                    CP_AUTH_FLAG="-mid-config", CP_AUTH_FILE="mid.json")
+        if local:
+            env.update(CP_AUTH_FLAG="-identity",CP_AUTH_FILE="local")
+            for name in ("mid.json","jwks.json","registration-secret"):
+                (cfg/name).unlink(missing_ok=True)
         assert os.getuid() != 0, "fixture requires nonroot user"
         compose = ["docker","compose","-p","cp-image-"+secrets.token_hex(5),
                    "-f",str(ROOT/"deploy/compose.yml")]
@@ -132,7 +136,7 @@ def test(args):
                 process = subprocess.Popen([args.binary,"server","-https-proxy","-public-host",HOST,
                     "-work",f"127.0.0.1:{work}","-http",f"127.0.0.1:{port}",
                     "-cert","server.pem","-key","server.key","-ca","ca.pem",
-                    "-mid-config","mid.json","-device-bindings","state/bindings.json",
+                    env["CP_AUTH_FLAG"],env["CP_AUTH_FILE"],"-device-bindings","state/bindings.json",
                     "-pair-config","pairing.json","-owner-dir","state/owner"], cwd=cfg)
             else:
                 run(*compose,"up","-d","--no-build","--pull","never",env=env)
@@ -165,6 +169,20 @@ def test(args):
         try:
             start()
             assert request(port,"GET","/mcp",host="wrong.example")[0] == 403
+            if local:
+                for attempt in range(2):
+                    assert request(port,"GET","/.well-known/mira-application")[0]==404
+                    code,data,_=request(port,"GET","/pair/verify")
+                    assert code==200 and b'action="/auth/local"' in data and b'Mira ID' not in data
+                    users=cfg/"state/owner/users.json"
+                    assert json.loads(users.read_bytes())["Registration"] is False
+                    if attempt==0:
+                        bootstrap=(cfg/"state/owner/owner-bootstrap").read_bytes()
+                        stop()
+                        start()
+                assert bootstrap==(cfg/"state/owner/owner-bootstrap").read_bytes()
+                print("LOCAL_RECREATE_OK: no MID configuration, same owner and local login")
+                return
             for route in ("/pair/verify", "/pair/connection", "/pair/authorizations"):
                 code, _, location = request(port,"GET",route)
                 assert code == 303 and location.startswith("https://mid.example/v1/oauth/authorize?"), route
@@ -209,4 +227,6 @@ if __name__ == "__main__":
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--image")
     group.add_argument("--binary", help="native fixture preflight only; not container evidence")
-    test(p.parse_args())
+    args = p.parse_args()
+    test(args)
+    test(args, local=True)

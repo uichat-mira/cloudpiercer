@@ -1,0 +1,51 @@
+{{define "local-credentials"}}
+<label class="field">用户名<input name="username" autocomplete="username" required maxlength="128" placeholder="字母、汉字、数字或 . _ -"></label>
+<label class="field">密码<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="200" placeholder="至少 12 个字符"></label>
+{{end}}
+
+{{define "local-login"}}
+<main class="owner-shell local-login"><section class="section panel stack">
+<h1>登录穿云</h1>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+<form class="form" method="post" action="/auth/local">
+<label class="field">用户名<input name="username" autocomplete="username" required autofocus maxlength="128"></label>
+<label class="field">密码<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+<button class="primary">登录</button></form>
+{{if .Registration}}<button class="full" popovertarget="register">注册账号</button>
+<div popover id="register" class="dlg" role="dialog" aria-label="注册账号"><div class="dlg-panel">
+<div class="dlg-head"><h2>注册账号</h2><button class="icon-btn" popovertarget="register" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div>
+<form class="form dlg-body" method="post" action="/auth/register">{{template "local-credentials"}}<button class="primary">注册并登录</button></form>
+</div></div>{{end}}
+</section></main>
+{{end}}
+
+{{define "local-password"}}
+<section class="set-card"><button class="action-row" popovertarget="password-change"><span>修改密码</span>{{template "i-chevronRight"}}</button></section>
+<div popover id="password-change" class="dlg" role="dialog" aria-label="修改密码"><div class="dlg-panel">
+<div class="dlg-head"><h2>修改密码</h2><button class="icon-btn" popovertarget="password-change" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div>
+<form class="form dlg-body" method="post" action="/pair/password">
+<label class="field">当前密码<input type="password" name="current" required autocomplete="current-password"></label>
+<label class="field">新密码<input type="password" name="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
+<p class="muted">修改后需重新登录，并重新授权已连接的客户端。</p>
+<button class="primary">保存并退出</button></form></div></div>
+{{end}}
+
+{{define "local-users"}}
+<div class="panel stack">
+<div class="local-row"><strong>公开注册</strong>
+<form method="post" action="/owner/users/registration"><button class="btn btn-ghost" name="open" value="{{not .Registration}}">{{if .Registration}}关闭注册{{else}}开放注册{{end}}</button></form></div>
+<div class="local-row"><h2>用户 · {{len .Users}}</h2><button class="btn btn-primary" popovertarget="create-user">创建用户</button></div>
+<div popover id="create-user" class="dlg" role="dialog" aria-label="创建用户"><div class="dlg-panel">
+<div class="dlg-head"><h2>创建用户</h2><button class="icon-btn" popovertarget="create-user" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div>
+<form class="form dlg-body" method="post" action="/owner/users/create">{{template "local-credentials"}}<button class="primary">创建</button></form></div></div>
+{{range $i,$u:=.Users}}
+<button class="action-row local-row" popovertarget="user-{{$i}}"><span>{{.Name}}</span><span class="meta">{{if .Disabled}}已禁用{{else}}正常{{end}} {{template "i-chevronRight"}}</span></button>
+<div popover id="user-{{$i}}" class="dlg" role="dialog" aria-label="管理 {{.Name}}"><div class="dlg-panel">
+<div class="dlg-head"><h2>{{.Name}}</h2><button class="icon-btn" popovertarget="user-{{$i}}" popovertargetaction="hide" aria-label="关闭">{{template "i-x"}}</button></div>
+<div class="dlg-body stack">
+<form method="post" action="/owner/users/password" class="form"><input type="hidden" name="id" value="{{.ID}}"><label class="field">新密码<input type="password" name="password" minlength="12" maxlength="200" autocomplete="new-password" required></label>
+<button class="primary">重置密码</button></form>
+<p class="muted">重置密码或禁用账号后，旧会话和令牌将失效。</p>
+<form method="post" action="/owner/users/{{if .Disabled}}enable{{else}}disable{{end}}"><input type="hidden" name="id" value="{{.ID}}"><button class="{{if .Disabled}}full{{else}}danger{{end}}">{{if .Disabled}}恢复账号{{else}}禁用账号{{end}}</button></form></div></div></div>
+{{else}}<p class="muted">暂无用户</p>{{end}}</div>
+{{end}}

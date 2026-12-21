@@ -108,7 +108,7 @@ func (a *Application) EnableOwnerUI()            { a.ownerUI = true }
 func (a *Application) AuthOrigin() string        { return a.authOrigin }
 
 func (a *Application) Register(mux *http.ServeMux) {
-	webui.Register(mux, webui.Page{Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, AuthOrigin: a.authOrigin}, a.managementSession)
+	webui.Register(mux, webui.Page{Local: a.local != nil, Hosted: a.local == nil, Managed: a.managementUI, OwnerEnabled: a.ownerUI, AuthOrigin: a.authOrigin}, a.managementSession)
 	if a.local != nil {
 		mux.HandleFunc("/auth/local", a.localLogin)
 		mux.HandleFunc("/auth/register", a.localLogin)
@@ -169,7 +169,7 @@ func (a *Application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ManifestPath:
 		jsonReply(w, a.manifest(), 200)
 	case "/":
-		data := webui.Page{View: "home", Title: "穿云", Hosted: true, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp", AuthOrigin: a.authOrigin}
+		data := webui.Page{View: "home", Title: "穿云", Local: a.local != nil, Hosted: a.local == nil, Managed: a.managementUI, OwnerEnabled: a.ownerUI, Endpoint: a.origin + "/mcp", AuthOrigin: a.authOrigin}
 		if a.managementSession != nil {
 			data.Account = a.managementSession(r)
 			data.SignedIn = data.Account != ""
@@ -217,10 +217,7 @@ func (a *Application) beginOAuth(w http.ResponseWriter, r *http.Request, offline
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: state, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 	if a.local != nil {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
-		io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>登录穿云</title><form method="post" action="/auth/local"><label>用户名<input name="username" autocomplete="username" required></label><label>密码<input type="password" name="password" autocomplete="current-password" required></label><button>登录</button></form>`)
+		a.loginPage(w, 200, "")
 		return
 	}
 	challenge := sha256.Sum256([]byte(verifier))

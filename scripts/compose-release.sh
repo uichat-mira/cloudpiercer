@@ -37,7 +37,8 @@ assert re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*",str(v["user"])), "non-root servic
 host=c[c.index("-public-host")+1]
 addr=c[c.index("-http")+1]
 assert re.fullmatch(r"[A-Za-z0-9.-]+",host) and re.fullmatch(r"127\.0\.0\.1:[0-9]+",addr)
-assert ("-mid-config" in c) != ("-registry" in c)
+assert sum(flag in c for flag in ("-mid-config","-registry","-identity")) == 1
+if "-identity" in c: assert c[c.index("-identity")+1] == "local"
 print(host,addr.split(":")[1],"mid" if "-mid-config" in c else "standalone")
 ')
 test -n "$host" && test -n "$port"

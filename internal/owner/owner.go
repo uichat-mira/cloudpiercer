@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -160,6 +161,14 @@ func (o *Controller) Register(mux *http.ServeMux) {
 }
 func (o *Controller) page(w http.ResponseWriter, status int, view, notice, secret string) {
 	p := webui.Page{View: view, Title: "实例管理", Hosted: o.app != nil, Managed: o.app != nil && o.app.ManagementUIEnabled(), OwnerEnabled: true, OwnerNotice: notice, OwnerSecret: secret}
+	if o.app != nil && o.app.LocalAccounts() != nil {
+		p.Local, p.Hosted = true, false
+		if view == "owner-app" {
+			p.Users, p.Registration = o.app.LocalAccounts().List()
+			sort.Slice(p.Users, func(i, j int) bool { return p.Users[i].Name < p.Users[j].Name })
+			p.Title = "用户管理"
+		}
+	}
 	if o.app != nil && o.app.LocalAccounts() == nil && view == "owner-app" {
 		m := o.app.Registration()
 		p.OwnerAppID, p.OwnerOrigin, p.AuthOrigin = m.AppID, m.Origin, m.MIDOrigin
@@ -288,7 +297,11 @@ func (o *Controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = users.SetRegistration(v.Get("open") == "true")
 		}
 		if err != nil {
-			http.Error(w, "account operation failed", 409)
+			o.page(w, 409, "owner-app", "操作未完成，请检查用户名、密码或账号状态。", "")
+			return
+		}
+		if strings.Contains(r.Header.Get("Accept"), "text/html") {
+			http.Redirect(w, r, "/owner/application", 303)
 			return
 		}
 		w.WriteHeader(204)

@@ -49,7 +49,7 @@
     </li>
     <li>
       <div class="guide-number">03</div>
-      <svg class="guide-art" viewBox="0 0 280 180" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="智能体通过可用的 OAuth、PAT 或 Mira ID 授权方式接入穿云">
+      <svg class="guide-art" viewBox="0 0 280 180" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="智能体通过可用的 OAuth、PAT {{if not .Local}}或 Mira ID{{end}} 授权方式接入穿云">
         <rect x="88" y="13" width="104" height="44" rx="8" class="guide-node"/>
         <path d="M101 24h18v15h-8l-5 5v-5h-5z" class="guide-trace"/><path d="M106 30h8m-8 4h5"/>
         <text x="153" y="39" text-anchor="middle" class="guide-svg-label" stroke="none" fill="currentColor">智能体</text>
@@ -57,7 +57,7 @@
         <g class="guide-auth">
           <rect x="12" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="50" y="113" text-anchor="middle" stroke="none" fill="currentColor">OAuth</text>
           <rect x="102" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="140" y="113" text-anchor="middle" stroke="none" fill="currentColor">PAT</text>
-          <rect x="192" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="230" y="113" text-anchor="middle" stroke="none" fill="currentColor">Mira ID</text>
+          <rect x="192" y="95" width="76" height="28" rx="5" class="guide-field"/><text x="230" y="113" text-anchor="middle" stroke="none" fill="currentColor">{{if .Local}}本地账号{{else}}Mira ID{{end}}</text>
         </g>
         <path d="M50 123v12h180v-12m-90 0v25" class="guide-trace"/>
         <rect x="94" y="148" width="92" height="27" rx="6" class="guide-node"/>
@@ -66,6 +66,6 @@
       <div class="guide-copy"><h2>接入智能体</h2><p>在智能体的 MCP 设置中添加穿云服务地址，按下方方式完成授权。两版使用相同的接入配置。</p><p>连接后，让智能体列出刚才授权的工作目录，确认能访问目标电脑。</p><div class="cp-actions"><a class="btn btn-primary btn-sm" href="/pair/connection">获取接入配置 {{template "i-arrowRight"}}</a></div></div>
     </li>
   </ol>
-  <dl class="guide-methods"><div><dt>OAuth</dt><dd>由支持 OAuth 的远程 MCP 客户端发起登录授权。</dd></div><div><dt>个人访问令牌（PAT）</dt><dd>在穿云创建令牌，复制完整配置到支持 HTTP Bearer 的客户端。</dd></div><div><dt>Mira ID</dt><dd>支持关联服务的实例可通过 Mira 客户端接入。</dd></div></dl>
+  <dl class="guide-methods"><div><dt>OAuth</dt><dd>由支持 OAuth 的远程 MCP 客户端发起登录授权。</dd></div><div><dt>个人访问令牌（PAT）</dt><dd>在穿云创建令牌，复制完整配置到支持 HTTP Bearer 的客户端。</dd></div>{{if not .Local}}<div><dt>Mira ID</dt><dd>支持关联服务的实例可通过 Mira 客户端接入。</dd></div>{{end}}</dl>
   <p class="guide-note">实际可用授权方式以当前实例的 MCP 接入页为准。</p>
 </section></main>{{end}}

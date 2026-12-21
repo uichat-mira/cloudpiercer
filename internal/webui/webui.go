@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
+	"github.com/uichat-mira/cloudpiercer/internal/localaccount"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -48,6 +49,8 @@ type Authorization struct {
 	Devices                                 []string
 }
 type Page struct {
+	Local, Registration                                                       bool
+	Users                                                                     []localaccount.User
 	PairName, PairPlatform, RenameError, RenameValue, RenameID                string
 	deviceLabels                                                              map[string]string
 	Edition                                                                   *edition
@@ -93,7 +96,7 @@ func Render(w http.ResponseWriter, status int, data Page) {
 	w.Header().Set("Content-Security-Policy", csp)
 	// Retain the exact Origin on native same-origin form submissions.
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if data.SignedIn || data.View == "manage" || data.View == "owner-setup" || data.View == "owner-login" || data.View == "owner-app" || data.View == "oauth-consent" {
+	if data.Local || data.SignedIn || data.View == "manage" || data.View == "owner-setup" || data.View == "owner-login" || data.View == "owner-app" || data.View == "oauth-consent" {
 		w.Header().Set("Referrer-Policy", "same-origin")
 	}
 	w.WriteHeader(status)

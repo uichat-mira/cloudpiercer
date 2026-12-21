@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/uichat-mira/cloudpiercer/internal/localaccount"
+	"github.com/uichat-mira/cloudpiercer/internal/webui"
 	"golang.org/x/time/rate"
 )
 
@@ -32,6 +33,9 @@ func (a *Application) Current(id, version string) bool {
 	_, v := a.local.Active(id)
 	return v != "" && v == version
 }
+func (a *Application) loginPage(w http.ResponseWriter, status int, notice string) {
+	webui.Render(w, status, webui.Page{View: "local-login", Title: "登录穿云", Local: true, Registration: a.local.RegistrationOpen(), OwnerEnabled: a.ownerUI, Message: notice})
+}
 func (a *Application) localLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
@@ -51,11 +55,13 @@ func (a *Application) localLogin(w http.ResponseWriter, r *http.Request) {
 	username, password := r.PostForm.Get("username"), r.PostForm.Get("password")
 	if r.URL.Path == "/auth/register" {
 		if a.local.Create(username, password, false) != nil {
-			http.Error(w, "registration declined", 403)
+			a.loginPage(w, 403, "注册未完成，请检查用户名、密码及注册状态。")
 			return
 		}
-		http.Redirect(w, r, "/pair/verify", 303)
-		return
+		if _, err := r.Cookie(flowCookie); err != nil {
+			http.Redirect(w, r, "/pair/verify", 303)
+			return
+		}
 	}
 	cookies := r.CookiesNamed(flowCookie)
 	if len(cookies) != 1 {
@@ -73,7 +79,12 @@ func (a *Application) localLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	user, version, err := a.local.Authenticate(username, password)
 	if err != nil {
-		http.Error(w, "login failed", 403)
+		a.mu.Lock()
+		if len(a.flows) < 256 {
+			a.flows[state] = f
+		}
+		a.mu.Unlock()
+		a.loginPage(w, 403, "用户名或密码有误，或账号已停用。")
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})

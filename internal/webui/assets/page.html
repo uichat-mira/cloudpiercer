@@ -6,7 +6,8 @@
 <body>
 {{if eq .View "manage"}}{{template "console" .}}
 {{else}}{{template "pubnav" .}}
-{{if eq .View "home"}}{{template "home" .}}
+{{if eq .View "local-login"}}{{template "local-login" .}}
+{{else if eq .View "home"}}{{template "home" .}}
 {{else if eq .View "api"}}{{template "api" .}}
 {{else if eq .View "go"}}{{template "go-overview" .}}
 {{else if eq .View "download"}}{{template "download" .}}

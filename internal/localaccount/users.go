@@ -107,6 +107,11 @@ func (s *Store) List() ([]User, bool) {
 	}
 	return users, s.data.Registration
 }
+func (s *Store) RegistrationOpen() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.data.Registration
+}
 func (s *Store) SetRegistration(open bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

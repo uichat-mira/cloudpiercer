@@ -588,3 +588,9 @@ details.download-requirements summary{cursor:pointer}details.download-requiremen
  [data-rename] .dlg-foot{gap:4px;padding:12px}
  [data-rename] .dlg-foot button{padding-inline:8px}
 }
+.local-login{max-width:440px}
+.local-login h1{font-size:24px;letter-spacing:-.025em}
+.local-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.local-row>span:first-child,.owner-shell .dlg-head h2{min-width:0;overflow-wrap:anywhere}
+.local-row .meta{display:flex;align-items:center;white-space:nowrap}
+.local-row h2{margin:0}

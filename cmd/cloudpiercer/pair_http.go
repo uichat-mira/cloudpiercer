@@ -277,7 +277,7 @@ func (s pinEntry) view() webui.Device {
 	return webui.Device{ID: s.ID, Name: s.displayName(), SystemName: strings.TrimSpace(s.Info.Hostname), OS: s.Info.OS, Arch: s.Info.Arch, State: "未配对"}
 }
 func (p *pairHTTP) managementPage(subject string) webui.Page {
-	data := webui.Page{View: "manage", Title: "我的设备", Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp", Account: subject}
+	data := webui.Page{View: "manage", Title: "我的设备", Local: p.app != nil && p.app.LocalAccounts() != nil, Hosted: p.app != nil && p.app.LocalAccounts() == nil, Managed: true, OwnerEnabled: p.ownerUI, Endpoint: p.origin + "/mcp", Account: subject}
 	if p.app != nil {
 		data.AuthOrigin = p.app.AuthOrigin()
 		data.SignedIn = true
@@ -469,7 +469,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/pair/password" {
 		if p.app == nil || p.app.LocalAccounts() == nil || len(r.PostForm) != 2 || p.app.LocalAccounts().Password(subject, r.PostForm.Get("current"), r.PostForm.Get("password"), false) != nil {
-			http.Error(w, "password change declined", 403)
+			webui.Render(w, 403, webui.Page{Local: true, Title: "改密失败", Message: "请检查当前密码和新密码。", Back: "/pair/settings"})
 			return
 		}
 		p.clearSession(w, r)
@@ -548,7 +548,7 @@ func (p *pairHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p.app != nil {
 		authOrigin = p.app.AuthOrigin()
 	}
-	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Hosted: p.app != nil, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: authOrigin, Back: "/pair/verify"})
+	webui.Render(w, http.StatusOK, webui.Page{Title: title, Message: message, Local: p.app != nil && p.app.LocalAccounts() != nil, Hosted: p.app != nil && p.app.LocalAccounts() == nil, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: authOrigin, Back: "/pair/verify"})
 }
 
 func (p *pairHTTP) logout(w http.ResponseWriter, r *http.Request) {
@@ -654,7 +654,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		return ref, true
 	}
 	if !managementGET(r) {
-		webui.Render(w, http.StatusForbidden, webui.Page{Title: "登录已失效", Message: "请重新登录后再确认操作。本次操作未执行。", Hosted: true, Managed: true, Back: "/pair/verify"})
+		webui.Render(w, http.StatusForbidden, webui.Page{Title: "登录已失效", Message: "请重新登录后再确认操作。本次操作未执行。", Local: p.app.LocalAccounts() != nil, Hosted: p.app.LocalAccounts() == nil, Managed: true, Back: "/pair/verify"})
 		return "", false
 	}
 	code := r.URL.Query().Get("code")
@@ -673,7 +673,7 @@ func (p *pairHTTP) authenticateMID(w http.ResponseWriter, r *http.Request) (stri
 		}
 		username, err := p.app.ManagementProfile(r.Context(), login)
 		if err != nil {
-			webui.Render(w, http.StatusBadGateway, webui.Page{Title: "账户资料获取失败", Message: "Mira ID 未返回有效账户资料，请重新登录。", Hosted: true, Managed: true, Back: "/pair/verify"})
+			webui.Render(w, http.StatusBadGateway, webui.Page{Title: "账户资料获取失败", Message: "未获取有效账户资料，请重新登录。", Local: p.app.LocalAccounts() != nil, Hosted: p.app.LocalAccounts() == nil, Managed: true, Back: "/pair/verify"})
 			return
 		}
 		value := rand.Text()
@@ -748,14 +748,14 @@ func (p *pairHTTP) issuePAT(w http.ResponseWriter, r *http.Request, subject stri
 		if errors.Is(err, mid.ErrPATUnavailable) {
 			status = 503
 		}
-		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Hosted: true, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(), Back: "/pair/authorizations"})
+		webui.Render(w, status, webui.Page{Title: "令牌未签发", Message: "授权未完成，请返回授权管理重新操作。", Local: p.app.LocalAccounts() != nil, Hosted: p.app.LocalAccounts() == nil, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(), Back: "/pair/authorizations"})
 	}
 	result, err := p.broker.IssuePAT(subject, request)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Hosted: true, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(),
+	webui.Render(w, 200, webui.Page{View: "pat-result", Title: "个人访问令牌已签发", Local: p.app.LocalAccounts() != nil, Hosted: p.app.LocalAccounts() == nil, Managed: true, OwnerEnabled: p.ownerUI, Account: account, SignedIn: account != "", AuthOrigin: p.app.AuthOrigin(),
 		PATConfig: mcpConfig(p.origin+"/mcp", result.Token), PATExpiry: formatAuthorizationExpiry(result.ExpiresAt)})
 }
 

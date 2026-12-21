@@ -1,5 +1,5 @@
 {{define "account-name"}}{{if eq .View "owner-app"}}admin{{else}}{{.Account}}{{end}}{{end}}
-{{define "account-role"}}{{if eq .View "owner-app"}}实例管理员{{else if .Hosted}}Mira ID{{else}}本地实例{{end}}{{end}}
+{{define "account-role"}}{{if eq .View "owner-app"}}实例管理员{{else if .Local}}本地账号{{else if .Hosted}}Mira ID{{else}}本地实例{{end}}{{end}}
 {{define "brand"}}<span class="brand"><img src="/brand/cloudpiercer/icon-32.png" alt=""><span class="brand-word">穿云</span></span>{{end}}
 {{define "theme"}}<button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="切换主题">{{template "i-sun"}}</button>{{end}}
 {{define "public-links"}}<a href="/go"{{if eq .View "go"}} aria-current="page"{{end}}>穿云 Go</a><a href="/download"{{if eq .View "download"}} aria-current="page"{{end}}>下载</a><a href="/connect"{{if eq .View "guide"}} aria-current="page"{{end}}>连接方法</a><a href="/api"{{if eq .View "api"}} aria-current="page"{{end}}>API</a><a href="/self-host"{{if eq .View "self-host"}} aria-current="page"{{end}}>私有化部署</a>{{end}}
@@ -9,7 +9,7 @@
   {{if or .SignedIn (eq .View "manage") (eq .View "owner-app")}}<div class="drawer-account">{{template "i-user"}}<div class="od-fill"><strong>{{template "account-name" .}}</strong><span class="meta">{{template "account-role" .}}</span></div></div>{{end}}
   <div class="drawer-links">
     {{if ne .View "manage"}}{{template "public-links" .}}{{end}}
-    {{if eq .View "owner-app"}}<a href="/owner/application">应用管理</a>{{else if or .SignedIn (eq .View "manage")}}{{if ne .View "manage"}}<a href="/pair/verify">我的设备</a>{{end}}{{if .Hosted}}<a href="{{.AuthOrigin}}/account">管理 Mira ID</a>{{end}}{{else if .Managed}}<a href="/pair/verify">登录</a>{{else if .Hosted}}<a href="/auth/login">登录</a>{{else if .OwnerEnabled}}<a href="/owner">登录</a>{{end}}
+    {{if eq .View "owner-app"}}<a href="/owner/application">{{if .Local}}用户管理{{else}}应用管理{{end}}</a>{{else if or .SignedIn (eq .View "manage")}}{{if ne .View "manage"}}<a href="/pair/verify">我的设备</a>{{end}}{{if .Local}}<a href="/pair/settings">账号设置</a>{{else if .Hosted}}<a href="{{.AuthOrigin}}/account">管理 Mira ID</a>{{end}}{{else if .Managed}}<a href="/pair/verify">登录</a>{{else if .Hosted}}<a href="/auth/login">登录</a>{{else if .OwnerEnabled}}<a href="/owner">登录</a>{{end}}
   </div>
   {{if or .OwnerEnabled .SignedIn (eq .View "owner-app")}}<div class="drawer-foot">{{if and .OwnerEnabled (ne .View "owner-app")}}<a href="/owner">实例管理员入口</a>{{end}}{{if eq .View "owner-app"}}<form method="post" action="/owner/logout"><button type="submit">{{template "i-logout"}}退出</button></form>{{else if .SignedIn}}<form method="post" action="/pair/logout"><button type="submit">{{template "i-logout"}}退出</button></form>{{end}}</div>{{end}}
 </aside>{{end}}
