@@ -46,7 +46,7 @@ func Parse(data []byte) (*Catalog, error) {
 	seen := map[string]bool{}
 	for _, a := range c.Archives {
 		switch a.Platform + "-" + a.Arch {
-		case "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64", "windows-amd64":
+		case "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64", "windows-amd64", "android-arm64":
 		default:
 			return nil, fmt.Errorf("unsupported device platform")
 		}
@@ -56,8 +56,15 @@ func Parse(data []byte) (*Catalog, error) {
 		}
 		seen[name] = true
 	}
-	if len(seen) != 10 {
-		return nil, fmt.Errorf("incomplete device release")
+	for _, channel := range []string{"classic", "native"} {
+		for _, target := range []string{"darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64", "windows-amd64"} {
+			if !seen[fmt.Sprintf("cloudpiercer-%s-%s-%s.zip", c.Tag, channel, target)] {
+				return nil, fmt.Errorf("incomplete device release")
+			}
+		}
+	}
+	if len(seen) != 10 && len(seen) != 12 {
+		return nil, fmt.Errorf("incomplete Android release")
 	}
 	return &c, nil
 }

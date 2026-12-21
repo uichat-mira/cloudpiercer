@@ -28,21 +28,14 @@ func (g *Grant) WriteFile(ctx context.Context, path, content string, mode *strin
 		return "", errors.ErrUnsupported
 	}
 	appendMode := mode != nil && *mode == "append"
-	err := g.Files.StreamRegular(ctx, path, func(info fs.FileInfo, old io.Reader, out io.Writer) error {
+	err := g.Files.WriteRegular(ctx, path, appendMode, []byte(content), func(info fs.FileInfo, old io.Reader) error {
 		if mode == nil && info != nil && info.Size() > 0 {
 			return fmt.Errorf("Write rejected to prevent accidental data loss: %s already exists with content (%d bytes), and no 'mode' was specified — the default mode 'rewrite' would REPLACE the entire file. Retry with an explicit mode: 'append' to add your content to the end of the existing file, or 'rewrite' to replace all existing content.", path, info.Size())
 		}
 		if old != nil {
-			var dst io.Writer = io.Discard
-			if appendMode {
-				dst = out
-			}
-			if err := copyText(ctx, dst, old, info.Size()); err != nil {
-				return err
-			}
+			return copyText(ctx, io.Discard, old, info.Size())
 		}
-		_, err := io.WriteString(out, content)
-		return err
+		return nil
 	})
 	if err != nil {
 		return "", localError(err)

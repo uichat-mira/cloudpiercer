@@ -153,11 +153,15 @@ jobs:
           - {os: linux, arch: amd64}
           - {os: linux, arch: arm64}
           - {os: windows, arch: amd64}
+          - {os: android, arch: arm64}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: go.mod
+      - name: Configure Android NDK compiler
+        if: matrix.os == 'android'
+        run: echo "CC=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
       - name: Build Classic candidate
         run: python3 scripts/package-device.py "${{ matrix.os }}" "${{ matrix.arch }}" "$RUNNER_TEMP/device-dist" legacy
       - name: Build Native beta candidate

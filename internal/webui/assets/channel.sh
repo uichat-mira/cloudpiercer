@@ -5,7 +5,9 @@ set -eu
   {{if eq .Channel "classic"}}node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||a===22&&b>=12?0:1)' && command -v npm >/dev/null || { echo 'Classic requires Node.js >=22.12 and npm.' >&2; exit 1; }
   {{end}}case "$(uname -s)" in
     Darwin) os=darwin ;;
-    Linux) os=linux ;;
+    Linux)
+      os=linux
+      if [ -n "${PREFIX:-}" ] && [ -x /system/bin/getprop ]; then os=android; fi ;;
     *) echo 'Unsupported OS' >&2; exit 1 ;;
   esac
   case "$(uname -m)" in
@@ -35,6 +37,11 @@ set -eu
     actual=$(shasum -a 256 < "$zip")
   fi
   [ "${actual%% *}" = "$digest" ] || { echo 'SHA-256 mismatch' >&2; exit 1; }
+  if [ "$os" = android ]; then
+    if ! command -v unzip >/dev/null; then pkg install -y unzip; fi
+    if ! command -v sv >/dev/null; then pkg install -y termux-services; fi
+    . "$PREFIX/etc/profile.d/start-services.sh"
+  fi
   unzip -q "$zip" -d "$tmp"
   [ "$(cat "$tmp/REVISION")" = '{{.Revision}}' ] || { echo 'Revision mismatch' >&2; exit 1; }
   chmod 700 "$tmp/cloudpiercer"

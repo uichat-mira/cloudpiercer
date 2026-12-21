@@ -9,7 +9,7 @@ const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 
 const repo = 'https://github.com/uichat-mira/cloudpiercer';
-const supported = new Set(['darwin-arm64','darwin-amd64','linux-amd64','linux-arm64','windows-amd64']);
+const supported = new Set(['darwin-arm64','darwin-amd64','linux-amd64','linux-arm64','android-arm64','windows-amd64']);
 function target(platform, arch) {
   const name = (platform === 'win32' ? 'windows' : platform) + '-' + (arch === 'x64' ? 'amd64' : arch);
   if (!supported.has(name)) throw new Error('Unsupported platform: '+name);

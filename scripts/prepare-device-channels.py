@@ -17,7 +17,7 @@ def check_build(data, row, channel, revision):
         info = subprocess.check_output(["go", "version", "-m", binary], text=True)
     settings = dict(line.split("\tbuild\t", 1)[1].split("=", 1)
                     for line in info.splitlines() if line.startswith("\tbuild\t"))
-    expected = {"GOOS": row["platform"], "GOARCH": row["arch"], "CGO_ENABLED": "0",
+    expected = {"GOOS": row["platform"], "GOARCH": row["arch"], "CGO_ENABLED": "1" if row["platform"] == "android" else "0",
                 "vcs.revision": revision, "vcs.modified": "false"}
     require(all(settings.get(k) == v for k, v in expected.items()), "wrong target or dirty build")
     tags = settings.get("-tags", "")

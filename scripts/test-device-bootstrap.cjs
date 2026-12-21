@@ -10,6 +10,7 @@ test('supported build matrix',()=>{
   assert.equal(target('darwin','arm64'),'darwin-arm64');
   assert.equal(target('darwin','x64'),'darwin-amd64');
   assert.equal(target('linux','arm64'),'linux-arm64');
+  assert.equal(target('android','arm64'),'android-arm64');
   assert.equal(target('linux','x64'),'linux-amd64');
   assert.equal(target('win32','x64'),'windows-amd64');
   assert.throws(()=>target('win32','arm64'));

@@ -19,6 +19,14 @@ From the verified extracted executable on macOS/Linux:
     ./cloudpiercer version
     ./cloudpiercer login
 
+On Termux (Android ARM64), use the Android archive, not Linux ARM64.
+Install the standard service manager with `pkg install termux-services`, then
+open a new Termux shell and run `./cloudpiercer login`. The official Android
+bootstrap selects this archive and installs the service manager automatically.
+The Android executable uses the Android system DNS resolver via NDK/cgo; no
+PRoot or custom DNS server is needed. Android may stop background apps;
+Termux:Boot and OS battery settings are separate from the user service.
+
 On Windows, sign in to the desktop as the intended user and run `.\cloudpiercer.exe login`.
 The scheduled task uses that user's interactive session. A secondary
 logon alone can register the task but cannot start it. If status reports

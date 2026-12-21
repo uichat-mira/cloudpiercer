@@ -9,7 +9,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {("darwin", "arm64"), ("darwin", "amd64"),
-           ("linux", "amd64"), ("linux", "arm64"), ("windows", "amd64")}
+           ("linux", "amd64"), ("linux", "arm64"), ("windows", "amd64"), ("android", "arm64")}
 
 
 def main(os_name, arch, output, mode="legacy"):
@@ -29,7 +29,7 @@ def main(os_name, arch, output, mode="legacy"):
         flags = ["-tags", "cloudpiercer_native"] if mode == "native" else []
         subprocess.run(["go", "build", "-trimpath", "-buildvcs=true", *flags, "-o", str(binary),
                         "./cmd/cloudpiercer"], cwd=ROOT, check=True,
-                       env=dict(os.environ, CGO_ENABLED="0", GOOS=os_name, GOARCH=arch))
+                       env=dict(os.environ, CGO_ENABLED="1" if os_name == "android" else "0", GOOS=os_name, GOARCH=arch))
         license_data = (ROOT / "LICENSE").read_bytes()
         guide = "device-install-native.md" if mode == "native" else "device-install.md"
         # Both binaries link the provider and embedded rg; only the default differs.

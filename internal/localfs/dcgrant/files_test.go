@@ -329,3 +329,25 @@ func TestStreamWriteBoundary(t *testing.T) {
 		}
 	}
 }
+
+// Ordinary writes must not replace the inode (or require a sibling hardlink).
+func TestWritePreservesFileIdentity(t *testing.T) {
+	g, root := directoryGrant(t, "write_file")
+	path := filepath.Join(root, "note")
+	if _, err := g.WriteFile(t.Context(), path, "first", nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"append", "rewrite"} {
+		if _, err := g.WriteFile(t.Context(), path, "next", &mode); err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.Stat(path)
+		if err != nil || !os.SameFile(before, after) {
+			t.Fatal("ordinary write replaced file", err)
+		}
+	}
+}

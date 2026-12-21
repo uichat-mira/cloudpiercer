@@ -1,4 +1,4 @@
-//go:build darwin || (linux && !android)
+//go:build darwin || linux
 
 // Package localprocess connects a native shell to the existing localsession
 // owner. Only a trusted host may create a session; MCP registration and the
@@ -34,6 +34,16 @@ func shellCommand(opt ShellOptions) (*exec.Cmd, string, error) {
 			shell = "/bin/sh"
 			if runtime.GOOS == "darwin" {
 				shell = "/bin/zsh"
+			} else if runtime.GOOS == "android" {
+				shell = "/system/bin/sh"
+				for _, env := range opt.Env {
+					if prefix, ok := strings.CutPrefix(env, "PREFIX="); ok && filepath.IsAbs(prefix) {
+						candidate := filepath.Join(prefix, "bin", "sh")
+						if _, err := exec.LookPath(candidate); err == nil {
+							shell = candidate
+						}
+					}
+				}
 			}
 		}
 	}

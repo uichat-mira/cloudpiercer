@@ -84,7 +84,7 @@ func TestWindowsHiddenAttributes(t *testing.T) {
 	}
 }
 
-func TestWindowsRefuseLinkedReplacement(t *testing.T) {
+func TestWindowsLinkedEditAndOrdinaryWrite(t *testing.T) {
 	g, root := directoryGrant(t, "edit_block", "write_file")
 	seed(t, root, "note.txt", "before")
 	a, b := filepath.Join(root, "note.txt"), filepath.Join(root, "second.txt")
@@ -94,11 +94,11 @@ func TestWindowsRefuseLinkedReplacement(t *testing.T) {
 	if got, err := g.EditBlock(t.Context(), "note.txt", "before", "after", nil); !errors.Is(err, errors.ErrUnsupported) || got.Replacements != 0 {
 		t.Fatal(got, err)
 	}
-	if got, err := g.WriteFile(t.Context(), "note.txt", "after", new("rewrite")); !errors.Is(err, errors.ErrUnsupported) || got != "" {
+	if got, err := g.WriteFile(t.Context(), "note.txt", "after", new("rewrite")); err != nil || got == "" {
 		t.Fatal(got, err)
 	}
 	for _, path := range []string{a, b} {
-		if got, err := os.ReadFile(path); err != nil || string(got) != "before" {
+		if got, err := os.ReadFile(path); err != nil || string(got) != "after" {
 			t.Fatal(got, err)
 		}
 	}

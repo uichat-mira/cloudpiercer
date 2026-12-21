@@ -62,7 +62,7 @@ func (g *Grant) ReplaceBase64(ctx context.Context, path, encoded string) (int, e
 	if err != nil || len(data) != size {
 		return 0, fs.ErrInvalid
 	}
-	err = g.Files.UpdateRegular(ctx, path, 0, func(fs.FileInfo, []byte) ([]byte, error) { return data, nil })
+	err = g.Files.WriteRegular(ctx, path, false, data, nil)
 	if err != nil {
 		return 0, localError(err)
 	}

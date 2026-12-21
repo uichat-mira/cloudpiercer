@@ -1,4 +1,4 @@
-//go:build windows || darwin || (linux && !android)
+//go:build windows || darwin || linux
 
 // Response vocabulary adapted from DC v0.3.5
 // src/tools/improved-process-tools.ts and src/tools/process.ts,

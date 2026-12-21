@@ -11,7 +11,7 @@ require = offline["require"]
 
 
 def verify(platform, arch, revision, classic, native):
-    require((platform, arch) in offline["TARGETS"], "unsupported target")
+    require((platform, arch) in offline["TARGETS"] + (offline["ANDROID_TARGET"],), "unsupported target")
     offline["check_hash"](revision, 40)
     name = offline["filename"](None, platform, arch)
     for channel, folder in (("classic", classic), ("native", native)):

@@ -144,3 +144,36 @@ func TestChannelInstallers(t *testing.T) {
 		}
 	}
 }
+
+func TestAndroidCatalog(t *testing.T) {
+	c := testCatalog(t)
+	for _, channel := range []string{"classic", "native"} {
+		c.Archives = append(c.Archives, devicerelease.Archive{
+			Channel: channel, Platform: "android", Arch: "arm64",
+			Name:  fmt.Sprintf("cloudpiercer-%s-%s-android-arm64.zip", c.Tag, channel),
+			Bytes: 1, SHA256: strings.Repeat("a", 64),
+		})
+	}
+	raw, _ := json.Marshal(c)
+	parsed, err := devicerelease.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsed.Resolve(c.Tag, "native", "android", "arm64", ""); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerDevices(mux, parsed, "")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/device/native/install.sh", nil))
+	for _, fragment := range []string{"android-arm64)", "getprop", "pkg install -y termux-services"} {
+		if !strings.Contains(w.Body.String(), fragment) {
+			t.Fatalf("missing %s", fragment)
+		}
+	}
+	c.Archives = c.Archives[:len(c.Archives)-1]
+	raw, _ = json.Marshal(c)
+	if _, err := devicerelease.Parse(raw); err == nil {
+		t.Fatal("incomplete Android release accepted")
+	}
+}

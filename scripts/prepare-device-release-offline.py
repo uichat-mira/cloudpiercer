@@ -19,6 +19,7 @@ import zlib
 REPO = "uichat-mira/cloudpiercer"
 TARGETS = (("darwin", "amd64"), ("darwin", "arm64"), ("linux", "amd64"),
            ("linux", "arm64"), ("windows", "amd64"))
+ANDROID_TARGET = ("android", "arm64")
 NUMBER = r"(0|[1-9][0-9]*)"
 VERSION = re.compile(r"device-v" + r"\.".join([NUMBER] * 3) + r"(?:-rc\.([1-9][0-9]*))?")
 LEGACY = re.compile(r"device-([0-9a-f]{40})")
@@ -168,13 +169,16 @@ def sums(rows):
 
 def inspect(folder, revision, tag=None):
     check_hash(revision, 40)
-    names = [filename(tag, *target) for target in TARGETS]
+    targets = TARGETS
+    if filename(tag, *ANDROID_TARGET) in directory(folder):
+        targets += (ANDROID_TARGET,)
+    names = [filename(tag, *target) for target in targets]
     expected = set(names) | {name[:-4] + ".sha256" for name in names}
     if tag:
         expected.update((MANIFEST, SUMS))
     require(directory(folder) == expected, "missing, extra or mixed-version assets")
     rows = []
-    for (platform, arch), name in zip(TARGETS, names):
+    for (platform, arch), name in zip(targets, names):
         path = folder / name
         data = read_file(path, MAX_ZIP)
         row = {"platform": platform, "arch": arch, "name": name,
