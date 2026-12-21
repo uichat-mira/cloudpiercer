@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func shellQuote(s string) string {
@@ -45,6 +46,20 @@ func nativeService(ctx context.Context, action string, s serviceSpec) error {
 	}
 	switch action {
 	case "start":
+		// runsvdir discovers new directories asynchronously. Wait for the
+		// supervisor before enabling the service or issuing sv up.
+		ready, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		for {
+			if _, err := nativeOutput(ready, sv, "status", dir); err == nil {
+				break
+			}
+			select {
+			case <-ready.Done():
+				return errors.New("Termux runit supervisor not ready; start termux-services")
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
 		if err := os.Remove(down); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
