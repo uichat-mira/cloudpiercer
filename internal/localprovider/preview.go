@@ -1,9 +1,11 @@
 package localprovider
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"github.com/uichat-mira/cloudpiercer/internal/transport"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -65,17 +67,32 @@ func readURL(ctx context.Context, path string, origin *string) (*mcp.CallToolRes
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return answerWithFallback("", fmt.Errorf("HTTP failure"), fmt.Sprintf("Failed to fetch URL: HTTP error! Status: %d", resp.StatusCode))
 	}
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return answer("", err)
-	}
 	kind, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
+	// MCP returns a single result. Stop consuming a stream once it cannot fit
+	// the existing transport frame, even for chunked or decompressed bodies.
+	body := resp.Body
 	if strings.HasPrefix(kind, "image/") && (kind != "image/svg+xml" || ui(origin)) {
-		return imageResult(path, kind, data, origin), nil
+		var data bytes.Buffer
+		if err := copyResponse(&data, body); err != nil {
+			return answerWithFallback("", err, "Failed to read URL: "+err.Error())
+		}
+		return imageResult(path, kind, data.Bytes(), origin), nil
 	}
-	r, _ := answer(strings.TrimPrefix(string(data), "\ufeff"), nil)
+	var text strings.Builder
+	if err := copyResponse(&text, body); err != nil {
+		return answerWithFallback("", err, "Failed to read URL: "+err.Error())
+	}
+	r, _ := answer(strings.TrimPrefix(text.String(), "\ufeff"), nil)
 	if ui(origin) {
 		r.StructuredContent = previewMetadata(path, "text")
 	}
 	return r, nil
+}
+
+func copyResponse(dst io.Writer, body io.Reader) error {
+	n, err := io.Copy(dst, io.LimitReader(body, transport.MaxFrameSize+1))
+	if n > transport.MaxFrameSize {
+		return transport.ErrFrameTooLarge
+	}
+	return err
 }

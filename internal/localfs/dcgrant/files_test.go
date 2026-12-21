@@ -301,3 +301,31 @@ func TestMoveScope(t *testing.T) {
 	checkState(t, root, fileCase{State: map[string]*string{"existing": new("here")}})
 	checkState(t, archive, fileCase{State: map[string]*string{"new": nil}})
 }
+
+func TestStreamWriteBoundary(t *testing.T) {
+	g, root := directoryGrant(t, "write_file")
+	path := filepath.Join(root, "note")
+	for _, suffix := range []string{"界🌏", "🌏", "é", "\x00", "\xf0\x9f", "\xff"} {
+		old := strings.Repeat("a", 65535) + suffix
+		for _, mode := range []string{"append", "rewrite"} {
+			seed(t, root, "note", old)
+			_, err := g.WriteFile(t.Context(), path, "追加", &mode)
+			want := old
+			if suffix == "界🌏" || suffix == "🌏" || suffix == "é" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = "追加"
+				if mode == "append" {
+					want = old + want
+				}
+			} else if !errors.Is(err, errors.ErrUnsupported) {
+				t.Fatalf("invalid tail %q: %v", suffix, err)
+			}
+			got, e := os.ReadFile(path)
+			if e != nil || string(got) != want {
+				t.Fatalf("%q %s: content mismatch %v", suffix, mode, e)
+			}
+		}
+	}
+}
