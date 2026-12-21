@@ -40,8 +40,8 @@ services:
       - server.key
       - -ca
       - ca.pem
-      - "${CP_AUTH_FLAG:?set -identity, -mid-config or -registry}"
-      - "${CP_AUTH_FILE:?set local, mid.json or registry.json}"
+      - "${CP_AUTH_FLAG:?set -mid-config or -registry}"
+      - "${CP_AUTH_FILE:?set mid.json or registry.json}"
       - -device-bindings
       - state/bindings.json
       - -pair-config

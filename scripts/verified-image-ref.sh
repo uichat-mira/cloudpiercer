@@ -8,7 +8,7 @@ sha="${2:?commit}"
 runs="$(gh api --method GET "repos/$repo/actions/workflows/ci.yml/runs" \
   -f branch=dev -f event=push -f head_sha="$sha" -f status=success -f per_page=100)"
 id="$(jq -er --arg sha "$sha" \
-  '[.workflow_runs[] | select(.head_sha==$sha and .head_branch=="dev" and .event=="push" and .conclusion=="success")][0].id' <<<"$runs")"
+  '[.workflow_runs[] | select(.head_sha==$sha and .head_branch=="dev" and .event=="push" and .conclusion=="success")] | if length == 1 then .[0].id else error("expected one verified dev push") end' <<<"$runs")"
 d="$(mktemp -d)"
 trap 'rm -rf "$d"' EXIT
 gh run download "$id" --repo "$repo" --name cloudpiercer-verified-image-reference --dir "$d" >&2

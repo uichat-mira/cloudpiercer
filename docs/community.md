@@ -26,3 +26,15 @@ HTTPS 反代保留 Host，指向 127.0.0.1:18444，支持 /device 的 WebSocket 
 ## 升级和回滚
 
 记录当前摘要、配置和端口。停服后对私有配置与 state 做一致性备份，保留权限。更新 operator.env 的 CP_IMAGE 为新摘要，重复启动命令。验证 /mcp 未携带凭据返回 401、/.well-known/mira-application 返回 404，再用已有账号核对设备与授权。若失败，使用同一目录和项目名切回原兼容摘要。不要覆盖现有状态或恢复已撤销凭据。首次部署可用同一项目的 compose down 停止，保留私有目录。
+
+## 托管示范实例的发布
+
+官方 deploy.yml 和社区 deploy-ce.yml 分别监听 prod 和手动触发，按同一个提交读取唯一成功的 dev push 产物。保留已验证的原提交，禁止重新构建或传入自选镜像。CI 引用产物保留 30 天，缺失或有歧义时停止部署。官方 workflow 只接受 prod。社区环境 community 使用 TX_DEPLOY 凭据、单独的发布锁和固定主机指纹。只有手动选择当前 dev 分支时才允许在腾讯云提前验收候选。
+
+    gh workflow run deploy-ce.yml --ref dev
+
+腾讯云保留已有的用户级 cloudpiercer-ce.service。执行器按摘要拉取 Linux AMD64 镜像，核对提交标签，提取 /cloudpiercer 并经固定主机密钥的 SSH 发送。主机以 miraops 校验文件，按镜像摘要存放 releases 目录。服务仍使用原有 instance，Caddy 入口与账号目录均不变。官方版使用同一镜像的 Compose 部署。
+
+每次切换先保存旧单元及程序校验值，停服后备份并比对 instance。候选必须通过运行路径、HTTPS、本地登录入口、MCP 未授权响应、MID 入口关闭及安装脚本检查。失败时恢复旧单元和旧程序，保留当前账号与授权状态。外网复核在主机事务提交后运行，若仅外部网络检查失败，先检查网络和主机状态，勿盲目回滚。不得把 HTTP 401 当作授权工具调用通过。
+
+人工恢复时在 miraops 的 ~/cloudpiercer-ce 目录中选择本次日志记录的 backups/release.*，先校验 sha256sum -c "$backup/previous.sha256"。确认旧版能读取当前数据后停服，恢复 previous.service 至 ~/.config/systemd/user/cloudpiercer-ce.service，依次运行 systemctl --user daemon-reload 和 systemctl --user start cloudpiercer-ce，复核运行版本及 HTTPS。instance.tar 含私密数据，仅用于灾难恢复，不自动回灌。保留最近可恢复版本和私有备份，定期检查磁盘。

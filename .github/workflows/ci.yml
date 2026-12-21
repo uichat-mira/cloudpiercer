@@ -20,6 +20,7 @@ jobs:
       - name: Verify
         run: |
           test -z "$(gofmt -l cmd internal)"
+          bash scripts/test-community-release.sh
           go mod verify
           go vet ./...
           go test -race -count=1 ./...

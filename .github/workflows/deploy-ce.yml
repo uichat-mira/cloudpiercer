@@ -1,0 +1,65 @@
+name: Deploy Cloudpiercer Community
+on:
+  push:
+    branches: [prod]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cloudpiercer-community
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'uichat-mira/cloudpiercer' &&
+      (github.ref == 'refs/heads/prod' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))
+    runs-on: ubuntu-latest
+    environment: community
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Extract server from the exact CI image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/$GITHUB_REF_NAME" --jq .commit.sha)" = "$GITHUB_SHA"
+          mkdir bundle
+          ref=$(scripts/verified-image-ref.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA")
+          printf '%s\n' "$ref" > bundle/candidate-ref
+          printf '%s\n' "$GITHUB_SHA" > bundle/revision
+          echo "Community candidate $GITHUB_SHA $ref" >> "$GITHUB_STEP_SUMMARY"
+          docker pull --platform linux/amd64 "$ref"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$GITHUB_SHA"
+          cid=$(docker create --platform linux/amd64 "$ref")
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          docker cp "$cid:/cloudpiercer" bundle/cloudpiercer
+          (cd bundle && sha256sum cloudpiercer > SHA256SUMS)
+          cp scripts/deploy-community.sh bundle/
+          command -v sshpass >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; }
+      - name: Pinned Tencent host, user service with rollback
+        env:
+          HOST: ${{ secrets.TX_DEPLOY_HOST }}
+          USERNAME: ${{ secrets.TX_DEPLOY_USER }}
+          SSHPASS: ${{ secrets.TX_DEPLOY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$USERNAME" = root
+          test -n "$SSHPASS"
+          test -n "$HOST"
+          test "$(getent ahostsv4 cpe.tomzlab.cn | awk '{print $1}' | sort -u)" = "$HOST"
+          known=$(mktemp)
+          trap 'rm -f "$known"' EXIT
+          ssh-keyscan -T 12 -t ed25519 "$HOST" >"$known" 2>/dev/null
+          test "$(ssh-keygen -lf "$known" -E sha256 | awk '{print $2}')" = 'SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE'
+          # Drop privileges before unpacking. Never run user-owned files as root.
+          tar -C bundle -czf - . | sshpass -e ssh -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known" -o ConnectTimeout=15 -o ServerAliveInterval=10 \
+            -o ServerAliveCountMax=3 -o PubkeyAuthentication=no "$USERNAME@$HOST" \
+            "runuser -u miraops -- bash -ec 'umask 077; cd ~/cloudpiercer-ce; stage=\$(mktemp -d .stage.XXXXXXXX); tar -xzf - -C \"\$stage\"; bash \"\$stage/deploy-community.sh\" \"\$stage\"'"
+      - name: External HTTPS and installer check
+        run: bash scripts/deploy-community.sh --smoke
