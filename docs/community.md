@@ -21,7 +21,7 @@ HTTPS 反代保留 Host，指向 127.0.0.1:18444，支持 /device 的 WebSocket 
 
 从实例的 /download 或 /connect 复制命令。Unix 使用 curl -fsSL https://ce.example.org/install.sh | sh，Windows PowerShell 使用 irm https://ce.example.org/install.ps1 | iex。请替换域名。脚本从发布页下载并校验原生包，首次登录携带实例地址。手动解压时使用 ./cloudpiercer login -server https://ce.example.org。
 
-已配对设备先用 cloudpiercer status 确认实例。同机并存时，使用解压后的程序并追加 -dir 指向新的绝对路径，后续管理也指定此目录。现有 rc.10 仅首次安装支持 -server，重启已配对服务用 cloudpiercer start。
+已配对设备先用 cloudpiercer status 确认实例。同机并存时，使用解压后的程序并追加 -dir 指向新的绝对路径，后续管理也指定此目录。从 rc.11 起，已配对设备再次执行 login 时可指定原实例的 -server 地址。若地址与已有配对不一致，客户端会拒绝切换。启动已配对服务用 cloudpiercer start。
 
 ## 升级和回滚
 
