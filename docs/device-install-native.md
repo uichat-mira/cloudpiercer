@@ -23,6 +23,13 @@ On Termux (Android ARM64), use the Android archive, not Linux ARM64.
 Install the standard service manager with `pkg install termux-services`, then
 open a new Termux shell and run `./cloudpiercer login`. The official Android
 bootstrap selects this archive and installs the service manager automatically.
+After confirmation, a new Native install creates or reuses `$HOME/workspace`
+as its file grant and working directory. To select another existing directory,
+use `./cloudpiercer login -workspace /absolute/path` on first install.
+The default installation links `$PREFIX/bin/cloudpiercer` to the installed
+CLI. Run `cloudpiercer status` in the same shell. Existing commands are never
+overwritten. To restore a missing link for an already paired installation,
+run `./cloudpiercer login` from the extracted new Android archive.
 The Android executable uses the Android system DNS resolver via NDK/cgo; no
 PRoot or custom DNS server is needed. Android may stop background apps;
 Termux:Boot and OS battery settings are separate from the user service.
@@ -39,9 +46,10 @@ execution. The file/search catalog has 12 tools; host execution adds six
 REL-014 core process tools (18 total). No additional access is inferred.
 Shell/process access uses the OS user's permissions, not a filesystem sandbox.
 
-Login installs the portable CLI in the existing user configuration directory
-`Cloudpiercer` and registers that directory on the user's PATH (supported
-Unix login shells or Windows user environment). Open a new terminal:
+Login installs the portable CLI under the user's configuration directory
+in `Cloudpiercer`. Outside Termux, it registers that directory on the user's
+PATH (supported Unix login shells or Windows user environment). Open a new
+terminal on those platforms before running these commands.
 
     cloudpiercer status
     cloudpiercer stop

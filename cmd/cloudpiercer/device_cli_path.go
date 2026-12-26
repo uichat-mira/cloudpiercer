@@ -48,7 +48,14 @@ func finishNativeLogin(root string, defaultRoot bool) error {
 	if err := registerUserCLIPath(root); err != nil {
 		return fmt.Errorf("device paired; PATH registration failed: %w; add %q to your user PATH", err, root)
 	}
-	fmt.Println("CLI installed. Open a new terminal and run cloudpiercer status.")
+	if runtime.GOOS == "android" {
+		if _, err := exec.LookPath("cloudpiercer"); err != nil {
+			return fmt.Errorf("device paired; add %q to PATH or run %q status", filepath.Join(os.Getenv("PREFIX"), "bin"), exe)
+		}
+		fmt.Println("CLI installed. Run cloudpiercer status in this terminal.")
+	} else {
+		fmt.Println("CLI installed. Open a new terminal and run cloudpiercer status.")
+	}
 	return nil
 }
 

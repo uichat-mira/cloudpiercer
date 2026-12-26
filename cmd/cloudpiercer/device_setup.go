@@ -72,7 +72,7 @@ func deviceSetup(ctx context.Context, args []string) error {
 	var dirs []string
 	var workspace string
 	if nativeDeviceCandidate() {
-		dirs, workspace, err = nativeDirectories(*scope)
+		dirs, workspace, err = nativeDirectories(*scope, runtime.GOOS)
 		if err != nil {
 			return err
 		}
@@ -116,6 +116,11 @@ func deviceSetup(ctx context.Context, args []string) error {
 	}
 	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
 		return errors.New("installation cancelled")
+	}
+	if nativeDeviceCandidate() && runtime.GOOS == "android" && *scope == "" {
+		if err = ensureTermuxWorkspace(workspace); err != nil {
+			return err
+		}
 	}
 	if err = os.MkdirAll(filepath.Dir(*root), 0700); err != nil {
 		return err
@@ -259,7 +264,7 @@ func setupNPM(node string) (string, error) {
 }
 
 // New installations capture the owner's chosen roots. Upgrades reuse the stored grant.
-func nativeDirectories(scope string) ([]string, string, error) {
+func nativeDirectories(scope, goos string) ([]string, string, error) {
 	if scope != "" {
 		if !filepath.IsAbs(scope) {
 			return nil, "", errors.New("workspace must be absolute")
@@ -281,7 +286,15 @@ func nativeDirectories(scope string) ([]string, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if runtime.GOOS != "windows" {
+	if goos == "android" {
+		// Android can deny open("/") even when the app can access its home.
+		if !filepath.IsAbs(home) {
+			return nil, "", errors.New("Termux HOME must be absolute")
+		}
+		dir := filepath.Join(home, "workspace")
+		return []string{dir}, dir, nil
+	}
+	if goos != "windows" {
 		return []string{"/"}, home, nil
 	}
 	var roots []string
@@ -292,4 +305,19 @@ func nativeDirectories(scope string) ([]string, string, error) {
 		}
 	}
 	return roots, home, nil
+}
+
+// Never follow a pre-existing link to a different grant than the one shown.
+func ensureTermuxWorkspace(dir string) error {
+	if err := os.Mkdir(dir, 0700); !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s must be a directory, not a link or file; use -workspace to select another directory", dir)
+	}
+	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -61,20 +62,29 @@ func TestNativeSetupDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dirs, cwd, err := nativeDirectories("")
-	if err != nil || cwd != home || len(dirs) == 0 {
+	dirs, cwd, err := nativeDirectories("", runtime.GOOS)
+	if err != nil || len(dirs) == 0 {
 		t.Fatalf("%v %s %v", dirs, cwd, err)
 	}
-	for _, dir := range dirs {
-		if !filepath.IsAbs(dir) || filepath.Dir(dir) != dir {
-			t.Fatal(dir)
+	if runtime.GOOS == "android" {
+		if cwd != filepath.Join(home, "workspace") || len(dirs) != 1 || dirs[0] != cwd {
+			t.Fatalf("Termux: %v %s", dirs, cwd)
+		}
+	} else {
+		if cwd != home {
+			t.Fatalf("working directory: %s", cwd)
+		}
+		for _, dir := range dirs {
+			if !filepath.IsAbs(dir) || filepath.Dir(dir) != dir {
+				t.Fatal(dir)
+			}
 		}
 	}
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	dirs, cwd, err = nativeDirectories(base)
+	dirs, cwd, err = nativeDirectories(base, runtime.GOOS)
 	if err != nil || len(dirs) != 1 || dirs[0] != base || cwd != base {
 		t.Fatalf("%v %s %v", dirs, cwd, err)
 	}

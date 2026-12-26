@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
 func registerUserCLIPath(root string) error {
+	if runtime.GOOS == "android" {
+		return linkTermuxCLI(root)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -90,4 +94,23 @@ func appendCLIProfile(path, line string) error {
 	defer f.Close()
 	_, err = f.WriteString("\n# Cloudpiercer Native CLI\n" + line + "\n")
 	return err
+}
+
+func linkTermuxCLI(root string) error {
+	// Termux already puts PREFIX/bin on PATH, including in the installing shell.
+	prefix := os.Getenv("PREFIX")
+	if !filepath.IsAbs(prefix) {
+		return errors.New("Termux PREFIX not set or not absolute")
+	}
+	link := filepath.Join(prefix, "bin", "cloudpiercer")
+	exe := cliExecutable(root)
+	if err := os.Symlink(exe, link); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+		if target, e := os.Readlink(link); e != nil || target != exe {
+			return fmt.Errorf("another command exists at %s", link)
+		}
+	}
+	return nil
 }
