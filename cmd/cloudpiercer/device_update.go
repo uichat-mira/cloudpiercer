@@ -117,7 +117,7 @@ func releaseUpdate(ctx context.Context, args []string) error {
 		}
 	}
 	if runtime.GOOS == "windows" {
-		self, err := os.Executable()
+		self, err := deviceExecutable()
 		if err != nil {
 			return err
 		}

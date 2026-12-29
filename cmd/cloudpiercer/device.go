@@ -84,7 +84,7 @@ func device(ctx context.Context, args []string) error {
 				observe(false)
 				d.SetControlObserver(observe)
 			}
-			exe, err := os.Executable()
+			exe, err := deviceExecutable()
 			if err != nil {
 				return err
 			}

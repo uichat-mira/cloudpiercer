@@ -21,6 +21,10 @@ import (
 // setup is a first-install convenience over the existing provider, pairing and
 // native service commands. It never changes an existing installation.
 func deviceSetup(ctx context.Context, args []string) error {
+	return setupInstallation(ctx, args, false)
+}
+
+func setupInstallation(ctx context.Context, args []string, foreground bool) error {
 	f := flag.NewFlagSet("device-setup", flag.ContinueOnError)
 	root := f.String("dir", "", "new private installation directory (default: user config/Cloudpiercer)")
 	server := f.String("server", "", "server HTTPS origin")
@@ -139,7 +143,7 @@ func deviceSetup(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	binary, err := os.Executable()
+	binary, err := deviceExecutable()
 	if err != nil {
 		return err
 	}
@@ -186,6 +190,9 @@ func deviceSetup(ctx context.Context, args []string) error {
 	}
 	if err = pairClient(ctx, []string{"-url", origin, "-dir", pair}); err != nil {
 		return fmt.Errorf("pairing failed; inspect the account/device state before retrying: %w", err)
+	}
+	if foreground {
+		return nil
 	}
 	fmt.Printf("If service installation fails, retry with: %q device-service install -paired-dir %q -dc-config %q\n", portable, pair, config)
 	if err = deviceService(ctx, []string{"install", "-paired-dir", pair, "-dc-config", config}); err != nil {

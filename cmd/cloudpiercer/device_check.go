@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -44,7 +43,7 @@ func deviceCheck(ctx context.Context, args []string) error {
 		}
 	}
 	if nativeDeviceCandidate() {
-		exe, err := os.Executable()
+		exe, err := deviceExecutable()
 		if err != nil {
 			return err
 		}

@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"debug/buildinfo"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 )
 
@@ -41,9 +43,18 @@ func finishNativeLogin(root string, defaultRoot bool) error {
 			return fmt.Errorf("device paired; another cloudpiercer is on PATH (%s). Keep the existing client or adjust PATH explicitly; Native is at %q", found, exe)
 		}
 	}
-	out, err := nativeOutput(context.Background(), exe, "help")
-	if err != nil || !strings.Contains(out, "Cloudpiercer Native") {
-		return errors.New("the portable executable does not expose the Native CLI; use a verified new candidate and the explicit upgrade path")
+	if runtime.GOOS == "android" {
+		// Android may permit the Termux shell but deny Go starting a child
+		// from app storage. Verify the installed Native binary without exec.
+		info, err := buildinfo.ReadFile(exe)
+		if err != nil || info.Path != "github.com/uichat-mira/cloudpiercer/cmd/cloudpiercer" || !hasNativeBuildTag(info.Settings) {
+			return errors.New("installed Termux executable is not a Native CLI; use the verified installer in foreground mode")
+		}
+	} else {
+		out, err := nativeOutput(context.Background(), exe, "help")
+		if err != nil || !strings.Contains(out, "Cloudpiercer Native") {
+			return errors.New("the portable executable does not expose the Native CLI; use a verified new candidate and the explicit upgrade path")
+		}
 	}
 	if err := registerUserCLIPath(root); err != nil {
 		return fmt.Errorf("device paired; PATH registration failed: %w; add %q to your user PATH", err, root)
@@ -67,6 +78,19 @@ func pathContains(list, dir string) bool {
 		p = filepath.Clean(p)
 		if p == dir || runtime.GOOS == "windows" && strings.EqualFold(p, dir) {
 			return true
+		}
+	}
+	return false
+}
+
+func hasNativeBuildTag(settings []debug.BuildSetting) bool {
+	for _, item := range settings {
+		if item.Key == "-tags" {
+			for _, tag := range strings.Split(item.Value, ",") {
+				if tag == "cloudpiercer_native" {
+					return true
+				}
+			}
 		}
 	}
 	return false

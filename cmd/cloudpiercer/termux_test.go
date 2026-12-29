@@ -3,10 +3,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestTermuxWorkspace(t *testing.T) {
@@ -94,5 +97,29 @@ func TestTermuxCLIInExistingShell(t *testing.T) {
 	}
 	if data, err := os.ReadFile(link); err != nil || string(data) != "existing" {
 		t.Fatal("replaced existing command")
+	}
+}
+
+func TestTermuxSupervisorPermissionAndReadiness(t *testing.T) {
+	dir := t.TempDir()
+	sv := filepath.Join(dir, "sv")
+	script := []byte("#!/bin/sh\n[ \"$1\" = status ] || exit 5\n[ -e \"$2/ready\" ] && exit 0\n: > \"$2/ready\"\nexit 1\n")
+	if err := os.WriteFile(sv, script, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := waitTermuxSupervisor(ctx, sv, dir); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("lost spawn error: %v", err)
+	}
+	if err := os.Chmod(sv, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitTermuxSupervisor(ctx, sv, dir); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := waitTermuxSupervisor(ctx, sv, dir); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

@@ -70,6 +70,34 @@ func (p *Process) Shell() string { return p.shell }
 // Start launches the shell with native stdio, as DC does for start_process.
 // It never gives a caller an arbitrary-PID attach API.
 func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*Process, error) {
+	var systemShell string
+	if runtime.GOOS == "android" {
+		systemShell = "/system/bin/sh"
+	}
+	return startWithSystemShell(ctx, owner, opt, systemShell)
+}
+
+// Android system programs must not resolve Termux's loader hooks or prefer
+// its wrappers over /system/bin. Keep the original host environment intact.
+func androidShellEnvironment(env []string, shell string) []string {
+	out := make([]string, 0, len(env)+2)
+	path := "/system/bin"
+	for _, entry := range env {
+		key, value, _ := strings.Cut(entry, "=")
+		switch key {
+		case "LD_PRELOAD", "LD_LIBRARY_PATH", "SHELL":
+		case "PATH":
+			if value != "" {
+				path = "/system/bin:" + value
+			}
+		default:
+			out = append(out, entry)
+		}
+	}
+	return append(out, "SHELL="+shell, "PATH="+path)
+}
+
+func startWithSystemShell(ctx context.Context, owner *localsession.Owner, opt ShellOptions, systemShell string) (*Process, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -88,7 +116,26 @@ func Start(ctx context.Context, owner *localsession.Owner, opt ShellOptions) (*P
 		}
 	}()
 
+	if systemShell != "" && shell == systemShell {
+		cmd.Env = androidShellEnvironment(cmd.Env, systemShell)
+	}
 	native, err := startNative(ctx, cmd, opt.PTY)
+	// Android may deny executing a default shell in Termux app storage.
+	// Only retry a failed exec. Never replay a command after process start.
+	var denied *os.PathError
+	if systemShell != "" && opt.Shell == "" && shell != systemShell && cmd.Process == nil &&
+		errors.As(err, &denied) && denied.Op == "fork/exec" && denied.Path == cmd.Path && errors.Is(denied.Err, os.ErrPermission) {
+		first := err
+		opt.Shell = systemShell
+		cmd, shell, err = shellCommand(opt)
+		if err == nil {
+			cmd.Env = androidShellEnvironment(cmd.Env, systemShell)
+			native, err = startNative(ctx, cmd, opt.PTY)
+		}
+		if err != nil {
+			return nil, errors.Join(first, err)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

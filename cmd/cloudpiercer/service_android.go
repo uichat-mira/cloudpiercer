@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 func shellQuote(s string) string {
@@ -15,6 +15,14 @@ func shellQuote(s string) string {
 
 // Termux provides runit instead of systemd. Reuse its service lifecycle.
 func nativeService(ctx context.Context, action string, s serviceSpec) error {
+	err := termuxService(ctx, action, s)
+	if errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("Termux service permission denied; use the Native installer in foreground mode (1) or run cloudpiercer foreground: %w", err)
+	}
+	return err
+}
+
+func termuxService(ctx context.Context, action string, s serviceSpec) error {
 	prefix := os.Getenv("PREFIX")
 	if !filepath.IsAbs(prefix) {
 		return errors.New("Termux PREFIX not set")
@@ -46,19 +54,8 @@ func nativeService(ctx context.Context, action string, s serviceSpec) error {
 	}
 	switch action {
 	case "start":
-		// runsvdir discovers new directories asynchronously. Wait for the
-		// supervisor before enabling the service or issuing sv up.
-		ready, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		for {
-			if _, err := nativeOutput(ready, sv, "status", dir); err == nil {
-				break
-			}
-			select {
-			case <-ready.Done():
-				return errors.New("Termux runit supervisor not ready; start termux-services")
-			case <-time.After(250 * time.Millisecond):
-			}
+		if err := waitTermuxSupervisor(ctx, sv, dir); err != nil {
+			return err
 		}
 		if err := os.Remove(down); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err

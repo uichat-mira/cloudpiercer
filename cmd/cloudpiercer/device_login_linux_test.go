@@ -305,4 +305,49 @@ func TestNativeLoginOnline(t *testing.T) {
 		t.Fatalf("read_file HTTP %d: %.350s", result.StatusCode, data)
 	}
 	t.Log("managed Native MCP read_file PASS")
+	// The installer can attach the extracted CLI to an existing pairing
+	// when service tools cannot be used. Exercise a real second connection.
+	check(exec.CommandContext(ctx, cli, "stop", "-dir", root).Run())
+	original, err := snapshotHashes(paths[1:])
+	check(err)
+	foreground := exec.CommandContext(ctx, exe, "login", "-foreground", "-dir", root, "-server", server.URL)
+	check(foreground.Start())
+	defer func() {
+		_ = foreground.Process.Signal(os.Interrupt)
+		check(foreground.Wait())
+	}()
+	select {
+	case <-reports:
+	case <-ctx.Done():
+		t.Fatal("foreground did not reconnect")
+	}
+	// The info callback runs before the control session becomes ready.
+	for {
+		items := list()
+		if len(items) == 1 && items[0].Online {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("foreground control never became ready")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	assertName("开发机")
+	repeat := read.Clone(ctx)
+	repeat.Body = io.NopCloser(bytes.NewReader(payload))
+	result2, err := mcp.Client().Do(repeat)
+	check(err)
+	defer result2.Body.Close()
+	data, err = io.ReadAll(result2.Body)
+	check(err)
+	if result2.StatusCode != 200 || !bytes.Contains(data, []byte("native-online-proof")) {
+		t.Fatalf("foreground read HTTP %d: %.350s", result2.StatusCode, data)
+	}
+	after, err = snapshotHashes(paths[1:])
+	check(err)
+	if !bytes.Equal(original, after) {
+		t.Fatal("foreground changed identity or grants")
+	}
+	t.Log("foreground reused pairing, MCP read_file PASS")
 }

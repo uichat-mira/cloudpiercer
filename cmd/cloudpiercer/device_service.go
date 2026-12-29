@@ -89,7 +89,7 @@ func deviceService(ctx context.Context, args []string) error {
 		}
 		defer lock.Close()
 	}
-	source, err := os.Executable()
+	source, err := deviceExecutable()
 	if err != nil {
 		return err
 	}

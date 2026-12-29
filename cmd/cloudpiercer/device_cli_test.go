@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,7 @@ func TestNativeCLICommands(t *testing.T) {
 		args    []string
 		want    string
 	}{
+		{"foreground", []string{"-dir", root}, "not installed"},
 		{"start", []string{"-dir", root}, "not installed"},
 		{"status", []string{"-dir", "relative"}, "absolute"},
 		{"status", []string{"unexpected"}, "unexpected arguments"},
@@ -43,7 +45,7 @@ func TestNativeCLIRefusesClassic(t *testing.T) {
 	if err := writeServiceFile(path, original); err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"login", "start", "stop", "restart", "uninstall", "status"} {
+	for _, command := range []string{"login", "foreground", "start", "stop", "restart", "uninstall", "status"} {
 		err := nativeCLI(context.Background(), command, []string{"-dir", root})
 		if err == nil || !strings.Contains(err.Error(), "Classic installation") {
 			t.Fatalf("%s: %v", command, err)
@@ -57,7 +59,7 @@ func TestNativeCLIRefusesClassic(t *testing.T) {
 	}
 }
 
-func TestLoginRejectsAnotherServer(t *testing.T) {
+func TestLoginRejectsAnotherServerAndDuplicateForeground(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "native")
 	cred := filepath.Join(root, "pair", "credentials")
 	if err := os.MkdirAll(cred, 0700); err != nil {
@@ -71,8 +73,29 @@ func TestLoginRejectsAnotherServer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	err := nativeCLI(context.Background(), "login", []string{"-dir", root, "-server", "https://second.example"})
-	if err == nil || !strings.Contains(err.Error(), "already paired with https://first.example") {
+	for _, extra := range [][]string{nil, {"-foreground"}} {
+		err := nativeCLI(context.Background(), "login", append([]string{"-dir", root, "-server", "https://second.example"}, extra...))
+		if err == nil || !strings.Contains(err.Error(), "already paired with https://first.example") {
+			t.Fatal(err)
+		}
+	}
+
+	pair := filepath.Join(root, "pair")
+	lock, err := lockPairedDevice(pair)
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer lock.Close()
+	for _, args := range [][]string{{"login", "-foreground"}, {"foreground"}} {
+		if !isNativeCLICommand(args[0]) {
+			t.Fatal("missing command", args)
+		}
+		err = nativeCLI(t.Context(), args[0], append(args[1:], "-dir", root))
+		if !errors.Is(err, errDeviceLockBusy) {
+			t.Fatalf("foreground bypassed device lock: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(pair, ".cloudpiercer-service")); !os.IsNotExist(err) {
+		t.Fatalf("foreground touched scheduler: %v", err)
 	}
 }

@@ -14,7 +14,8 @@ const nativeHelp = `Cloudpiercer Native
 
 Usage: cloudpiercer <command> [-dir PATH]
 
-  login       Install and pair with your server [-server URL] [-workspace PATH]
+  login       Install and pair with your server [-server URL] [-workspace PATH] [-foreground]
+  foreground  Connect an existing Native pairing in this terminal (Ctrl+C stops)
   status      Show local service and connection information
   start       Start the paired device
   stop        Stop the paired device
@@ -30,7 +31,7 @@ Web manages account and grants; this CLI manages your local device.
 
 func isNativeCLICommand(command string) bool {
 	switch command {
-	case "login", "status", "start", "stop", "restart", "uninstall", "help", "-h", "--help":
+	case "login", "foreground", "status", "start", "stop", "restart", "uninstall", "help", "-h", "--help":
 		return true
 	}
 	return false
@@ -92,8 +93,10 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	f := flag.NewFlagSet(command, flag.ContinueOnError)
 	dir := f.String("dir", "", "absolute installation directory (default: user configuration/Cloudpiercer)")
 	var server, scope string
+	foreground := command == "foreground"
 	if command == "login" {
 		f.StringVar(&server, "server", "", "HTTPS server (must match an existing pairing)")
+		f.BoolVar(&foreground, "foreground", false, "pair if needed and connect in this terminal without starting a service")
 		f.StringVar(&scope, "workspace", "", "first install: restrict file access to one directory")
 	}
 	if err := f.Parse(args); err != nil {
@@ -112,10 +115,18 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	if _, err := os.Lstat(root); os.IsNotExist(err) {
 		switch command {
 		case "login":
-			if err := deviceSetup(ctx, []string{"-dir", root, "-server", server, "-workspace", scope}); err != nil {
+			if err := setupInstallation(ctx, []string{"-dir", root, "-server", server, "-workspace", scope}, foreground); err != nil {
 				return err
 			}
-			return finishNativeLogin(root, *dir == "")
+			if err := finishNativeLogin(root, *dir == ""); err != nil {
+				return err
+			}
+			if !foreground {
+				return nil
+			}
+			// Run the current verified executable, even on hosts where
+			// starting a second copy from app storage is not permitted.
+			return runForeground(ctx, root)
 		case "status":
 			fmt.Println("Not installed. Run cloudpiercer login.")
 			return nil
@@ -143,6 +154,10 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	if server != "" && server != meta.Origin {
 		return fmt.Errorf("already paired with %s; cannot switch to %s. Use login -dir with a new absolute directory for a separate installation", meta.Origin, server)
 	}
+	if foreground {
+		fmt.Printf("Device: %s\nServer: %s\nUsing the existing pairing and grant.\n", meta.DeviceID, meta.Origin)
+		return runForeground(ctx, root)
+	}
 	run := func(action string, extra ...string) error {
 		return deviceService(ctx, append([]string{action, "-paired-dir", pair}, extra...))
 	}
@@ -158,7 +173,7 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 			}
 			return finishNativeLogin(root, *dir == "")
 		case "status":
-			fmt.Printf("Device: %s\nServer: %s\nService: not installed\nConnection: not connected by the managed service\n", meta.DeviceID, meta.Origin)
+			fmt.Printf("Device: %s\nServer: %s\nService: not installed\n%s\n", meta.DeviceID, meta.Origin, connectionSummary(pair))
 			return nil
 		case "uninstall":
 			fmt.Println("Managed service is already uninstalled; pairing retained.")
@@ -201,6 +216,7 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 			fmt.Println("Already paired; existing identity retained.")
 		}
 		if err := run("status"); err != nil {
+			fmt.Println(connectionSummary(pair))
 			return err
 		}
 		fmt.Println(connectionSummary(pair))
@@ -224,4 +240,9 @@ func nativeCLI(ctx context.Context, command string, args []string) error {
 	default:
 		return errors.New("unknown native command")
 	}
+}
+
+func runForeground(ctx context.Context, root string) error {
+	fmt.Println("前台连接中，保留此终端。Ctrl+C 停止。连接状态请在设备页确认。")
+	return device(ctx, []string{"-paired-dir", filepath.Join(root, "pair"), "-dc-config", filepath.Join(root, "dc.json")})
 }
