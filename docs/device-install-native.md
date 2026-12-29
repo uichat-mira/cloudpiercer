@@ -20,18 +20,18 @@ From the verified extracted executable on macOS/Linux:
     ./cloudpiercer login
 
 On Termux (Android ARM64), choose the Android archive. Run
-\`./cloudpiercer login -foreground\` for a terminal session. Leave the session
+`./cloudpiercer login -foreground` for a terminal session. Leave the session
 open and press Ctrl+C to disconnect. The web installer offers this as
 option 1. It reuses an existing pairing and grant, including rc.11 installs
 where service setup failed. It runs the verified download for the session
 and does not replace an older installed executable. Repeat the installer
 for another session on those devices. A fresh install can reconnect using
-\`cloudpiercer foreground\`. A running device holds the same exclusive lock
+`cloudpiercer foreground`. A running device holds the same exclusive lock
 in both modes. Confirm the connection on the Devices page.
 
-For a managed service, install \`termux-services\`, open a new Termux shell,
-and run \`./cloudpiercer login\` (web option 2). If Android denies launching
-\`sv\`, use the foreground option. If the default shell itself cannot be
+For a managed service, install `termux-services`, open a new Termux shell,
+and run `./cloudpiercer login` (web option 2). If Android denies launching
+`sv`, use the foreground option. If the default shell itself cannot be
 executed due to permissions, the Android terminal tool can start the OS
 shell instead and reports the actual shell. Explicit shell choices are kept.
 

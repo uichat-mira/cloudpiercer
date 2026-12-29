@@ -436,6 +436,13 @@ html[data-theme="light"] .network-art{--net-accent:#4f5bd0;--net-line:#7b85c9;--
 .download-requirements{margin:0;padding:14px 32px;border-top:1px solid var(--border-soft);font-size:12px;color:var(--muted)}
 @media(max-width:900px){.public-page-head{margin-bottom:20px}.download-source{padding:20px;align-items:flex-start;flex-direction:column;gap:16px}.download-source h2{font-size:21px}.download-actions{width:100%;flex-wrap:wrap}.download-actions .btn{flex:1}.download-list{grid-template-columns:minmax(0,1fr);padding:0}.download-platform{justify-content:flex-start;padding:20px;gap:16px}.download-platform+.download-platform{border-left:0;border-top:1px solid var(--border-soft)}.download-platform-icon{width:36px;height:36px}.download-platform-icon svg{width:30px;height:30px}.download-platform h2{font-size:17px}.download-requirements{padding:14px 20px;line-height:1.6}}
 
+.termux-help{grid-column:1/-1;min-width:0;scroll-margin-top:76px;display:grid;gap:6px}
+.termux-help h2{font-size:17px;display:flex;align-items:center;gap:8px}
+.termux-help p{margin:0;font-size:14px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
+.termux-help strong{color:var(--fg-2);font-weight:600}
+.termux-help code{font:13px/1.5 var(--mono)}
+.download-install pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
 /* Illustrated connection guide. HTML actions remain native links. */
 .connect-guide{padding:var(--public-section-top) 0 var(--public-section-bottom)}
 .guide-install{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:24px}

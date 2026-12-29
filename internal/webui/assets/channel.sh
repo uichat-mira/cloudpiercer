@@ -26,7 +26,10 @@ set -eu
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   zip="$tmp/device.zip"
-  fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 300 "$1" -o "$zip"; }
+  # Give a progressing mobile transfer time to finish, but fail on stalls.
+  limit=300
+  if [ "$os" = android ]; then limit=900; fi
+  fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time "$limit" --speed-limit 256 --speed-time 60 "$1" -o "$zip"; }
   if ! fetch "$url"; then
     [ -n "$mirror" ] || exit 1
     fetch "$mirror"
@@ -37,13 +40,24 @@ set -eu
     actual=$(shasum -a 256 < "$zip")
   fi
   [ "${actual%% *}" = "$digest" ] || { echo 'SHA-256 mismatch' >&2; exit 1; }
-  if [ "$os" = android ]; then
-    if ! command -v unzip >/dev/null; then pkg install -y unzip; fi
-    if ! command -v sv >/dev/null; then pkg install -y termux-services; fi
-    . "$PREFIX/etc/profile.d/start-services.sh"
-  fi
+  if [ "$os" = android ] && ! command -v unzip >/dev/null; then pkg install -y unzip; fi
   unzip -q "$zip" -d "$tmp"
   [ "$(cat "$tmp/REVISION")" = '{{.Revision}}' ] || { echo 'Revision mismatch' >&2; exit 1; }
   chmod 700 "$tmp/cloudpiercer"
+  if [ "$os" = android ]; then
+    {{if eq .Channel "native"}}server='{{if .Server}}{{.Server}}{{else}}https://cloud-piercer.tomzlab.cn{{end}}'
+    printf '%s\n' 'Android · Termux' '1 前台连接（默认）  保留终端，Ctrl+C 断开。已配对可直接恢复。' '2 后台服务  需要 termux-services 和运行 sv 的权限。'
+    printf '选择连接方式 [1/2]，直接回车选 1 > '
+    IFS= read -r mode < /dev/tty
+    case "$mode" in
+      ''|1) "$tmp/cloudpiercer" login -foreground -server "$server" < /dev/tty; exit 0 ;;
+      2) ;;
+      *) echo '已取消。请选择 1 或 2。' >&2; exit 1 ;;
+    esac
+    {{end}}if ! command -v sv >/dev/null; then pkg install -y termux-services; fi
+    . "$PREFIX/etc/profile.d/start-services.sh"
+    {{if eq .Channel "native"}}"$tmp/cloudpiercer" login -server "$server" < /dev/tty
+    exit 0
+    {{end}}fi
   "$tmp/cloudpiercer" {{.Command}}{{if .Server}} -server '{{.Server}}'{{end}} < /dev/tty
 )

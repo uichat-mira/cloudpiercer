@@ -3,7 +3,7 @@
   <header class="public-page-head">
     <span class="eyebrow">API · Native CLI</span>
     <h1>穿云 Go 命令行</h1>
-    <p>安装后新开终端或 PowerShell，在要管理的电脑上运行命令。<a class="go-link" href="/connect">安装与配对 →</a></p>
+    <p>安装后新开终端或 PowerShell，在要管理的设备上运行命令。<a class="go-link" href="/connect">安装与配对 →</a></p>
   </header>
   <section class="api-group">
     <h2>设备连接</h2>
@@ -22,6 +22,10 @@
       <div class="api-row">
         <div><h3>安装与配对</h3><p>已有配对会复用原设备身份。一键安装时已自动执行此步骤。</p></div>
         <div class="api-command"><code id="cli-login">cloudpiercer login{{if .Local}} -server {{.Origin}}{{end}}</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制安装与配对命令" data-copy-target="cli-login">复制</button></div>
+      </div>
+      <div class="api-row">
+        <div><h3>Termux 前台连接</h3><p>新版穿云 Go 首次安装后，可用原授权连接。保留会话，按 Ctrl+C 断开。旧版或命令不可用时，请按<a class="go-link" href="/download?channel=native#termux">手机恢复指引</a>操作。</p></div>
+        <div class="api-command"><code id="cli-foreground">cloudpiercer foreground</code><button type="button" class="btn btn-ghost btn-sm" aria-label="复制前台连接命令" data-copy-target="cli-foreground">复制</button></div>
       </div>
       <div class="api-row">
         <div><h3>启动服务</h3><p>让已配对的电脑重新上线。</p></div>
